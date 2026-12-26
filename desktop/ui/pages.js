@@ -21,10 +21,9 @@ window.ArkismPages = (ctx) => {
   const prefs = loadPrefs();
   const savePrefs = () => store(PREFS_KEY, JSON.stringify(prefs));
   // An agent the host reports as not installed counts as off too, matching its switch in 설정 › 에이전트.
-  const shownAgents = () => {
-    const missing = new Set((state.data.tools?.agents || []).filter((a) => a.found === false).map((a) => a.id));
-    return AGENTS.filter(([k]) => !prefs.agentsOff.includes(k) && !missing.has(k));
-  };
+  const shownAgents = () => AGENTS.filter(([k]) => !prefs.agentsOff.includes(k) && !missingAgent(k));
+  // An older host neither reports nor serves Antigravity, so without a report it is not here either.
+  const missingAgent = (key) => { const a = (state.data.tools?.agents || []).find((x) => x.id === key); return a ? a.found === false : key === "antigravity"; };
 
   // ---------------------------------------------------------------- categories: a skill belongs to the first category with a matching rule
   const RULE_KINDS = [["name", "이름이"], ["path", "경로에"], ["desc", "설명에"]];
@@ -163,6 +162,7 @@ window.ArkismPages = (ctx) => {
     codex: ["~/.codex/skills · ~/.agents/skills", "~/.codex/sessions"],
     zcode: ["~/.zcode/skills", "~/.zcode/sessions"],
     gemini: ["~/.gemini/skills · ~/.agents/skills", "~/.gemini/tmp"],
+    antigravity: ["~/.gemini/config/skills · ~/.agents/skills", "~/.gemini/antigravity-cli/conversations"],
     grok: ["~/.grok/skills · ~/.claude/skills", "~/.grok/sessions"],
     hermes: ["~/.hermes/skills", "~/.hermes/state.db"]
   };
@@ -280,7 +280,7 @@ window.ArkismPages = (ctx) => {
   // 설정 › 에이전트 (Figma 1300:5254): the agents on the left, the chosen one's accounts, models and link to Arkism on the right.
   // An agent with a subscription login and a stored API key gets two rows ("claude_code" and "claude_code:api").
   let selAgent = null;
-  const AGENT_SITES = { anthropic: ["claude.ai", "https://claude.ai"], openai: ["chatgpt.com", "https://chatgpt.com"], google: ["gemini.google.com", "https://gemini.google.com"], zai: ["z.ai", "https://z.ai"], xai: ["grok.com", "https://grok.com"] };
+  const AGENT_SITES = { anthropic: ["claude.ai", "https://claude.ai"], openai: ["chatgpt.com", "https://chatgpt.com"], google: ["gemini.google.com", "https://gemini.google.com"], antigravity: ["antigravity.google", "https://antigravity.google"], zai: ["z.ai", "https://z.ai"], xai: ["grok.com", "https://grok.com"] };
   // The switch says what it changes (it does not decide whether Arkism may run the agent): for the built-in agents only
   // whether this app's skill tables show them; for an added agent whether Arkism reads its skills and chats.
   function agentSwitch(a, on, toggle) {
@@ -297,7 +297,7 @@ window.ArkismPages = (ctx) => {
     const servers = tools?.servers || [];
     // Arkism reads these: the host's enabled agents.
     const agents = host.filter(agentWanted);
-    if (!host.length) for (const [key, name] of AGENTS) agents.push({ id: key, name, skills_dirs: [(AGENT_PATHS[key] || [])[0]], chats_dir: (AGENT_PATHS[key] || [])[1], enabled: true, skills: null });
+    if (!host.length) for (const [key, name] of AGENTS.filter(([k]) => !missingAgent(k))) agents.push({ id: key, name, skills_dirs: [(AGENT_PATHS[key] || [])[0]], chats_dir: (AGENT_PATHS[key] || [])[1], enabled: true, skills: null });
     const entries = [];
     for (const a of agents) {
       const src = models.agentSource(a.id);
@@ -305,8 +305,8 @@ window.ArkismPages = (ctx) => {
       if (src?.keys.length) entries.push({ key: `${a.id}:api`, a, src, api: true });
     }
     // Providers with no agent (직접 추가 ones and the like) get their own rows: their keys, accounts and models live here too.
-    const covered = new Set(entries.map((e) => e.src?.p.id).filter(Boolean));
-    for (const p of state.data.providers ? models.looseProviders(covered) : []) entries.push({ key: `provider:${p.id}`, p });
+    const covered = new Set(entries.map((e) => e.src && models.rowKey(e.src.p)).filter(Boolean));
+    for (const p of state.data.providers ? models.looseProviders(covered) : []) entries.push({ key: `provider:${models.rowKey(p)}`, p });
     const cur = entries.find((e) => e.key === selAgent) || entries[0] || null;
     selAgent = cur?.key || null;
     const isOn = (a) => {
@@ -452,7 +452,7 @@ window.ArkismPages = (ctx) => {
     info.type = "button";
     const top = el("div", "ag-row-top");
     top.append(el("strong", "", p.name || p.id), el("span", "tag", p.custom || p.id.startsWith("custom-") ? "직접 추가" : "공급자"));
-    const live = models.enabledByProvider().find((x) => x.id === p.id)?.models.length || 0;
+    const live = models.enabledByProvider().find((x) => models.rowKey(x) === models.rowKey(p))?.models.length || 0;
     info.append(top, el("small", "", models.usable(p) ? [`키 ${(p.keys || []).length}`, `모델 ${live}개 켜짐`].join(" · ") : "아직 연결 안 됨 · 로그인하거나 키를 넣어요"));
     const pick = () => { selAgent = e.key; openSide(); };
     info.addEventListener("click", pick);
@@ -474,7 +474,7 @@ window.ArkismPages = (ctx) => {
     const { a, src } = e;
     const head = el("div", "ag-detail-head");
     head.append(logoOf(a), el("strong", "", e.api ? `${a.name} API` : a.name));
-    const site = src && AGENT_SITES[src.p.id];
+    const site = src && (AGENT_SITES[a.id] || AGENT_SITES[src.p.id]);
     if (site) {
       const link = el("a", "ag-site", `${site[0]} ↗`);
       link.href = site[1]; link.target = "_blank"; link.rel = "noreferrer";
@@ -602,7 +602,7 @@ window.ArkismPages = (ctx) => {
         const t = el("div");
         if (st.login) t.append(el("strong", "", `${a.name} 로그인을 확인했어요 · 모델 ${n}개`), el("small", "", `다른 계정을 쓰려면 계정 목록의 ‘다른 ${a.name} 계정 추가’를 눌러요`));
         else t.append(el("strong", "", `${a.name}에 로그인해 주세요`), el("small", "", models.canAppLogin(st.src.cli) ? "추가를 누르면 로그인 창이 열려요. 브라우저에서 로그인을 마치면 여기 보여요."
-          : "구독 로그인은 서버에서 한 번 해 두면 돼요. 로그인하면 1분 안에 여기 보여요."));
+          : state.mode === "local" ? "추가를 누르면 로그인 명령이 보여요." : "구독 로그인은 서버에서 한 번 해 두면 돼요. 로그인하면 1분 안에 여기 보여요."));
         result.replaceChildren(icon(st.login ? "check-circle" : "warning-circle"), t);
       }
     };
@@ -1021,6 +1021,8 @@ window.ArkismPages = (ctx) => {
   const EMBED = [["auto", "자동 (Ollama가 있으면)"], ["ollama", "Ollama"], ["none", "끄기"]];
   // 설정 › 역할별 모델 on a server: each role's pick goes to POST /v1/providers/role_model and runs from the next call.
   // The first option names what the server runs with nothing picked (providers.role_defaults).
+  // The built-in Arkism of 이 PC keeps the 기억 추출 and 반성·검토 picks the same way; own() is its models.json, whose
+  // models run until something is picked. Returns the function that draws the rows again.
   const ENGINE = { fixed: "고정 규칙", clef: "Clef", jev: "Jev", chat: "내 모델" };
   const SCAN_NAMES = Object.fromEntries(SCANNERS.map(([k, name]) => [k, name]));
   const API_MODEL = "openai-compatible:";
@@ -1033,7 +1035,7 @@ window.ArkismPages = (ctx) => {
     if (p.length > 1) p.shift();
     return p.join(":");
   }
-  function serverRoles(fill, rows) {
+  function serverRoles(fill, rows, own = null) {
     const d = () => state.data.providers || {};
     const hint = Object.fromEntries(rows);
     async function save(role, patch, done) {
@@ -1053,21 +1055,22 @@ window.ArkismPages = (ctx) => {
       const sel = el("select", claude ? "mp-assist" : "ag-select");
       sel.setAttribute("aria-label", `${title}: 모델`);
       // The host roles' defaults arrive with the runner's report; until then the server cannot name them.
-      sel.append(Object.assign(el("option", "", `서버 기본값 · ${defaultLabel || "아직 확인 안 됨"}`), { value: "" }));
+      const runsNow = defaultLabel || "아직 확인 안 됨";
+      sel.append(Object.assign(el("option", "", own ? `기본값 · ${runsNow}` : `서버 기본값 · ${runsNow}`), { value: "" }));
       for (const [v, name] of options) sel.append(Object.assign(el("option", "", name), { value: v }));
       // A pick made earlier and now off still shows (model-pick.js adds it).
-      const runs = role === "extract" && d().role_options?.extract || ["anthropic"];
+      const runs = claude && d().role_options?.[role] || ["anthropic"];
       const groups = claude ? models.pickerGroups().filter((x) => runs.includes(x.id)) : [];
       globalThis.ArkismModelPick.fill(sel, groups, { current, group: models.modelGroup, onConnect: models.toAgents });
       sel.addEventListener("change", () => {
         const { provider, model, via } = globalThis.ArkismModelPick.parsePick(sel.value, groups);
         sel.disabled = true;
-        void save(role, { model, ...(provider ? { provider } : {}), ...(via ? { via } : {}) }, model ? `${title}: ${sel.selectedOptions[0].label}. 다음 실행부터 써요.` : `${title}: 서버 기본값으로 돌아갔어요.`);
+        void save(role, { model, ...(provider ? { provider } : {}), ...(via ? { via } : {}) }, model || own ? `${title}: ${sel.selectedOptions[0].label}. 다음 실행부터 써요.` : `${title}: 서버 기본값으로 돌아갔어요.`);
       });
       return controls(...extra, source(!!current), sel); // the select last, so every row lines up on the right
     }
     const engines = (role) => (d().role_options?.[role] || ["fixed"]).map((k) => [k, ENGINE[k] || k]);
-    const def = (role) => d().role_defaults?.[role] || "";
+    const def = (role) => d().role_defaults?.[role] || own?.()[`${role}_model`] || "";
     // haiku/sonnet/opus as the host reports them read as the model's name, an endpoint model (openai-compatible:<model>,
     // set on the server for extraction or review) as its own name; anything else is shown as reported.
     const modelName = (v) => ROLE_MODELS.find(([k]) => k === v)?.[1] || (v.startsWith(API_MODEL) ? `${v.slice(API_MODEL.length)} (API)` : globalThis.ArkismModelPick.claudeName(v));
@@ -1090,8 +1093,10 @@ window.ArkismPages = (ctx) => {
       // The id names the embedder in full (provider:model:dims:hash); the option shows the model and keeps the id as its title.
       embed.append(Object.assign(el("option", "", `서버 기본값 · ${def("embed") === "none" ? "끄기" : embedName(def("embed")) || "아직 확인 안 됨"}`), { value: "", title: def("embed") }));
       embed.disabled = true; // one embedder per server: changing it means a server setting and a full re-index
-      const memory = [row("기억 추출", picker("extract", "기억 추출", modelName(def("extract")), [], true)),
-        row("반성·검토", picker("reflect", "반성·검토", reflectName(def("reflect")), [], true)),
+      // A picked model Google keeps from this computer: the runs go on with the default (host.RoleModel).
+      const kept = (role) => models.enabledByProvider().some((g) => g.why && g.models.includes(d().roles?.[role]?.model)) ? [el("p", "pg-hint", `${models.REGION} 지금은 기본값으로 일해요.`)] : [];
+      const memory = [row("기억 추출", picker("extract", "기억 추출", modelName(def("extract")), [], true), ...kept("extract")),
+        row("반성·검토", picker("reflect", "반성·검토", reflectName(def("reflect")), [], true), ...kept("reflect")),
         row("임베딩", controls(source(false), embed), el("p", "pg-hint", "이 서버가 돌릴 수 있는 임베딩은 이것 하나예요. 바꾸려면 서버 설정을 바꾸고 기억을 다시 색인해야 해요."))];
       const skill = [row("스킬 요약", picker("skill_summary", "스킬 요약", summaryDef, [["basic", "스킬 설명 그대로"]], true)),
         row("스킬 후보 찾기", picker("skill_candidates", "스킬 후보 찾기", def("skill_candidates") && `${def("skill_candidates")}개`, counts, false)),
@@ -1105,6 +1110,7 @@ window.ArkismPages = (ctx) => {
     }
     draw();
     kitRedraw.push(draw);
+    return draw;
   }
   // 역할별 모델: one card per kind of work, no page title (the tab already names the page, asked three times).
   // The AI 도구 row (assist) opens 요청 처리; kitRedraw replaces it where it sits.
@@ -1153,9 +1159,12 @@ window.ArkismPages = (ctx) => {
       kitBody.append(el("p", "pg-hint", "서버에 연결해 쓰는 동안에는 서버가 정한 폴더 위치를 써요."));
       return kitCard;
     }
-    let busy = false;
+    let busy = false, own = {}, memory = [], drawMemory = null;
+    // A newer report replaces only the first two rows, so what is typed in the rest stays.
+    const putMemory = (rows) => { const two = rows.slice(0, 2); two.forEach((r, i) => memory[i]?.replaceWith(r)); memory = two; };
     const draw = (cur) => {
       const next = {};
+      own = cur;
       const judge = skillJudgeBlock(cur);
       const skill = skillBlocks(cur);
       const embedModel = ollamaPick(cur.embed_model, "임베딩 모델", "qwen3-embedding:0.6b", (cur.ollama_models || []).filter((m) => EMBEDDING.test(m)));
@@ -1166,9 +1175,8 @@ window.ArkismPages = (ctx) => {
         if (!await ask("임베딩을 바꿀까요?\n저장하면 기억을 모두 다시 색인해요. 기억이 많으면 시간이 걸려요.")) { embedPick.value = next.embedder || cur.embedder || "auto"; return; }
         next.embedder = k; embedSub.hidden = k === "none";
       });
-      roles.fill([roleBlock(line(...ROWS[0], pick(ROLE_MODELS, cur.extract_model || "haiku", "기억 추출 모델", (k) => { next.extract_model = k; }))),
-        roleBlock(line(...ROWS[1], pick(ROLE_MODELS, cur.reflect_model || "sonnet", "반성·검토 모델", (k) => { next.reflect_model = k; }))),
-        roleBlock(line(...ROWS[2], embedPick), embedSub)], [...skill.nodes, judge.skillNode, skill.scan]);
+      if (drawMemory) drawMemory(); else drawMemory = serverRoles(putMemory, [...ROWS, ...SKILL_ROWS], () => own);
+      roles.fill([...memory, roleBlock(line(...ROWS[2], embedPick), embedSub)], [...skill.nodes, judge.skillNode, skill.scan]);
       const inputs = ROOTS.map(([k, label]) => [k, roleField(cur[k], label, "기본 위치")]);
       const folders = roleBlock(line("폴더 위치", "비워 두면 기본 위치를 써요", el("span")), ...inputs.map(([, i], n) => roleSub(ROOTS[n][1], i)));
       const actions = el("div", "pg-actions");
@@ -1855,7 +1863,7 @@ window.ArkismPages = (ctx) => {
   if (saved === "light" || saved === "dark") { window.ArkismLook.set({ theme: saved }); store("arkism.theme", null); }
 
   return {
-    prefs, savePrefs, shownAgents, categoryOf, checkUpdate, logoOf, agentWanted, agentPaths: AGENT_PATHS,
+    prefs, savePrefs, shownAgents, missingAgent, categoryOf, checkUpdate, logoOf, agentWanted, agentPaths: AGENT_PATHS,
     views: {
       settings: { title: "설정", sub: () => SETTINGS_TABS[state.settingsTab]?.[1] || "", head: () => [], render: renderSettings, keepDetail: true },
       tokens: { title: "Arkism 토큰", sub: () => "이 앱 화면에 쓰는 색·글자·간격 값이에요. 부품 견본으로 실제 모양을 미리 볼 수 있어요.", head: () => [themeButton(), button("라이브러리로", "", null, () => go("design"))], render: renderDesign, keepDetail: true }

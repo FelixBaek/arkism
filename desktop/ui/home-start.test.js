@@ -12,6 +12,8 @@ test("each extractor state and failure code turns into a plain sentence with the
     [{ extractor: { cli: "codex", state: "missing" } }, /프로그램이 없어요/, "login", /Codex를 찾지 못해/],
     [{ extractor: { cli: "codex", state: "ready" }, analysis_run: { reason: "extractor_exit_1" } }, /답하지 않았어요/, "login", /Codex 로그인이 끝났거나/],
     [{ extractor: { cli: "codex", state: "ready" }, analysis_run: { reason: "extractor_missing" } }, /프로그램이 없어요/, "login", /Codex/],
+    [{ extractor: { cli: "agy", state: "login_needed" } }, /로그인이 필요해요/, "login", /^Antigravity에 로그인하면/],
+    [{ extractor: { cli: "claude", state: "missing" }, analysis_run: { reason: "extractor_region" } }, /Google이 Gemini를 막고 있어요$/, "model", /^다른 회사의 모델을 고르면/],
     [{ analysis_run: { error: "extractor_no_json" } }, /답을 읽지 못했어요/, "model", /다른 모델/],
     [{ analysis_run: { error: "extractor_no_key" } }, /API 키가 없어요/, "model", /구독으로 고르세요/],
     [{ analysis_run: { reason: "TimeoutExpired" } }, /너무 오래 걸렸어요/, "retry", /더 빠른 모델/],
@@ -31,7 +33,7 @@ test("each extractor state and failure code turns into a plain sentence with the
 });
 
 test("every extractor failure code has a short sentence and exactly one of the four fixes", () => {
-  assert.equal(EXTRACTOR_CODES.length, 12);
+  assert.equal(EXTRACTOR_CODES.length, 13);
   for (const code of EXTRACTOR_CODES) {
     const tools = code === "login_needed" ? { extractor: { cli: "gemini", state: code } } : { extractor: { cli: "gemini", state: "ready" }, analysis_run: { error: code.endsWith("_") ? code + "137" : code } };
     const r = extractorIssue(tools);
@@ -44,8 +46,8 @@ test("every extractor failure code has a short sentence and exactly one of the f
 
 test("the install record names every connected agent, also when the last run changed no file, and keeps the backup path", () => {
   assert.equal(setupSummary(null), null);
-  const ok = setupSummary({ ok: true, at: 1, summary: { installed: true, backup: "C:\\Users\\a\\.arkism\\backup\\1", agents: ["claude_code", "codex", "gemini"], files: ["C:\\Users\\a\\.codex\\config.toml"] } });
-  assert.deepEqual(ok.agents, ["Claude Code", "Codex", "Gemini CLI"]);
+  const ok = setupSummary({ ok: true, at: 1, summary: { installed: true, backup: "C:\\Users\\a\\.arkism\\backup\\1", agents: ["claude_code", "codex", "gemini", "antigravity"], files: ["C:\\Users\\a\\.codex\\config.toml"] } });
+  assert.deepEqual(ok.agents, ["Claude Code", "Codex", "Gemini CLI", "Antigravity"]);
   assert.match(ok.backup, /backup/);
   assert.deepEqual(setupSummary({ ok: true, summary: { agents: ["cursor"], files: [], backup: "" } }).agents, ["Cursor"]);
   assert.deepEqual(setupSummary({ ok: false, error: "boom" }), { ok: false, agents: [], connected: [], skipped: [], backup: "", error: "boom" });

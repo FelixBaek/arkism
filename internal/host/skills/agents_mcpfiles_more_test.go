@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -235,5 +236,10 @@ func TestAntigravityMCPSwitchAndAdd(t *testing.T) {
 	}
 	if !containsStr(routerRuntimes, "antigravity") || !containsStr(pcOrigins, "antigravity") {
 		t.Fatal("the skill router does not know antigravity")
+	}
+	// With the memory on this PC the desktop app empties each agent's waiting conversations every minute.
+	app, err := os.ReadFile("../../../desktop/src-tauri/src/runtime.rs")
+	if err != nil || !regexp.MustCompile(`for origin in \[[^\]]*"antigravity"[^\]]*\] \{\s+let queue = [^;]*local-capture-`).Match(app) {
+		t.Fatal("the desktop app never empties Antigravity's queue:", err)
 	}
 }

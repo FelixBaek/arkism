@@ -1350,7 +1350,6 @@
  "시험 중": "Đang kiểm tra",
  "시험 실패": "Kiểm tra thất bại",
  "gemini  →  로그인 선택": "gemini  →  chọn đăng nhập",
- "agy  →  로그인": "agy  →  đăng nhập",
  "구독 로그인은 서버에서 한 번 해 두면 돼요. 로그인하면 1분 안에 여기 보여요.": "Đăng nhập gói đăng ký chỉ cần làm một lần trên máy chủ. Sau khi đăng nhập, trạng thái sẽ hiện ở đây trong vòng 1 phút.",
  "여러 계정을 번갈아 쓰려면 계정마다 따로 로그인한 홈 폴더를 쓰세요. API로 쓰려면 '키 넣기'를 눌러요.": "Để dùng luân phiên nhiều tài khoản, hãy dùng thư mục home đã đăng nhập riêng cho từng tài khoản. Để dùng qua API, hãy bấm 'Thêm khóa'.",
  "키 넣기": "Thêm khóa",
@@ -1389,8 +1388,6 @@
  "저장됨 · 바꿀 때만 입력": "Đã lưu · chỉ nhập khi muốn đổi",
  "판정 모델": "Mô hình đánh giá",
  "고정": "Cố định",
- "기억 추출 모델": "Mô hình trích xuất ký ức",
- "반성·검토 모델": "Mô hình suy ngẫm và xem xét",
  "Clef를 쓰려면 Cloudflare 계정 ID와 토큰이 필요해요.": "Để dùng Clef, bạn cần ID tài khoản Cloudflare và mã thông báo.",
  "저장하지 못했어요.": "Không thể lưu.",
  "역할별 모델을 읽지 못했어요.": "Không thể đọc mô hình theo vai trò.",
@@ -6288,7 +6285,20 @@
  "지금 저장된 글": "Nội dung đang được lưu",
  "다시 저장하면 이 글이 내 글로 바뀌어요.": "Nếu bạn lưu lại, nội dung của bạn sẽ thay thế nội dung này.",
  "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Trang này đã bị xóa trong lúc đó. Hãy sao chép nội dung của bạn nếu vẫn cần.",
- "문서": "Tài liệu"
+ "문서": "Tài liệu",
+ "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요": "Google chặn Gemini ở khu vực có máy tính này",
+ "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요.": "Google chặn Gemini ở khu vực có máy tính này.",
+ "다른 회사의 모델을 고르면 대화에서 기억 후보를 다시 뽑아요.": "Chọn mô hình của công ty khác thì Arkism sẽ lại lấy ứng viên ký ức từ các cuộc trò chuyện.",
+ "이 지역에서 못 씀": "Không dùng được ở khu vực này",
+ "터미널에서 아래 명령으로 로그인하세요. 로그인한 뒤 새로고침을 누르면 여기 보여요.": "Hãy đăng nhập trong terminal bằng lệnh bên dưới. Sau đó bấm Làm mới thì kết quả sẽ hiện ở đây.",
+ "개인 Google 계정은 이제 Gemini CLI 대신 Antigravity에 로그인해요.": "Tài khoản Google cá nhân giờ đăng nhập vào Antigravity thay cho Gemini CLI.",
+ "로그인하면 이 모델들을 쓸 수 있어요.": "Đăng nhập thì bạn có thể dùng các mô hình này.",
+ "추가를 누르면 로그인 명령이 보여요.": "Bấm Thêm để xem lệnh đăng nhập.",
+ "Antigravity에 로그인되어 있지 않아요. 터미널에서 agy login을 실행하세요.": "Chưa đăng nhập Antigravity. Hãy chạy agy login trong terminal.",
+ "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity không trả lời. Hãy kiểm tra hạn mức sử dụng và kết nối internet.",
+ "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Việc ghi nhớ vẫn tiếp tục bằng mô hình đã dùng trước đó. Hãy chọn mô hình của công ty khác trong Cài đặt › Mô hình theo vai trò",
+ "agy CLI에 로그인되어 있지 않음": "Chưa đăng nhập agy CLI",
+ "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Nếu không dùng thì cứ để nguyên. Nếu muốn dùng, hãy chạy agy login trong terminal (trên máy chủ: agy login --no-browser)"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7510,7 +7520,9 @@
  "{0}개는 '막을 내용' 규칙에 걸려 저장하지 않았어요: {1}": "{0} mục chưa được lưu vì vướng quy tắc \"Nội dung bị chặn\": {1}",
  "{0}개는 오늘 올릴 수 있는 수를 넘었어요. 내일 다시 가져오면 이어서 올려요.": "{0} mục vượt quá giới hạn hôm nay. Ngày mai nhập lại để thêm tiếp.",
  "{0}개는 서버 답을 받지 못했어요. 잠시 뒤 다시 가져오면 이어서 올려요.": "{0} mục chưa nhận được trả lời từ máy chủ. Lát nữa nhập lại để thêm tiếp.",
- "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} mục không lưu được ({1}): {2}"
+ "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} mục không lưu được ({1}): {2}",
+ "{0} 지금은 기본값으로 일해요.": "{0} Hiện đang chạy bằng mặc định.",
+ "기본값 · {0}": "Mặc định · {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

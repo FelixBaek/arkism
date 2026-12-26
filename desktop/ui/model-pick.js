@@ -4,7 +4,7 @@
 // is not connected is never hidden: it stays picked, marked 연결 필요.
 (() => {
   const MORE = "\u0000more", CONNECT = "\u0000connect"; // values no model name has
-  const OFF = "연결 필요";
+  const OFF = "연결 필요", REFUSED = "이 지역에서 못 씀"; // REFUSED: signed in, but its company keeps the model from this place (group.why says so)
   // What a provider|model option saves. A group billed by API key (models.pickerGroups) saves provider|api|model, so the
   // same model on the subscription (provider|model, as every pick saved before) is a separate choice.
   const pickValue = (p, m) => (p.billing === "api" ? `${p.id}|api|${m}` : `${p.id}|${m}`);
@@ -17,19 +17,21 @@
     return { provider: parts[0], model: parts[1], via: g?.billing || "" };
   }
 
-  // groups: [{ name, models, usable }] (usable missing = connected). valueFor(group, model) is what an option saves.
+  // groups: [{ name, models, usable, why }] (usable missing = connected). valueFor(group, model) is what an option saves.
   // → shown: the groups to draw, each with the models to list and off (not connected); hidden: how many models wait behind the toggle;
-  //   currentOff: the saved pick is one of the not connected models.
+  //   currentOff: the saved pick is one of the not connected models (its group's why, when it has one).
   function plan(groups, current = "", valueFor = pickValue, all = false) {
     const shown = [];
     const picks = (p) => (m) => !!current && valueFor(p, m) === current;
     // a name several providers offer is fine while one of them is connected
     const onElsewhere = groups.some((p) => p.usable !== false && p.models.some(picks(p)));
-    let hidden = 0, currentOff = false;
+    let hidden = 0;
+    /** @type {boolean | string} */
+    let currentOff = false;
     for (const p of groups) {
       const off = p.usable === false;
       const picked = picks(p);
-      if (off && !onElsewhere && p.models.some(picked)) currentOff = true;
+      if (off && !onElsewhere && p.models.some(picked)) currentOff = p.why || true;
       const models = off && !all ? p.models.filter((m) => !onElsewhere && picked(m)) : p.models;
       if (off && !all) hidden += p.models.length - models.length;
       if (models.length) shown.push({ ...p, models, off });
@@ -60,25 +62,26 @@
         // the closed picker shows only the picked row: it says the billing too (the open list keeps the bare name, data-name)
         if (p.billing) for (const o of g.children) { o.dataset.name = o.textContent; o.label = `${o.textContent} · ${p.billing === "api" ? "API" : (p.badges || []).join(", ") || "구독"}`; }
         if (p.off) {
-          g.label = `${g.label} · ${OFF}`;
+          const need = p.why ? REFUSED : OFF;
+          g.label = `${g.label} · ${need}`;
           for (const o of [...g.children]) {
-            o.dataset.hint = OFF;
-            if (currentOff && o.value === current) o.textContent = `${OFF} · ${o.textContent}`; // the saved pick: kept, the warning first so a narrow select still shows it
+            o.dataset.hint = need;
+            if (currentOff && o.value === current) o.textContent = `${need} · ${o.textContent}`; // the saved pick: kept, the warning first so a narrow select still shows it
             else o.disabled = true; // runs would fail until the provider is connected
           }
         }
         added.push(g);
       }
-      if (current && ![...sel.options, ...added.flatMap((g) => [...g.children])].some((o) => o.value === current)) added.push(opt(current.split("|").pop() || current, current));
+      if (current && ![...sel.options, ...added.flatMap((g) => [...g.children])].some((o) => o.value === current)) added.push(opt((current.split("|").pop() || current).replace(/^antigravity-/, ""), current));
       if (hidden) added.push(opt(`연결 안 된 모델도 보기 (${hidden}개)`, MORE));
-      if (onConnect && (currentOff || all && shown.some((p) => p.off))) added.push(opt("모델 연결하러 가기 ›", CONNECT));
+      if (onConnect && (currentOff === true || all && shown.some((p) => p.off && !p.why))) added.push(opt("모델 연결하러 가기 ›", CONNECT));
       sel.append(...added);
       sel.value = current;
       warn(currentOff);
     }
     function warn(off) {
-      sel.classList.toggle("model-off", off);
-      sel.title = off ? "이 모델은 제공자가 연결되지 않아 지금은 못 써요. 설정 › 에이전트에서 로그인하거나 키를 넣어요." : "";
+      sel.classList.toggle("model-off", !!off);
+      sel.title = typeof off === "string" ? off : off ? "이 모델은 제공자가 연결되지 않아 지금은 못 써요. 설정 › 에이전트에서 로그인하거나 키를 넣어요." : "";
     }
     sel.addEventListener("change", (e) => {
       if (sel.value === MORE) {
@@ -95,7 +98,7 @@
 
   // A Claude model id as people read it: claude-haiku-5-5 → Claude Haiku 5.5; anything else as it is.
   /** @param {string} id */
-  const claudeName = (id) => String(id).replace(/^claude-([a-z])([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/, (_, a, rest, major, minor) => `Claude ${a.toUpperCase()}${rest} ${major}${minor ? `.${minor}` : ""}`);
+  const claudeName = (id) => String(id).replace(/^antigravity-/, "").replace(/^claude-([a-z])([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/, (_, a, rest, major, minor) => `Claude ${a.toUpperCase()}${rest} ${major}${minor ? `.${minor}` : ""}`);
 
   const api = { plan, fill, pickValue, parsePick, claudeName, MORE, CONNECT };
   globalThis.ArkismModelPick = api;

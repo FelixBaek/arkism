@@ -85,6 +85,23 @@ test("fill: a saved not connected pick stays picked with a warning; an unknown s
   assert.ok(!values(gone).includes(CONNECT), "no onConnect: no jump");
 });
 
+test("a model its company keeps from this place says so, and asks for no connection", () => {
+  const why = "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요.";
+  const gs = [groups()[0], { id: "google", name: "Antigravity", usable: false, why, models: ["antigravity-x", "antigravity-y"] }];
+  assert.equal(plan(gs, "google|antigravity-y").currentOff, why);
+  const sel = fill(document.createElement("select"), gs, { current: "google|antigravity-y", group: drawGroup, onConnect: () => {} });
+  assert.match(sel.selectedOptions[0].textContent, /^이 지역에서 못 씀 · /);
+  assert.equal(sel.title, why);
+  change(sel, MORE);
+  const other = [...sel.options].find((o) => o.value === "google|antigravity-x");
+  assert.deepEqual([other.disabled, other.dataset.hint, other.parentElement.label], [true, "이 지역에서 못 씀", "Antigravity · 이 지역에서 못 씀"]);
+  assert.ok(!values(sel).includes(CONNECT), "connecting would not help");
+  change(sel, "anthropic|opus");
+  assert.deepEqual([sel.title, sel.classList.contains("model-off")], ["", false]);
+  const gone = fill(document.createElement("select"), gs, { current: "google|antigravity-old", group: drawGroup });
+  assert.deepEqual([gone.value, gone.selectedOptions[0].textContent], ["google|antigravity-old", "old"]);
+});
+
 // 구독/API 구분: subscription providers first under one heading, API-key providers under another, unconnected last.
 test("subscriptions and API keys are listed apart", () => {
   const groups = [
@@ -101,4 +118,5 @@ test("a Claude model id reads as its name, any other id as it is", () => {
   assert.equal(claudeName("claude-haiku-5-5"), "Claude Haiku 5.5");
   assert.equal(claudeName("claude-opus-4-20250514"), "Claude Opus 4");
   assert.equal(claudeName("gpt-6-luna"), "gpt-6-luna");
+  assert.deepEqual(["antigravity-claude-opus-5-5", "antigravity-gemini-x"].map(claudeName), ["Claude Opus 5.5", "gemini-x"]);
 });

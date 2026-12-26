@@ -176,12 +176,50 @@ func TestExtractorDefaultPicksTheSignedInCLI(t *testing.T) {
 		t.Fatalf("codex signed in: %q", got)
 	}
 	capModel = "codex"
-	st := ExtractorStatus()
-	if cli, _ := st.Get("cli"); cli != "codex" {
-		t.Fatal(st)
+	agy := fakeCLI(t, "agy", `[ "$1" = login ] && [ -e "$0.out" ] && exit 1; exit 0`+"\n")
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(agy, "agy"))
+	oldState := host.AgentsState
+	t.Cleanup(func() { host.AgentsState = oldState })
+	host.AgentsState = filepath.Join(home, "state")
+	runs := func(pick, via string) string { // the program that extracts, as the app's start card names it
+		t.Helper()
+		st := ExtractorStatus(func(string, time.Duration) (map[string]any, error) {
+			return map[string]any{"providers": map[string]any{"roles": map[string]any{"extract": map[string]any{"model": pick, "via": via}}}}, nil
+		})
+		out := ""
+		for _, k := range []string{"model", "cli", "state"} {
+			v, _ := st.Get(k)
+			out += str(v) + " "
+		}
+		return strings.TrimSpace(out)
 	}
-	if state, _ := st.Get("state"); state != "ready" {
-		t.Fatal(st)
+	const agyModel = "antigravity-gemini-x"
+	if got := runs("", ""); got != "codex codex ready" {
+		t.Fatal("nothing picked", got)
+	}
+	if got := runs(agyModel, "subscription"); got != agyModel+" agy ready" {
+		t.Fatal("the pick", got)
+	}
+	host.NoteAgyRefused(true)
+	if got := runs(agyModel, "subscription"); got != "codex codex ready" {
+		t.Fatal("refused in this place", got)
+	}
+	host.NoteAgyRefused(false)
+	if err := os.WriteFile(filepath.Join(agy, "agy.out"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	host.ForgetAgySignIn()
+	if got := runs(agyModel, "subscription"); got != "codex codex ready" {
+		t.Fatal("signed out: the default answers for it", got)
+	}
+	if err := os.Remove(filepath.Join(home, ".codex", "auth.json")); err != nil {
+		t.Fatal(err)
+	}
+	if got := runs(agyModel, "subscription"); got != agyModel+" agy login_needed" {
+		t.Fatal("neither can: the pick says what to sign in to", got)
+	}
+	if got := runs("gpt-x", "api"); got != "gpt-x codex ready" {
+		t.Fatal("a key needs no login", got)
 	}
 }
 

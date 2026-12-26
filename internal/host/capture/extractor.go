@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
@@ -44,9 +45,10 @@ func extractorDefault() string {
 	return extractors[0].Model
 }
 
-// ExtractorStatus is what `agents sync` reports for 기억 추출: the model that runs when nothing is picked,
-// its CLI and whether it can run, and each known CLI's state so the app can say which one to sign in to.
-func ExtractorStatus() host.Obj {
+// ExtractorStatus is what `agents sync` reports for 기억 추출: the model that runs, its CLI and whether it can run, and each
+// known CLI's state so the app can say which one to sign in to. That model is the pick in 설정 › 역할별 모델 (read with
+// get), or this host's own when nothing is picked or the pick cannot run and this one answers for it (privateModel).
+func ExtractorStatus(get func(path string, timeout time.Duration) (map[string]any, error)) host.Obj {
 	clis := host.Obj{}
 	for _, e := range extractors {
 		clis.Set(e.CLI, extractorState(e.CLI))
@@ -58,10 +60,19 @@ func ExtractorStatus() host.Obj {
 		}
 		return host.Obj{{Key: "model", Value: capModel}, {Key: "cli", Value: "api"}, {Key: "state", Value: state}, {Key: "clis", Value: clis}}
 	}
-	cli := extractorCLI(capModel)
-	state, _ := clis.Get(cli)
-	if state == nil {
-		state = extractorState(cli)
+	stateOf := func(model string) any {
+		if state, ok := clis.Get(extractorCLI(model)); ok {
+			return state
+		}
+		return extractorState(extractorCLI(model))
 	}
-	return host.Obj{{Key: "model", Value: capModel}, {Key: "cli", Value: cli}, {Key: "state", Value: state}, {Key: "clis", Value: clis}}
+	model, via := host.RoleModel(get, host.Scope(), "extract", capModel)
+	state := stateOf(model)
+	switch {
+	case via == host.BillingAPI && state == "login_needed":
+		state = "ready" // a stored key pays, not the login; a run without one says so itself (extractor_no_key)
+	case via != host.BillingAPI && state != "ready" && stateOf(capModel) == "ready":
+		model, state = capModel, "ready"
+	}
+	return host.Obj{{Key: "model", Value: model}, {Key: "cli", Value: extractorCLI(model)}, {Key: "state", Value: state}, {Key: "clis", Value: clis}}
 }

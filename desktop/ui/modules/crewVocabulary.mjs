@@ -13,7 +13,8 @@ export function createCrewVocabulary(_deps) {
     if (m === "auto") return "Arkism 라우터";
     if (/^(gpt|o\d|codex)/.test(m)) return "Codex CLI";
     if (/^(opus|sonnet|haiku|fable|claude)/.test(m)) return "Claude Code CLI";
-    if (m.startsWith("gemini") || m.startsWith("antigravity")) return "Gemini CLI";
+    if (m.startsWith("antigravity")) return "Antigravity";
+    if (m.startsWith("gemini")) return "Gemini CLI";
     if (m.startsWith("glm")) return "claude-glm";
     if (m.startsWith("deepseek")) return "claude-ds";
     if (m.startsWith("grok")) return "Grok CLI";

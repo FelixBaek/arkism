@@ -89,19 +89,26 @@
     ]
    },
    {
-    "id": "antigravity",
-    "name": "antigravity",
+    "id": "google",
+    "name": "Google",
     "kind": "subscription",
     "accounts": [
      {
+      "id": "gemini",
+      "cli": "gemini",
+      "label": "Gemini CLI",
+      "status": "expired"
+     },
+     {
       "id": "agy",
       "cli": "agy",
-      "label": "antigravity",
-      "status": "expired"
+      "label": "Antigravity",
+      "status": "connected"
      }
     ],
     "keys": [],
     "models": [
+     "gemini-3-flash",
      "antigravity-gemini-3-pro"
     ]
    },
@@ -169,6 +176,6 @@
   "assist_model": "",
   "roles": { "extract": { "model": "claude-haiku-4-5", "provider": "anthropic" }, "skill_scan": { "off": ["evaluator"] } },
   "role_defaults": { "route_judge": "clef", "skill_judge": "clef", "skill_candidates": "8", "embed": "ollama:qwen3-embedding:0.6b:1024d:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "extract": "haiku", "reflect": "sonnet,openai-compatible:gpt-6-luna", "skill_summary": "basic", "skill_scan": "spector,evaluator" },
-  "role_options": { "route_judge": ["fixed", "clef", "jev"], "skill_judge": ["fixed", "clef", "jev"], "embed": ["ollama:qwen3-embedding:0.6b:1024d:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"], "extract": ["anthropic", "openai", "google"] }
+  "role_options": { "route_judge": ["fixed", "clef", "jev"], "skill_judge": ["fixed", "clef", "jev"], "embed": ["ollama:qwen3-embedding:0.6b:1024d:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"], "extract": ["anthropic", "openai", "google"], "reflect": ["anthropic", "openai", "google"] }
  }
 }

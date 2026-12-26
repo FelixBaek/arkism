@@ -438,7 +438,8 @@ func validProviderQuotas(a ProviderAccount) bool {
 		return false
 	}
 	for _, q := range qs {
-		if !validRunLabel(q.Window, 20) || q.Model != "" && (!validRunLabel(q.Model, 40) || !providerModelRe.MatchString(q.Model)) ||
+		// 48: the kind of window and, for a limit of one model, its name ("day-gemini-2.5-flash-lite")
+		if !validRunLabel(q.Window, 48) || q.Model != "" && (!validRunLabel(q.Model, 40) || !providerModelRe.MatchString(q.Model)) ||
 			q.LeftPct != nil && (*q.LeftPct < 0 || *q.LeftPct > 100) {
 			return false
 		}

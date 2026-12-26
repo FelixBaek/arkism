@@ -53,7 +53,7 @@ printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/
 | `arkism-daily.timer` | `arkism maintain run`, `arkism digests run` | 하루 | 정리 제안과 주제 요약이 나오지 않아요. |
 | `arkism-logs@에이전트.timer` | `arkism capture logs`, `arkism capture drain` | 1분 | 서버에서 직접 쓰는 Gemini CLI·Grok·DeepSeek의 대화를 모으지 않아요. |
 
-예시 파일은 [`deploy/systemd/user/`](../deploy/systemd/user/)에 있어요. 앱이 접속하는 SSH 사용자로 켜요. `arkism-capture@` 타이머는 PC에서 쓰는 에이전트마다 하나씩 켜요(`claude_code`, `codex`, `zcode`, `hermes`). Gemini CLI·Grok·DeepSeek는 훅이 없어서 대화 기록 파일을 읽어 모아요. 서버에서 직접 쓴다면 `arkism-logs@gemini.timer`(또는 `grok`, `deepseek`)를 켜요. PC에서 쓰는 이 셋의 대화는 **이 PC에서 쓰기**에서만 모으고, 서버에 연결한 PC에서는 모으지 않아요.
+예시 파일은 [`deploy/systemd/user/`](../deploy/systemd/user/)에 있어요. 앱이 접속하는 SSH 사용자로 켜요. `arkism-capture@` 타이머는 PC에서 쓰는 에이전트마다 하나씩 켜요(`claude_code`, `codex`, `zcode`, `hermes`, `antigravity`). Gemini CLI·Grok·DeepSeek는 훅이 없어서 대화 기록 파일을 읽어 모아요. 서버에서 직접 쓴다면 `arkism-logs@gemini.timer`(또는 `grok`, `deepseek`)를 켜요. PC에서 쓰는 이 셋의 대화는 **이 PC에서 쓰기**에서만 모으고, 서버에 연결한 PC에서는 모으지 않아요. Antigravity는 훅으로 내가 쓴 말만 모아요. 대화 기록의 형식이 공개돼 있지 않아서 에이전트의 답은 모으지 않아요.
 
 ```bash
 sudo install -d -m 0700 -o "$USER" /srv/arkism/session-inbox   # PC가 보내는 대화 원문
@@ -64,6 +64,8 @@ systemctl --user enable --now arkism-agents.timer arkism-reflect.timer arkism-ho
   arkism-capture@claude_code.timer arkism-capture@codex.timer
 sudo loginctl enable-linger "$USER"                            # 로그아웃해도 계속 돌아요
 ```
+
+앱의 **설정 › 더 보기 › 역할별 모델**에서 고른 모델이 기억 추출(`drain`)과 반성·검토(`reflect`, `review`, `maintain`)를 맡아요. Codex, Gemini CLI, Antigravity 모델도 고를 수 있어요. 서버에 연결한 PC의 대화도 서버에서 분석하니, 그 프로그램에는 PC가 아니라 서버에서 이 SSH 사용자로 로그인해요. Antigravity는 `agy login --no-browser`를 실행해 나온 주소를 브라우저에서 열고, 받은 코드를 붙여 넣으면 돼요. 개인 Google 계정은 이제 Gemini CLI가 아니라 Antigravity에서 써요. Google이 Gemini를 막은 지역의 서버라면 앱이 그렇게 알려 주고 기본 모델이 대신 일해요.
 
 `arkism capture review`는 전용 토큰이 있어야 해요. 토큰 만들기와 그 밖의 예약 작업(백업, 오래된 접근 기록 지우기 등), 서버에서 직접 쓰는 에이전트 연결은 [Scheduled jobs](server.md#scheduled-jobs)에 있어요.
 
