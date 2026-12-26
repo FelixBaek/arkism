@@ -810,8 +810,9 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   providersPatch = (d) => { d.roles.extract = { model: "antigravity-gemini-3-pro", provider: "google" }; d.providers.find((p) => p.id === "google").accounts[1].blocked = "region"; };
   try {
     for (let i = 0; i < 2; i++) { await settings("info"); await settings("roles"); }
-    assert.equal(sel("기억 추출: 모델").value, "google|antigravity-gemini-3-pro");
-    assert.match(sel("기억 추출: 모델").selectedOptions[0].textContent, /^이 지역에서 못 씀 · gemini-3-pro/);
+    const extract = roles().querySelector('[aria-label^="기억 추출"]');
+    assert.equal(extract.value, "google|antigravity-gemini-3-pro");
+    assert.match(extract.selectedOptions[0].textContent, /^이 지역에서 못 씀 · gemini-3-pro/);
     assert.equal(text(roles()).match(/Google이 Gemini를 막고 있어요\. 지금은 기본값으로 일해요\./g).length, 1, "only at the role that picked it");
   } finally { providersPatch = null; }
   // a server without role_defaults has no POST /v1/providers/role_model: no picker that would snap back
