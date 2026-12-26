@@ -8154,3 +8154,5 @@ Object.assign(window.ArkismI18nEN.strings, {
   "Hermes에서 허용해야 해요": "Needs your permission in Hermes",
   "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Conversations in Hermes are not kept yet. Run hermes chat in a terminal on this PC, answer y each time it asks whether to allow a hook, then open a new chat.",
   "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Open this screen in the Arkism app on your PC to see what to do in Hermes." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "허용 필요": "Needs permission" });

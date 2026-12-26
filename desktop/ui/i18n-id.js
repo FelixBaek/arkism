@@ -6475,7 +6475,8 @@
  "훅 허용": "Izin hook",
  "Hermes에서 허용해야 해요": "Perlu izin Anda di Hermes",
  "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Percakapan di Hermes belum disimpan. Jalankan hermes chat di terminal PC ini, jawab y setiap kali ditanya apakah mengizinkan hook, lalu buka obrolan baru.",
- "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Buka layar ini di aplikasi Arkism di PC Anda untuk melihat apa yang harus dilakukan di Hermes."
+ "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Buka layar ini di aplikasi Arkism di PC Anda untuk melihat apa yang harus dilakukan di Hermes.",
+ "허용 필요": "Perlu izin"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

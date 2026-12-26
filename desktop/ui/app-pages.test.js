@@ -259,6 +259,12 @@ test("에이전트: Hermes says whether it is connected, when it last sent somet
   app.fake.doctor = ({ fix }) => { assert.equal(fix, false); return { checks: [{ id: "cli.codex", status: "ok" }, check] }; };
   await settings("agents");
   await reread();
+  // the list itself says so, before the row is opened
+  const row = () => app.$$(".ag-row").find((r) => /Hermes Agent/.test(text(r)));
+  for (let i = 0; i < 40 && !/허용 필요/.test(text(row())); i++) await app.settle(100);
+  assert.match(text(row()), /허용 필요/);
+  assert.doesNotMatch(text(row()), /설치 안 됨/);
+  assert.ok(!row().querySelector("[role=switch], input")?.disabled, "the switch works");
   await pick();
   const waiting = await wait(/훅 허용/);
   assert.doesNotMatch(text(app.$(".v4-side")), /설치되어 있지 않아/);
@@ -275,6 +281,7 @@ test("에이전트: Hermes says whether it is connected, when it last sent somet
   const linked = await wait(/기억 연결 ?연결됨/);
   assert.match(linked, /기억 연결 ?연결됨.*마지막 통신 ?5분 전/);
   assert.doesNotMatch(linked, /훅 허용/);
+  assert.doesNotMatch(text(row()), /허용 필요/);
   app.window.apiOverride = tools;
   delete app.fake.doctor;
   await reread();

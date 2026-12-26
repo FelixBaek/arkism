@@ -296,7 +296,7 @@ window.ArkismPages = (ctx) => {
   function tabAgents() {
     const tools = state.data.tools;
     // The list comes from where Arkism runs: a Hermes on this PC is there too.
-    const pcHermes = hermes.status || (tools?.pc_links || []).some((l) => l.agent === "hermes");
+    const pcHermes = hermesHooks().status || (tools?.pc_links || []).some((l) => l.agent === "hermes");
     const host = (tools?.agents || []).map((a) => (a.id === "hermes" && pcHermes ? { ...a, found: true } : a));
     const servers = tools?.servers || [];
     // Arkism reads these: the host's enabled agents.
@@ -361,6 +361,7 @@ window.ArkismPages = (ctx) => {
       go.append(icon("caret-right"));
       go.addEventListener("click", () => { selAgent = e.key; openSide(); });
       if (a.found === false) top.append(el("span", "tag", "설치 안 됨"));
+      if (a.id === "hermes" && !e.api && hermes.waiting) top.append(el("span", "tag warn", "허용 필요"));
       row.append(logoOf(a), info, agentSwitch(a, on, toggle), go);
       list.append(row);
     }
@@ -484,7 +485,7 @@ window.ArkismPages = (ctx) => {
     return JSON.stringify(hermes) !== before;
   }
   function hermesHooks() {
-    if (tauri && Date.now() - hermes.at > 60000) void checkHermes().then((changed) => { if (changed && selAgent === "hermes") render(false); });
+    if (tauri && Date.now() - hermes.at > 60000) void checkHermes().then((changed) => { if (changed && state.view === "settings" && state.settingsTab === "agents") render(false); });
     return hermes;
   }
   // The right column for the chosen row: who it is, its accounts or keys, its models, and how it is linked to Arkism.
