@@ -352,6 +352,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"POST /v1/session-archives/expire":                     {action: "expire:session_archives", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/session-archives/get":                        {action: "read:session_archives", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/session-archives/list":                       {action: "read:session_archives", scope: routeJSON, limit: 256 << 10},
+	"POST /v1/session-archives/lost":                       {action: "write:session_archives", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/session-archives/message":                    {action: "read:session_archives", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/session-archives/read":                       {action: "read:session_archive_raw", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/session-archives/search":                     {action: "read:session_archives", scope: routeJSON, limit: 256 << 10},

@@ -2318,3 +2318,7 @@ class ArkismClient(BaseClient):
     def post_v1_memories_conversations(self, body=None):
         """POST /v1/memories/conversations — In which conversation memories were said"""
         return self.request("POST", "/v1/memories/conversations", None, body)
+
+    def post_v1_session_archives_lost(self, body=None):
+        """POST /v1/session-archives/lost — Session archives: expired conversations a memory still comes from"""
+        return self.request("POST", "/v1/session-archives/lost", None, body)

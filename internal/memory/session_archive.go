@@ -10,7 +10,8 @@ package memory
 //   - 검색 노출은 헤더의 safe projection(Text, 최대 64KiB, secret 발견 시 거부)뿐이다.
 //   - 실제 사용 확인(use:session_archives)만 기한을 now+7d로 갱신한다. 검색 노출,
 //     목록 조회, 재수집(동일 원문)은 기한을 늘리지 않는다. 기존 context_usage
-//     검색기록은 절대 사용 근거로 쓰지 않는다.
+//     검색기록은 절대 사용 근거로 쓰지 않는다. 기억이 인용하는 대화는 기억이 살아 있는
+//     동안 지우지 않는다(session_archive_keep.go).
 //   - 만료는 헤더 상태를 expired로 바꾸고 청크 암호문을 지운다. 기억(memories)과
 //     sources는 절대 바꾸거나 지우지 않으며, 원본은 SHA-256과 observed 시각으로만 남는다.
 //
@@ -87,6 +88,8 @@ type SessionArchiveData struct {
 	Title     string     `json:"-" bson:"title,omitempty"`
 	Folder    string     `json:"-" bson:"folder,omitempty"`
 	StartedAt *time.Time `json:"-" bson:"started_at,omitempty"`
+	// KeptAt is set while a memory keeps the text past the archive period (session_archive_keep.go).
+	KeptAt *time.Time `json:"-" bson:"kept_at,omitempty"`
 }
 
 // SessionArchiveStore is the optional repository extension for session
@@ -130,6 +133,8 @@ type SessionArchiveCommitInput struct {
 	Chunks     []string  `json:"chunks"`
 	Text       string    `json:"text"`
 	SessionArchiveAbout
+	// Restore brings back a text that expired although an active memory cites it (LostSessionArchives).
+	Restore bool `json:"restore,omitempty"`
 }
 
 // SessionArchiveAbout is what the agent's own log says about its session. A value that is not fit to keep is
@@ -510,6 +515,10 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		return SessionArchiveCommitOutput{}, ErrDenied
 	}
 	observed := in.ObservedAt.UTC().Truncate(time.Millisecond)
+	restorable, e := s.mayRestoreArchive(ctx, in)
+	if e != nil {
+		return SessionArchiveCommitOutput{}, e
+	}
 	var out SessionArchiveCommitOutput
 	e = s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
 		out = SessionArchiveCommitOutput{}
@@ -532,6 +541,10 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		old := header.SessionArchive
 		if old.SessionID != in.SessionID || old.Device != in.Device || old.Origin != in.Origin || old.Format != in.Format {
 			return ErrConflict
+		}
+		if in.Restore && sessionArchiveStateOf(header, now) != sessionArchiveStateActive {
+			out, err = s.restoreSessionArchive(ctx, tx, in, d, header, restorable, now, observed)
+			return err
 		}
 		if in.SHA256 == old.SHA256 {
 			out, err = s.recollectSessionArchive(ctx, tx, in, header, now, observed)
@@ -1025,22 +1038,9 @@ func (s *Service) ExpireSessionArchives(ctx context.Context, token string, in Se
 		return SessionArchiveExpireOutput{}, ErrUnavailable
 	}
 	now := s.sessionArchiveNow()
-	rows, e := store.SessionArchiveExpiredRows(ctx, in.Scope, now, in.Limit)
+	rows, e := s.dueSessionArchives(ctx, token, store, in, actor, now)
 	if e != nil {
 		return SessionArchiveExpireOutput{}, e
-	}
-	expire := s.itemAuthorizer(ctx, token, "expire:"+colSessionArchives, in.Scope)
-	for _, r := range rows {
-		if r.Scope != in.Scope || !isSessionArchiveHeader(r) || !sessionArchiveDueForExpiry(r, now) {
-			return SessionArchiveExpireOutput{}, ErrUnavailable
-		}
-		d, e := expire(r.ID, "")
-		if e != nil {
-			return SessionArchiveExpireOutput{}, e
-		}
-		if d.PrincipalID != actor.PrincipalID || d.Role != actor.Role {
-			return SessionArchiveExpireOutput{}, ErrDenied
-		}
 	}
 	out := SessionArchiveExpireOutput{Expired: []string{}}
 	e = s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -1081,6 +1081,35 @@ func (s *Service) ExpireSessionArchives(ctx context.Context, token string, in Se
 	}
 	return s.expireSessionArchiveOrphans(ctx, token, store, in, actor, now, out)
 }
+
+// dueSessionArchives is one batch of headers to expire: past their time and not kept by a memory
+// (session_archive_keep.go). A batch of kept ones only does not end the caller's round: the next is read.
+func (s *Service) dueSessionArchives(ctx context.Context, token string, store SessionArchiveStore, in SessionArchiveExpireInput, actor Decision, now time.Time) ([]Record, error) {
+	expire := s.itemAuthorizer(ctx, token, "expire:"+colSessionArchives, in.Scope)
+	for {
+		rows, err := store.SessionArchiveExpiredRows(ctx, in.Scope, now, in.Limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if r.Scope != in.Scope || !isSessionArchiveHeader(r) || !sessionArchiveDueForExpiry(r, now) {
+				return nil, ErrUnavailable
+			}
+			d, err := expire(r.ID, "")
+			if err != nil {
+				return nil, err
+			}
+			if d.PrincipalID != actor.PrincipalID || d.Role != actor.Role {
+				return nil, ErrDenied
+			}
+		}
+		over, renewed, err := s.keepCitedArchives(ctx, in.Scope, rows, actor.PrincipalID, now)
+		if err != nil || len(over) > 0 || renewed == 0 {
+			return over, err
+		}
+	}
+}
+
 func (s *Service) expireSessionArchiveOrphans(ctx context.Context, token string, store SessionArchiveStore, in SessionArchiveExpireInput, actor Decision, now time.Time, out SessionArchiveExpireOutput) (SessionArchiveExpireOutput, error) {
 	orphans, e := store.SessionArchiveOrphanRows(ctx, in.Scope, now, in.Limit)
 	if e != nil {
@@ -1188,6 +1217,7 @@ func (p *Postgres) SessionArchiveExpiredRows(ctx context.Context, scope Scope, n
 func sessionArchiveRoutes(mux routeRegistrar, s *Service) {
 	sessionArchiveSearchRoutes(mux, s)
 	sessionArchiveSettingsRoutes(mux, s)
+	sessionArchiveKeepRoutes(mux, s)
 	mux.HandleFunc("POST /v1/session-archives/chunks", func(w http.ResponseWriter, r *http.Request) {
 		var in SessionArchiveChunkInput
 		if !decodeLimit(w, r, &in, sessionArchiveChunkBodyLimit) {

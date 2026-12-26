@@ -215,6 +215,7 @@ func TestPostgresBackupBundleDeletionAndExpiry(t *testing.T) {
 	if err != nil || len(listed.Items) != 0 {
 		t.Fatal("expired restored archive listed", err)
 	}
+	expireCitedArchives(t, restored, scopeA) // the memory comes from this conversation and would keep it
 	var expired SessionArchiveExpireOutput
 	recoveryHTTP(t, server.URL, restored.human, "POST", "/v1/session-archives/expire", SessionArchiveExpireInput{Scope: scopeA}, &expired, 200)
 	if len(expired.Expired) != 1 {

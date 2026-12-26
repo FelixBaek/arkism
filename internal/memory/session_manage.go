@@ -78,6 +78,7 @@ type SessionTranscriptArchive struct {
 	ObservedAt time.Time  `json:"observed_at"`
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"` // last time a memory use renewed the archive
+	Kept       bool       `json:"kept,omitempty"`         // stays while a memory comes from it (session_archive_keep.go)
 }
 
 // SessionArchiveStatusInput asks, for up to 50 usage sessions, whether their dialogue is still kept.
@@ -246,7 +247,7 @@ func (s *Service) transcriptArchives(headers []Record) []SessionTranscriptArchiv
 		a := SessionTranscriptArchive{ID: h.ID, State: state, Format: h.SessionArchive.Format, Supported: archiveSupported(h.SessionArchive.Format),
 			ObservedAt: h.SessionArchive.ObservedAt}
 		if state == sessionArchiveStateActive {
-			a.ExpiresAt, a.LastUsedAt = h.ExpiresAt, h.SessionArchive.LastUsedAt
+			a.ExpiresAt, a.LastUsedAt, a.Kept = h.ExpiresAt, h.SessionArchive.LastUsedAt, h.SessionArchive.KeptAt != nil
 		}
 		out = append(out, a)
 	}
@@ -779,7 +780,7 @@ func eraseSessionArchive(ctx context.Context, tx Tx, scope Scope, id string, now
 	r.ContentErased = true
 	r.Text = ""
 	metadata := *r.SessionArchive
-	metadata.Chunks, metadata.Title, metadata.Folder, metadata.StartedAt = nil, "", "", nil
+	metadata.Chunks, metadata.Title, metadata.Folder, metadata.StartedAt, metadata.KeptAt = nil, "", "", nil, nil
 	r.SessionArchive = &metadata
 	return true, tx.Replace(ctx, colSessionArchives, r, previous)
 }

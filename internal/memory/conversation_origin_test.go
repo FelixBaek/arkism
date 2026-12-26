@@ -294,6 +294,15 @@ func testDeletedConversation(t *testing.T, repo Repository) {
 	if c := item.Conversation; c.FullText != conversationExpired || !c.Deleted || c.ArchiveID != "" || c.ExpiredAt == nil || strings.Contains(string(raw), "비밀 계획") || strings.Contains(string(raw), "/home/u/plan") {
 		t.Fatalf("after: %s", raw)
 	}
+	// The host is never asked for it, and a restore of it is refused although the memory cites it.
+	lost, err := f.svc.LostSessionArchives(testCtx, f.human, SessionArchiveLostInput{Scope: scopeA, Devices: []string{"test"}})
+	if err != nil || len(lost.Items) != 0 {
+		t.Fatalf("a deleted session is asked for: %+v %v", lost, err)
+	}
+	in.Restore = true
+	if out, err := f.svc.CommitSessionArchive(testCtx, f.human, in); err == nil && out.State == sessionArchiveStateActive {
+		t.Fatalf("a deleted session came back: %+v", out)
+	}
 	h, err := f.svc.Repo.Get(testCtx, colSessionArchives, scopeA, in.ID)
 	if err != nil || h.Status == statusActive || h.SessionArchive.Title != "" || len(h.SessionArchive.Chunks) != 0 {
 		t.Fatalf("header after: %+v %v", h, err)

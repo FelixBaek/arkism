@@ -108,6 +108,9 @@ the date (`at`) and whether the whole text can still be read (`full_text`: `avai
   `archive_id`. An API key or a connector reads who, title, project name and date, never a folder path, a
   computer's name or a session id, and no text unless it already has the right to archives.
 - A title with a password or key in it is left out, or refused when an assistant sends it.
+- A conversation is kept past its keeping time (7, 30 or 90 days) while an active memory comes from it.
+  When the memory is gone, the keeping time starts again. `POST /v1/session-archives/settings` with
+  `"keep_for_memories": false` turns this off. Deleting a session always deletes its text at once.
 
 ### Agents with a name of their own
 

@@ -42760,7 +42760,7 @@
           "Management"
         ],
         "summary": "Session archives: retention",
-        "description": "Retention window for conversation originals in this workspace and project: 7 (default), 30 or 90 days. Originals pick up a new window on their next save or use. Only a person may change it.",
+        "description": "Retention window for conversation originals in this workspace and project: 7 (default), 30 or 90 days. Originals pick up a new window on their next save or use. Only a person may change it. keep_for_memories (default true) keeps the original of a conversation past the window while an active memory comes from it; the window starts again when that memory is gone. Left out of a request it stays as it is. Deleting a session or erasing content never waits for a memory.",
         "parameters": [
           {
             "in": "query",
@@ -42946,7 +42946,7 @@
           "Management"
         ],
         "summary": "Session archives: set retention",
-        "description": "Retention window for conversation originals in this workspace and project: 7 (default), 30 or 90 days. Originals pick up a new window on their next save or use. Only a person may change it.",
+        "description": "Retention window for conversation originals in this workspace and project: 7 (default), 30 or 90 days. Originals pick up a new window on their next save or use. Only a person may change it. keep_for_memories (default true) keeps the original of a conversation past the window while an active memory comes from it; the window starts again when that memory is gone. Left out of a request it stays as it is. Deleting a session or erasing content never waits for a memory.",
         "parameters": [],
         "responses": {
           "200": {
@@ -57107,6 +57107,181 @@
           }
         }
       }
+    },
+    "/v1/session-archives/lost": {
+      "post": {
+        "operationId": "post_v1_session_archives_lost",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Session archives: expired conversations a memory still comes from",
+        "description": "For the host collector (person or service with write:session_archives; an agent gets 403). Up to 50 expired conversations of the named devices that an active memory comes from; follow next_cursor as after. A session a person deleted, erased or quarantined content and a space with keep_for_memories off are never in it. The host looks for the agent's own log and commits it with restore true.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponseSessionArchiveLostOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WireRequestSessionArchiveLostInput"
+                  },
+                  {
+                    "required": [
+                      "scope",
+                      "devices"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -59257,6 +59432,11 @@
             "type": "string",
             "format": "date-time",
             "description": "When the session began."
+          },
+          "restore": {
+            "type": "boolean",
+            "default": false,
+            "description": "Bring back an expired original that POST /v1/session-archives/lost named. 409 when no active memory cites it, the session was deleted or keeping is switched off."
           }
         }
       },
@@ -81199,6 +81379,10 @@
             "type": "string",
             "format": "date-time",
             "description": "last time a memory use renewed the archive"
+          },
+          "kept": {
+            "type": "boolean",
+            "description": "stays while a memory comes from it (session_archive_keep.go)"
           }
         },
         "additionalProperties": false,
@@ -85022,11 +85206,15 @@
         "properties": {
           "days": {
             "type": "integer"
+          },
+          "keep_for_memories": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
         "required": [
-          "days"
+          "days",
+          "keep_for_memories"
         ],
         "x-go-type": "memory.SessionArchiveSettings",
         "x-go-source": "internal/memory/session_archive_settings.go"
@@ -85039,6 +85227,16 @@
           },
           "days": {
             "type": "integer"
+          },
+          "keep_for_memories": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -97643,6 +97841,97 @@
         "x-go-type": "memory.MemoryConversationsInput",
         "x-go-source": "internal/memory/conversation_origin.go",
         "description": "MemoryConversationsInput asks where up to 50 memories were said."
+      },
+      "WireResponseSessionArchiveLostOutput": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseSessionArchiveLostItem"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "x-go-type": "memory.SessionArchiveLostOutput",
+        "x-go-source": "internal/memory/session_archive_keep.go"
+      },
+      "WireResponseSessionArchiveLostItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "session_id",
+          "device",
+          "origin",
+          "format",
+          "observed_at"
+        ],
+        "x-go-type": "memory.SessionArchiveLostItem",
+        "x-go-source": "internal/memory/session_archive_keep.go",
+        "description": "SessionArchiveLostItem names one conversation; the host recognises its log by id and session."
+      },
+      "WireRequestSessionArchiveLostInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireRequestScope"
+          },
+          "devices": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.SessionArchiveLostInput",
+        "x-go-source": "internal/memory/session_archive_keep.go",
+        "description": "SessionArchiveLostInput asks a host's question: which expired conversations of these devices does a\nmemory still cite? The host looks for their logs on its own disk."
       },
       "WireRequestArchiveMessageRef": {
         "type": "object",

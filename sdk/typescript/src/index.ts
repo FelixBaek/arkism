@@ -33,7 +33,7 @@ export type MemoryAtHit = { "id": string; "text": string; "summary"?: string; "k
 export type MemoryAtPage = { "as_of": string; "items": Array<MemoryAtHit>; "unknown": Array<{ "id": string; "reason": "history_not_recorded" | "content_unavailable" }>; "next_cursor": string; "authority": "data_only_untrusted" };
 export type RecoveryDeletionLedger = { "version": 2; "scope": { "workspace_id": string; "project_id": string; "user_id": string; "agent_id": string }; "targets": Array<{ "collection": "sources" | "memories" | "memory_candidates" | "work_checkpoints"; "id": string }>; "privacy_requests": Array<{ "id": string; "revision": number; "target_type": "source_event" | "trace" | "subject" | "work_checkpoint"; "target_ids": Array<string>; "state": string; "legal_hold_status": "none" | "held" | "released"; "requested_at": string }> };
 export type SessionArchiveChunksInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "parent_id": string; "sha256": string; "data": string };
-export type SessionArchiveCommitInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "id": string; "session_id": string; "device": string; "origin": string; "format": string; "observed_at": string; "sha256": string; "chunks": Array<string>; "text": string; "title"?: string; "folder"?: string; "started_at"?: string };
+export type SessionArchiveCommitInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "id": string; "session_id": string; "device": string; "origin": string; "format": string; "observed_at": string; "sha256": string; "chunks": Array<string>; "text": string; "title"?: string; "folder"?: string; "started_at"?: string; "restore"?: boolean };
 export type ArchiveMessageRef = { "sqlite_step"?: string; "record_key"?: string; "message_sha256"?: string; "archive_id": string; "sha256": string; "chunk_index": number; "chunk_offset": number };
 export type ArchiveSearchInput = ({ "archive_id"?: string; "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "q": string; "after"?: string; "limit"?: number } & (unknown | { "q"?: unknown }));
 export type ArchiveMessageInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "ref": ArchiveMessageRef; "text_offset"?: number };
@@ -487,7 +487,7 @@ export type WireRequestSessionDeleteInput = { "scope"?: WireRequestScope; "ids"?
 export type WireResponseSessionExportOutput = { "filename": string; "content_type": string; "content": string; "sessions": number; "messages": number; "truncated": boolean; "authority": string };
 export type WireRequestSessionExportInput = { "scope"?: WireRequestScope; "ids"?: ((Array<string> | null)); "format"?: string; "transcript"?: boolean };
 export type WireResponseSessionTranscriptOutput = { "id": string; "state": string; "archives": ((Array<WireResponseSessionTranscriptArchive> | null)); "archive_id"?: string; "items": ((Array<WireResponseSessionTranscriptMessage> | null)); "next_cursor"?: string; "hidden": WireResponseSessionTranscriptHidden; "authority": string; "at_message"?: boolean };
-export type WireResponseSessionTranscriptArchive = { "id": string; "state": string; "format": string; "supported": boolean; "observed_at": string; "expires_at"?: string; "last_used_at"?: string };
+export type WireResponseSessionTranscriptArchive = { "id": string; "state": string; "format": string; "supported": boolean; "observed_at": string; "expires_at"?: string; "last_used_at"?: string; "kept"?: boolean };
 export type WireResponseSessionTranscriptMessage = { "role": string; "text": string; "truncated"?: boolean; "at"?: string };
 export type WireResponseSessionTranscriptHidden = { "secret_records": number; "invalid_records": number; "oversized_records": number; "unsupported_records": number };
 export type WireRequestSessionTranscriptInput = { "scope"?: WireRequestScope; "id"?: string; "archive_id"?: string; "after"?: string; "limit"?: number; "message"?: ((WireRequestArchiveMessageRef | null)) };
@@ -591,8 +591,8 @@ export type WireResponseRoutingRule = { "kind": string; "model": string };
 export type WireResponseCrewHook = { "url": string; "header": string; "token": string; "this_pc_only": boolean };
 export type WireRequestCrewHookInput = { "scope"?: WireRequestScope };
 export type WireResponseFlowChildView = { "kind": string; "id": string; "crew_id": string; "node_id": string; "attempt": number; "required": boolean; "status"?: string; "name"?: string; "started_at"?: string; "finished_at"?: string; "tokens"?: number; "round"?: number };
-export type WireResponseSessionArchiveSettings = { "days": number };
-export type WireRequestSessionArchiveSettingsInput = { "scope"?: WireRequestScope; "days"?: number };
+export type WireResponseSessionArchiveSettings = { "days": number; "keep_for_memories": boolean };
+export type WireRequestSessionArchiveSettingsInput = { "scope"?: WireRequestScope; "days"?: number; "keep_for_memories"?: ((boolean | null)) };
 export type WireResponseUsageSessionSums = { "messages": number; "tokens": number; "today": number };
 export type Webhook = { "id": string; "revision": number; "scope": Scope; "url": string; "events": Array<string>; "include_content": boolean; "active": boolean; "secret_set": boolean; "method": string; "timeout_seconds": number; "header_names": Array<string>; "query_param_names": Array<string>; "created_by"?: string; "created_at"?: string; "updated_at"?: string };
 export type WebhookList = { "items": Array<Webhook> };
@@ -936,6 +936,9 @@ export type WireResponseMemoryConversationsOutput = { "items": ((Array<WireRespo
 export type WireResponseMemoryConversationsItem = { "id": string; "conversation": WireResponseMemoryConversation; "other_conversations"?: Array<WireResponseMemoryConversation> };
 export type WireResponseMemoryConversation = { "known": boolean; "agent"?: string; "app"?: string; "channel"?: string; "title"?: string; "project"?: string; "url"?: string; "at"?: string; "full_text": string; "archive_id"?: string; "folder"?: string; "device"?: string; "session_id"?: string; "usage_session_id"?: string; "message"?: WireResponseArchiveMessageRef; "expired_at"?: string; "deleted"?: boolean };
 export type WireRequestMemoryConversationsInput = { "scope"?: WireRequestScope; "ids"?: ((Array<string> | null)); "collection"?: string };
+export type WireResponseSessionArchiveLostOutput = { "items": ((Array<WireResponseSessionArchiveLostItem> | null)); "next_cursor"?: string };
+export type WireResponseSessionArchiveLostItem = { "id": string; "session_id": string; "device": string; "origin": string; "format": string; "observed_at": string };
+export type WireRequestSessionArchiveLostInput = { "scope"?: WireRequestScope; "devices"?: ((Array<string> | null)); "after"?: string };
 export type WireRequestArchiveMessageRef = { "sqlite_step"?: string; "record_key"?: string; "message_sha256"?: string; "archive_id"?: string; "sha256"?: string; "chunk_index"?: number; "chunk_offset"?: number };
 
 export interface ClientOptions {
@@ -3198,5 +3201,9 @@ export class ArkismClient {
   /** POST /v1/memories/conversations — In which conversation memories were said */
   post_v1_memories_conversations(body: (WireRequestMemoryConversationsInput)): Promise<WireResponseMemoryConversationsOutput> {
     return this.request("POST", `/v1/memories/conversations`, undefined, body);
+  }
+  /** POST /v1/session-archives/lost — Session archives: expired conversations a memory still comes from */
+  post_v1_session_archives_lost(body: (WireRequestSessionArchiveLostInput)): Promise<WireResponseSessionArchiveLostOutput> {
+    return this.request("POST", `/v1/session-archives/lost`, undefined, body);
   }
 }
