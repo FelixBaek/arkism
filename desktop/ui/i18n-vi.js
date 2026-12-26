@@ -6396,7 +6396,6 @@
  "이름이나 메일 주소를 넣으면 그 말이 들어간 내 기억과 원본 기록을 찾아 드려요. 규칙이나 대화 같은 다른 기록까지 찾으려면 서버를 업데이트하세요.": "Nhập tên hoặc địa chỉ email để tìm ký ức và bản ghi gốc của bạn có chứa nội dung đó. Để tìm cả các bản ghi khác như quy tắc và cuộc trò chuyện, hãy cập nhật máy chủ.",
  "그만 찾기": "Dừng tìm",
  "지울 기록": "Bản ghi cần xóa",
- "다른 사람의 기록도 지우기": "Xóa cả bản ghi của người khác",
  "볼 권한이 없어 찾지 못했어요": "Không tìm được vì không có quyền xem",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Chỉ quản trị viên mới tìm được bản ghi của người khác.",
  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Không tìm trong tệp đính kèm gốc, cấu trúc mã, tài khoản và khóa truy cập, bản sao lưu máy chủ và tệp trò chuyện còn trên từng máy tính.",
@@ -6407,7 +6406,18 @@
  "개인정보를 지웠어요.": "Đã xóa dữ liệu cá nhân.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Một số có thể đã bị xóa. Hãy tìm lại để kiểm tra.",
  "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Nơi khác đã thay đổi trước nên bản mới đã được tải. Các lựa chọn của bạn vẫn còn: hãy kiểm tra rồi lưu lại.",
- "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Không gian khác đã dùng tên này làm ID hoặc bí danh. Vui lòng nhập bí danh khác."
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Không gian khác đã dùng tên này làm ID hoặc bí danh. Vui lòng nhập bí danh khác.",
+ "대화와 문서는 전체가 지워져요.": "Cuộc trò chuyện và tài liệu sẽ bị xóa toàn bộ.",
+ "법적 보존 중인 기록이에요.": "Chúng đang được lưu giữ theo yêu cầu pháp lý.",
+ "지우다가 멈춘 기록이에요. 서버 관리자에게 알려 주세요.": "Việc xóa đã dừng giữa chừng. Hãy báo cho quản trị viên máy chủ.",
+ "서버가 바빠요. 잠시 뒤 다시 시도하세요.": "Máy chủ đang bận. Hãy thử lại sau giây lát.",
+ "함께 지워질 기록을 확인하는 중…": "Đang kiểm tra những gì sẽ bị xóa cùng…",
+ "아직 찾아보지 않은 곳이 있어요. 다시 찾아 주세요.": "Vẫn còn nơi chưa được tìm. Hãy tìm lại.",
+ "내용을 여기서 보여 줄 수 없는 기록이에요.": "Không thể hiển thị nội dung của bản ghi này ở đây.",
+ "다른 낱말의 일부로 들어간 기록": "Chỉ nằm trong một từ khác",
+ "다른 사람의 기록": "Bản ghi của người khác",
+ "모두가 함께 쓰는 기록": "Bản ghi mọi người dùng chung",
+ "이어서 찾기": "Tìm tiếp"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7691,7 +7701,18 @@
  "기록 {0}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "Đã xóa {0} bản ghi. Hãy xem trạng thái dọn dẹp và sao lưu trong lịch sử xử lý xóa.",
  "{0}개는 지우지 못했어요. {1}": "Không xóa được {0} bản ghi. {1}",
  "기록 {0}개는 지우지 못했어요.": "Không xóa được {0} bản ghi.",
- "오류 ({0})": "Lỗi ({0})"
+ "오류 ({0})": "Lỗi ({0})",
+ "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "{0} bản ghi trò chuyện gốc và các ký ức khác từ cùng nguồn cũng sẽ bị xóa. Không kiểm tra được có bao nhiêu ký ức khác.",
+ "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Việc tìm kiếm đã dừng ({0}). Đến giờ tìm thấy {1}, và vẫn còn nơi chưa được tìm.",
+ "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "Trong đó có {0} bản ghi mọi người dùng chung.",
+ "같은 원본에서 나와 함께 지워지는 기록: {0}": "Cũng bị xóa vì cùng nguồn: {0}",
+ "함께 지워질 기록을 확인하는 중… {0}/{1}": "Đang kiểm tra những gì sẽ bị xóa cùng… {0}/{1}",
+ "{0}개는 지울 수 없어요. {1}": "{0} bản ghi không thể xóa. {1}",
+ "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Chưa xóa gì cả vì không kiểm tra được những gì sẽ bị xóa cùng ({0}).",
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} bản ghi đang được lưu giữ theo yêu cầu pháp lý không thể xóa.",
+ "이 공간에 등록되지 않은 사용자의 기억도 있어요: {0}. 서버 관리자가 같은 이름으로 등록해야 볼 수 있어요.": "Một số ký ức thuộc về những người chưa được đăng ký trong không gian này: {0}. Họ có thể xem khi quản trị viên máy chủ đăng ký họ với cùng tên.",
+ "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Không thể mở lại không gian ‘{0}’. Hiện ‘{1}’ đang mở.",
+ "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "Đã dọn {0} ứng viên; phần còn lại không dọn được ({1})."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -329,15 +330,24 @@ func (p *Postgres) privacyImpactTraceOwners(ctx context.Context, scope Scope, ta
 	return nil
 }
 
-func (p *Postgres) privacyImpactRecords(ctx context.Context, scope Scope, limit int, impact *PrivacyImpact) error {
-	rows, err := p.privacyImpactQuery(ctx, limit, `SELECT collection,payload FROM memory_records
+// privacyCitingStores are the collections whose records may rest on a source or a trace.
+var privacyCitingStores = slices.DeleteFunc(append(slices.Sorted(maps.Keys(privacyNotSearched)), privacyStores...), func(store string) bool {
+	return slices.Contains([]string{"jobs", "audit_events", colProviderUsage, colBlobs, storeEntities, storeRelations, storeRetrievalTraces}, store)
+})
+
+// privacyImpactRecordsSQL reads the level's records once, store by store in the order of the scope index: the audit log
+// is most of a large database and rests on nothing. Row security keeps the index on the document out of use here.
+const privacyImpactRecordsSQL = `SELECT collection,payload FROM memory_records
 WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4
-  AND collection NOT IN ('jobs','audit_events','provider_usage','blobs') AND (
+  AND collection=ANY($8) AND (
     (collection='sources' AND id=ANY($5)) OR (collection='execution_traces' AND id=ANY($6)) OR
     (collection='agent_runs' AND id=ANY($7)) OR doc->>'source_event_id'=ANY($5) OR doc->>'trace_id'=ANY($6) OR
     EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(doc->'sources')='array' THEN doc->'sources' ELSE '[]'::jsonb END) x WHERE x->>'source_id'=ANY($5)) OR
     EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(doc->'relations')='array' THEN doc->'relations' ELSE '[]'::jsonb END) x WHERE (x->>'collection'='execution_traces' AND x->>'id'=ANY($6)) OR (x->>'collection'='sources' AND x->>'id'=ANY($5)))
-  ) ORDER BY collection,id LIMIT $8`, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, impact.SourceEventIDs, impact.TraceIDs, impact.ExpectedRunIDs, limit+1)
+  ) ORDER BY collection,id LIMIT $9`
+
+func (p *Postgres) privacyImpactRecords(ctx context.Context, scope Scope, limit int, impact *PrivacyImpact) error {
+	rows, err := p.privacyImpactQuery(ctx, limit, privacyImpactRecordsSQL, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, impact.SourceEventIDs, impact.TraceIDs, impact.ExpectedRunIDs, privacyCitingStores, limit+1)
 	if err != nil {
 		return pgErr(err)
 	}

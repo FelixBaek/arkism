@@ -27,10 +27,13 @@ import (
 // or event id), a dream's marks on the lessons and versions it used, and the
 // request hash of every other idempotent write (the whole request body). They
 // still read and resolve by id; only a repeat of the original request under
-// the new name would not replay them. Skill versions keep their ids because
-// other programs hold on to them. Stored files are keyed by digest, so nothing
-// moves in the file store. Messenger destinations live in a file of the
-// server's host (messengers.go) and stay under the old name.
+// the new name would not replay them. The pointers that keep a
+// turn or a file from being stored twice, or again after its deletion, keep
+// theirs too and are looked up under the names the space had (formerNames).
+// Skill versions keep their ids because other programs hold on to them. Stored
+// files are keyed by digest, so nothing moves in the file store. Messenger
+// destinations live in a file of the server's host (messengers.go) and stay
+// under the old name.
 
 // SpaceRenameReport counts what a rename moves; a preview counts the same rows and changes nothing.
 type SpaceRenameReport struct {
@@ -77,6 +80,8 @@ type spaceRenamer struct {
 	hashes [][2]string
 	// owners are the people whose documents a connector of the space keeps.
 	owners []string
+	// lost says whether a pointer to a turn or a file keeps an id made from the old name (formerNames).
+	lost bool
 }
 
 func newSpaceRenamer(mv spaceMove, subs []Scope) *spaceRenamer {
@@ -161,6 +166,8 @@ func (m *spaceRenamer) plan(col string, r Record) {
 		m.ids[r.ID] = id
 	}
 	switch {
+	case r.Kind == sourceDigestKind && r.Target != nil:
+		m.lost = m.lost || m.id(r.ID) == r.ID
 	case r.Connector != nil:
 		m.owners = append(m.owners, r.Connector.Owner)
 	case r.FileExtract != nil:

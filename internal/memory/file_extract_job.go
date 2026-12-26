@@ -22,8 +22,9 @@ func (s *Service) createExtractJob(ctx context.Context, d Decision, scope Scope,
 		status = JobStatusDone
 	}
 	now := time.Now().UTC()
-	job.Sources, job.RequestedBy = extractSourceIDs(append(slices.Clone(job.Kept), job.Chunks...)), d.PrincipalID
-	out := Record{ID: id, Scope: scope, Kind: fileExtractJobKind, Status: status, Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role,
+	owner := cmp.Or(job.restoredFor, d.PrincipalID)
+	job.Sources, job.RequestedBy = extractSourceIDs(append(slices.Clone(job.Kept), job.Chunks...)), owner
+	out := Record{ID: id, Scope: scope, Kind: fileExtractJobKind, Status: status, Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: owner, CreatedByType: d.Role,
 		FileExtract: &job}
 	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		target := &Ref{Collection: "jobs", ID: id, Revision: 1}
@@ -31,7 +32,7 @@ func (s *Service) createExtractJob(ctx context.Context, d Decision, scope Scope,
 		switch {
 		case errors.Is(err, ErrNotFound):
 			err = tx.Insert(ctx, "jobs", Record{ID: docID, Scope: scope, Kind: fileExtractDocKind, Status: JobStatusDone, Revision: 1, Target: target, CreatedAt: now, UpdatedAt: now,
-				CreatedBy: d.PrincipalID, CreatedByType: d.Role, Tags: job.Tags})
+				CreatedBy: owner, CreatedByType: d.Role, Tags: job.Tags})
 		case err == nil && doc.Kind == fileExtractDocKind:
 			if doc.Target != nil {
 				out.FileExtract.Previous = doc.Target.ID

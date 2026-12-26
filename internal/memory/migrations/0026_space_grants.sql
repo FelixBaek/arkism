@@ -91,14 +91,44 @@ BEGIN
   ON CONFLICT (principal_id,organization_id,project_id,action) DO UPDATE SET allowed=t.allowed OR excluded.allowed;
 END $$;
 
--- The end of a rename, when the rows have moved: the decision counts follow, the OAuth grants and API keys
--- that name the old space end (0018, 0019), and nobody keeps a grant for the old name. A row left behind
--- undoes the whole rename.
+-- Those of the names that have no access to the space, for whoever may write for everybody there: an import
+-- says which people's memories it stored that nobody can see yet.
+CREATE OR REPLACE FUNCTION arkism.space_strangers(org text, project text, names text[]) RETURNS SETOF text
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
+BEGIN
+ IF NOT arkism.user_scope_permitted(org,project,'*') THEN
+  RAISE EXCEPTION 'space administrator required' USING ERRCODE='AKS01';
+ END IF;
+ RETURN QUERY SELECT x FROM unnest(names) x WHERE NOT EXISTS (SELECT 1 FROM arkism.project_memberships m
+  JOIN arkism.principals p ON p.id=m.principal_id WHERE m.organization_id=org AND m.project_id=project AND m.principal_id=x AND m.active AND p.active);
+END $$;
+
+-- A space that is erased or renamed also takes back the codes an assistant has not redeemed yet: each would
+-- still make a grant for the old name (0018 ends only the grants that exist).
+CREATE OR REPLACE FUNCTION arkism.oauth_revoke_space(org text, project text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
+DECLARE n integer := 0; gid text;
+BEGIN
+ IF NOT arkism.has_permission(org,project,'db:write') THEN
+  RETURN 0;
+ END IF;
+ DELETE FROM arkism.oauth_codes WHERE workspace_id=org AND project_id=project AND used_at IS NULL;
+ FOR gid IN SELECT g.id FROM arkism.oauth_grants g WHERE g.workspace_id=org AND g.project_id=project AND g.revoked_at IS NULL LOOP
+  PERFORM arkism.oauth_revoke(gid,'space_removed');
+  n := n+1;
+ END LOOP;
+ RETURN n;
+END $$;
+
+-- The end of a rename, when the rows have moved: the decision counts follow, the OAuth grants, unredeemed
+-- codes and API keys that name the old space end (0018, 0019), and nobody keeps a grant for the old name. A
+-- row left behind undoes the whole rename.
 CREATE OR REPLACE FUNCTION arkism.close_space(org text, source text, target text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
 DECLARE k text;
 BEGIN
  PERFORM arkism.space_admin(org,source), arkism.space_admin(org,target);
+ DELETE FROM arkism.oauth_codes WHERE workspace_id=org AND project_id=source AND used_at IS NULL;
  FOR k IN SELECT g.id FROM arkism.oauth_grants g WHERE g.workspace_id=org AND g.project_id=source AND g.revoked_at IS NULL LOOP
   PERFORM arkism.oauth_revoke(k,'space_removed');
  END LOOP;
@@ -113,11 +143,12 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION arkism.space_admin(text,text), arkism.space_contents(text,text), arkism.space_inventory(text,text),
- arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text) FROM PUBLIC;
+ arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text),
+ arkism.space_strangers(text,text,text[]) FROM PUBLIC;
 DO $$ DECLARE role_name text; BEGIN
  FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','arkism_app'] LOOP
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=role_name) THEN
-   EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.space_inventory(text,text), arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text) TO %I', role_name);
+   EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.space_inventory(text,text), arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text), arkism.space_strangers(text,text,text[]) TO %I', role_name);
   END IF;
  END LOOP;
 END $$;

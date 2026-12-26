@@ -565,14 +565,24 @@ export function createAppConnection(deps) {
     lock();
   }
 
+  // The space the person had open: connecting always starts in the server's own one, and what they write next must not
+  // land there unnoticed.
+  async function backTo(scope) {
+    const now = deps.state.scope;
+    if (!deps.state.token || !scope?.project_id || scope.workspace_id !== now.workspace_id || scope.project_id === now.project_id) return;
+    await openSpace(scope.project_id).catch(() => deps.notice(`‘${scope.project_id}’ 공간을 다시 열지 못했어요. 지금은 ‘${now.project_id}’ 공간이 열려 있어요.`));
+  }
+
   // 서버 연결 끊김 카드의 지금 다시 연결: 쓰던 연결 방식 그대로 한 번 더.
   async function reconnect(b) {
     if (b) b.disabled = true;
+    const { scope } = deps.state;
     try {
       if (deps.state.mode === "remote" && deps.tauri && deps.state.ssh) await sshConnect({ ...deps.state.ssh, password: sshPassword || null });
       else if (deps.state.mode === "local" && deps.tauri) await startLocal();
       else if (deps.state.mode === "managed" && deps.tauri) await startManaged();
       else { await deps.loadAll(); if (deps.state.away) deps.notice("아직 서버에 닿지 못했어요."); }
+      await backTo(scope);
     } catch (e) { deps.notice(e.message); } finally { if (b?.isConnected) b.disabled = false; }
   }
 

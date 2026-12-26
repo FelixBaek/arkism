@@ -30,6 +30,15 @@ func (s *Service) QueryMemoryCatalog(ctx context.Context, token string, in Catal
 	if err != nil {
 		return out, err
 	}
+	if in.Levels {
+		action = "read:memory_list"
+		if candidates {
+			action = "review:list"
+		}
+		if ctx, err = s.auditLevels(ctx, in.Scope, actor.PrincipalID, action); err != nil {
+			return out, err
+		}
+	}
 	rows, err := s.memoryCatalogRows(ctx, token, in, levels, candidates)
 	if err != nil {
 		return out, err

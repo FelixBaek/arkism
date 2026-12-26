@@ -33,9 +33,48 @@ var errSourceOtherProvenance = reasonError{ErrConflict, "text: this scope alread
 // the text can never be saved again in this scope (it stays an ErrConflict).
 var errSourceDeleted = reasonError{ErrConflict, "text: the source with this text was deleted, so the text cannot be saved here again"}
 
+const sourceDigestKind = "source_digest"
+
 // sourceDigestID is the pointer from a text to the one source that holds it in the scope.
 func sourceDigestID(scope Scope, contentHash string) string {
 	return "source-digest-" + ContentHash(structuredText(scope)+"\n"+contentHash)
+}
+
+// turnDigestID is that pointer for a turn of a conversation: one immutable slot per producer epoch, even when
+// neighboring text repeats.
+func turnDigestID(scope Scope, r Record) string {
+	slot := struct {
+		Scope                 Scope
+		Origin, Source, Epoch string
+		Index                 int
+	}{scope, r.OriginProduct, r.SourceRef, r.ConversationOrder.Epoch, r.ConversationOrder.Index}
+	return "source-digest-" + ContentHash("conversation-slot-v1\n"+structuredText(slot))
+}
+
+// fileDigestID is that pointer for an uploaded file with its text.
+func fileDigestID(scope Scope, contentHash, digest string) string {
+	return "source-digest-" + ContentHash(structuredText(scope)+"\nsource-file-v1\n"+contentHash+"\n"+digest)
+}
+
+// formerNames is a project's record of the names it had before a rename that met pointers to turns or files. They keep
+// their ids: once such a source is deleted, nothing holds what its pointer was hashed from (spaceRenamer).
+const formerNames = "space-former-names"
+
+// formerDigest finds such a pointer under the names the project had, so that a text is not stored twice and a deleted
+// one stays deleted.
+func formerDigest(ctx context.Context, tx Tx, scope Scope, id func(Scope) string) (Record, error) {
+	names, err := tx.Get(ctx, colJobs, projectScope(scope), scopedSingletonID(formerNames, projectScope(scope)))
+	if err != nil {
+		return Record{}, err
+	}
+	for _, name := range names.Tags {
+		at := scope
+		at.ProjectID = name
+		if pointer, err := tx.Get(ctx, colJobs, scope, id(at)); !errors.Is(err, ErrNotFound) {
+			return pointer, err
+		}
+	}
+	return Record{}, ErrNotFound
 }
 
 // releaseSourceDigest lets the text of a source that is about to be deleted be stored again. It is
@@ -45,7 +84,7 @@ func releaseSourceDigest(ctx context.Context, tx Tx, source Record) error {
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
-	if err != nil || pointer.Kind != "source_digest" || pointer.Target == nil || pointer.Target.ID != source.ID {
+	if err != nil || pointer.Kind != sourceDigestKind || pointer.Target == nil || pointer.Target.ID != source.ID {
 		return err // another source holds the text: its pointer stays
 	}
 	return tx.Delete(ctx, "jobs", source.Scope, pointer.ID, pointer.Revision)
@@ -75,16 +114,10 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 	receiptID := "source-receipt-" + ContentHash(structuredText(in.Scope)+"\n"+actor+"\n"+in.IdempotencyKey)
 	requestHash := ContentHash(structuredText(in))
 	if proposed.ConversationOrder != nil {
-		// One immutable slot per producer epoch, even when neighboring text repeats.
-		slot := struct {
-			Scope                 Scope
-			Origin, Source, Epoch string
-			Index                 int
-		}{in.Scope, proposed.OriginProduct, proposed.SourceRef, proposed.ConversationOrder.Epoch, proposed.ConversationOrder.Index}
-		digestID = "source-digest-" + ContentHash("conversation-slot-v1\n"+structuredText(slot))
+		digestID = turnDigestID(in.Scope, proposed)
 	}
 	if file != nil {
-		digestID = "source-digest-" + ContentHash(structuredText(in.Scope)+"\nsource-file-v1\n"+proposed.ContentHash+"\n"+file.Data.Digest)
+		digestID = fileDigestID(in.Scope, proposed.ContentHash, file.Data.Digest)
 		requestHash = ContentHash(structuredText(in) + "\nsource-file-v1\n" + structuredText(file))
 	}
 	attach := func(ctx context.Context, tx Tx, source Record, existing bool) error {
@@ -141,6 +174,14 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 				}
 			}
 			pointer, e := tx.Get(ctx, "jobs", in.Scope, digestID)
+			if errors.Is(e, ErrNotFound) && (file != nil || proposed.ConversationOrder != nil) {
+				pointer, e = formerDigest(ctx, tx, in.Scope, func(at Scope) string {
+					if file != nil {
+						return fileDigestID(at, proposed.ContentHash, file.Data.Digest)
+					}
+					return turnDigestID(at, proposed)
+				})
+			}
 			if e == nil {
 				saved, e := digestSource(ctx, tx, in.Scope, pointer, proposed, in.anySourceRef)
 				if e != nil {
@@ -238,7 +279,7 @@ func replayedSource(ctx context.Context, tx Tx, scope Scope, receipt Record, req
 }
 
 func digestSource(ctx context.Context, tx Tx, scope Scope, pointer, proposed Record, anySourceRef bool) (Record, error) {
-	if pointer.Kind != "source_digest" || pointer.Target == nil {
+	if pointer.Kind != sourceDigestKind || pointer.Target == nil {
 		return Record{}, ErrConflict
 	}
 	saved, e := tx.Get(ctx, "sources", scope, pointer.Target.ID)
@@ -276,7 +317,7 @@ func insertDigestSource(ctx context.Context, tx Tx, scope Scope, proposed Record
 	if e != nil {
 		return Record{}, e
 	}
-	pointer := Record{ID: digestID, Scope: scope, Kind: "source_digest", Status: "done", Revision: 1, ContentHash: proposed.ContentHash, Target: &Ref{Collection: "sources", ID: result.ID, Revision: result.Revision}, CreatedAt: proposed.CreatedAt, UpdatedAt: proposed.CreatedAt, CreatedBy: actor}
+	pointer := Record{ID: digestID, Scope: scope, Kind: sourceDigestKind, Status: "done", Revision: 1, ContentHash: proposed.ContentHash, Target: &Ref{Collection: "sources", ID: result.ID, Revision: result.Revision}, CreatedAt: proposed.CreatedAt, UpdatedAt: proposed.CreatedAt, CreatedBy: actor}
 	if e = tx.Insert(ctx, "jobs", pointer); e != nil {
 		return Record{}, e
 	}

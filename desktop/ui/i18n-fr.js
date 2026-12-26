@@ -6396,7 +6396,6 @@
  "이름이나 메일 주소를 넣으면 그 말이 들어간 내 기억과 원본 기록을 찾아 드려요. 규칙이나 대화 같은 다른 기록까지 찾으려면 서버를 업데이트하세요.": "Saisissez un nom ou une adresse e-mail pour trouver vos mémoires et enregistrements d'origine qui le contiennent. Pour chercher aussi dans les autres enregistrements, comme les règles et les conversations, mettez le serveur à jour.",
  "그만 찾기": "Arrêter la recherche",
  "지울 기록": "Enregistrements à effacer",
- "다른 사람의 기록도 지우기": "Effacer aussi les enregistrements d'autres personnes",
  "볼 권한이 없어 찾지 못했어요": "Non recherché, accès refusé",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Seul un administrateur peut chercher dans les enregistrements d'autres personnes.",
  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "La recherche ne couvre pas les pièces jointes d'origine, la structure du code, les comptes et clés d'accès, les sauvegardes du serveur ni les fichiers de conversation restés sur chaque ordinateur.",
@@ -6407,7 +6406,18 @@
  "개인정보를 지웠어요.": "Données personnelles effacées.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Certains sont peut-être déjà effacés. Relancez la recherche pour vérifier.",
  "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Cela a d’abord été modifié ailleurs, la nouvelle version a donc été chargée. Vos choix sont toujours là : vérifiez-les et enregistrez à nouveau.",
- "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Un autre espace l’utilise déjà comme ID ou alias. Saisissez un autre alias."
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Un autre espace l’utilise déjà comme ID ou alias. Saisissez un autre alias.",
+ "대화와 문서는 전체가 지워져요.": "Les conversations et les documents sont supprimés en entier.",
+ "법적 보존 중인 기록이에요.": "Ils sont soumis à une conservation légale.",
+ "지우다가 멈춘 기록이에요. 서버 관리자에게 알려 주세요.": "Leur suppression s'est arrêtée en cours de route. Prévenez l'administrateur du serveur.",
+ "서버가 바빠요. 잠시 뒤 다시 시도하세요.": "Le serveur est occupé. Réessayez dans un instant.",
+ "함께 지워질 기록을 확인하는 중…": "Vérification de ce qui serait aussi supprimé…",
+ "아직 찾아보지 않은 곳이 있어요. 다시 찾아 주세요.": "Certains endroits n'ont pas encore été parcourus. Relancez la recherche.",
+ "내용을 여기서 보여 줄 수 없는 기록이에요.": "Son contenu ne peut pas être affiché ici.",
+ "다른 낱말의 일부로 들어간 기록": "Seulement à l'intérieur d'un autre mot",
+ "다른 사람의 기록": "Enregistrements d'autres personnes",
+ "모두가 함께 쓰는 기록": "Enregistrements partagés par tous",
+ "이어서 찾기": "Poursuivre la recherche"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7691,7 +7701,18 @@
  "기록 {0}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "Effacés : {0}. Suivez l'état du nettoyage et des sauvegardes dans l'historique des suppressions.",
  "{0}개는 지우지 못했어요. {1}": "Impossible d'en effacer {0}. {1}",
  "기록 {0}개는 지우지 못했어요.": "Impossible d'en effacer {0}.",
- "오류 ({0})": "Erreur ({0})"
+ "오류 ({0})": "Erreur ({0})",
+ "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "Les {0} enregistrement(s) de conversation d'origine et les autres souvenirs issus des mêmes sources seront aussi supprimés. Leur nombre n'a pas pu être vérifié.",
+ "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "La recherche s'est arrêtée ({0}). Elle a trouvé {1} résultat(s) jusqu'ici et certains endroits n'ont pas encore été parcourus.",
+ "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} d'entre eux sont partagés par tous.",
+ "같은 원본에서 나와 함께 지워지는 기록: {0}": "Aussi supprimés, issus des mêmes sources : {0}",
+ "함께 지워질 기록을 확인하는 중… {0}/{1}": "Vérification de ce qui serait aussi supprimé… {0}/{1}",
+ "{0}개는 지울 수 없어요. {1}": "{0} ne peuvent pas être supprimés. {1}",
+ "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Rien n'a été supprimé, car il n'a pas été possible de vérifier ce qui le serait aussi ({0}).",
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} soumis à une conservation légale ne peuvent pas être supprimés.",
+ "이 공간에 등록되지 않은 사용자의 기억도 있어요: {0}. 서버 관리자가 같은 이름으로 등록해야 볼 수 있어요.": "Certains souvenirs appartiennent à des personnes qui ne sont pas enregistrées dans cet espace : {0}. Elles pourront les voir une fois que l'administrateur du serveur les aura enregistrées sous le même nom.",
+ "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "L'espace « {0} » n'a pas pu être rouvert. C'est « {1} » qui est ouvert.",
+ "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} candidat(s) nettoyé(s) ; les autres n'ont pas pu l'être ({1})."
  },
  "fallback": [
  "현재 순위 기준 보기",

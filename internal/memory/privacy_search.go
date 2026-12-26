@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -19,14 +21,16 @@ import (
 
 // Finding a person's data by a phrase, a name or a mail address (the app's 개인정보 지우기).
 //
-// SearchPersonalData reads every store of a space that holds words and names the records that say the phrase, never
-// their text. It follows the rule for whole spaces (space_levels.go): the shared level and the caller's own, everyone's
+// SearchPersonalData reads every store of a space that holds words and names the records that say the phrase, with the
+// words around it: whoever erases them has to see what they are. It follows the rule for whole spaces (space_levels.go): the shared level and the caller's own, everyone's
 // for an administrator. One answer looks at a bounded part and hands over a cursor, so a space of any size is read to
 // its end. ErasePersonalData (privacy_erase.go) takes the records found.
 
 const (
-	// Two stores with tables of their own.
+	// Stores with tables of their own. Relations are what a person or the server noted between two names; the memory
+	// behind one takes it along.
 	storeEntities        = "entities"
+	storeRelations       = "relations"
 	storeRetrievalTraces = "retrieval_traces"
 
 	privacySearchRows          = 1000 // rows one step looks at
@@ -34,6 +38,7 @@ const (
 	privacySearchItems         = 500  // found records after which an answer hands over
 	privacySearchBytes         = 32 << 20
 	privacySearchTime          = 3 * time.Second
+	privacySlowStep            = 8 * time.Second
 )
 
 // privacyNotSearched are the stores the search leaves out, and why. Accounts, API keys and connected apps have tables
@@ -51,7 +56,7 @@ var privacyNotSearched = map[string]string{
 
 // privacyStores is every store the search reads, the kept conversations last because they take longest.
 var privacyStores = slices.DeleteFunc(append(slices.Clone(Collections), colWorkCheckpoints, colWorkCheckpointReceipts, colSessionMessages, colSpaceConfigs,
-	colWebhooks, colConnectors, colCrewVersions, colLLMRequests, storeEntities, storeRetrievalTraces, colSessionArchives),
+	colWebhooks, colConnectors, colCrewVersions, colLLMRequests, storeEntities, storeRelations, storeRetrievalTraces, colSessionArchives),
 	func(store string) bool { return privacyNotSearched[store] != "" })
 
 type PrivacySearchInput struct {
@@ -72,7 +77,9 @@ type PrivacyRecord struct {
 // deleted where they are kept.
 type PrivacyFinding struct {
 	PrivacyRecord
-	Erasable bool `json:"erasable"`
+	Erasable bool   `json:"erasable"`
+	Partial  bool   `json:"partial,omitempty"` // the phrase only stands inside a longer word
+	Passage  string `json:"passage,omitempty"` // the words around the phrase; of a conversation whose file says it, how its extract begins
 }
 
 type PrivacySearchOutput struct {
@@ -81,6 +88,7 @@ type PrivacySearchOutput struct {
 	Store      string           `json:"store,omitempty"` // where the next answer goes on
 	Covers     string           `json:"covers"`          // own or everyone
 	Erasing    int              `json:"erasing"`         // records that say the phrase and are out of use until their erasure ends
+	Held       int              `json:"held"`            // records that say the phrase, are out of use and stay because of a legal hold
 	Unreadable int              `json:"unreadable"`      // records this server cannot open: sealed with a key it lacks, or damaged
 	Denied     []string         `json:"denied"`          // stores that hold something the caller may not read
 }
@@ -100,6 +108,7 @@ type privacyRow struct {
 }
 
 type privacyRowsQuery struct {
+	Within time.Duration // give up with errPrivacySlow after this time; 0: never
 	Store  string
 	Space  Scope
 	Users  []string // nil: every level
@@ -109,10 +118,15 @@ type privacyRowsQuery struct {
 	Limit  int
 }
 
+var errPrivacySlow = errors.New("the rows take too long to read")
+
 type privacySearchStore interface {
 	// PrivacyRows looks at the next rows of a store and returns the ones that may say the phrase, the last key it
 	// looked at and how many rows that were.
 	PrivacyRows(ctx context.Context, q privacyRowsQuery) ([]privacyRow, privacyKey, int, error)
+	// PrivacyErasureOf is how far the erasure is that took a record of this level out of use: privacyHeld,
+	// privacyFailed when none goes on, or else privacyPurgingDerived.
+	PrivacyErasureOf(ctx context.Context, level Scope, ref Ref) (string, error)
 }
 
 // privacyPhrase is what a person looks for, in lower case: with its letters composed and decomposed (NFC and NFD), and
@@ -136,32 +150,113 @@ func newPrivacyPhrase(q string) (privacyPhrase, error) {
 	return p, nil
 }
 
-func (p privacyPhrase) inText(text string) bool {
-	text = strings.ToLower(text)
-	return slices.ContainsFunc(p.forms, func(form string) bool { return strings.Contains(text, form) })
+// privacyPlace is where a text says the phrase: how many letters into it, and how many it takes. partial: only inside a
+// longer word, such as Ann in planning.
+type privacyPlace struct {
+	at, len int
+	partial bool
+}
+
+// privacyAlone is the length up to which a Latin word or number must stand alone: one so short is part of too many words.
+const privacyAlone = 4
+
+func aloneOnly(form string) bool {
+	return len(form) <= privacyAlone && utf8.RuneCountInString(form) == len(form)
+}
+
+// find looks for the phrase in a text: where it stands as words of its own, or else the first longer word that holds it.
+func (p privacyPhrase) find(text string) (privacyPlace, bool) {
+	low, best, said := strings.ToLower(text), privacyPlace{}, false // a letter stays one letter
+	for _, form := range p.forms {
+		for from := 0; ; {
+			i := strings.Index(low[from:], form)
+			if i < 0 {
+				break
+			}
+			i += from
+			partial := inLongerWord(low[:i], form, low[i+len(form):])
+			if !partial || !said && !aloneOnly(form) {
+				best, said = privacyPlace{utf8.RuneCountInString(low[:i]), utf8.RuneCountInString(form), partial}, true
+			}
+			if !partial {
+				return best, true
+			}
+			_, n := utf8.DecodeRuneInString(low[i:])
+			from = i + n
+		}
+	}
+	return best, said
+}
+
+// inLongerWord reports whether a letter of a script that puts spaces between words, or a digit, goes on before or after
+// form. Korean, Japanese and Chinese join a name and what follows it.
+func inLongerWord(before, form, after string) bool {
+	wordRune := func(r rune) bool {
+		return unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic, unicode.Nd, unicode.Mn)
+	}
+	first, _ := utf8.DecodeRuneInString(form)
+	last, _ := utf8.DecodeLastRuneInString(form)
+	left, n := utf8.DecodeLastRuneInString(before)
+	right, m := utf8.DecodeRuneInString(after)
+	return n > 0 && wordRune(first) && wordRune(left) || m > 0 && wordRune(last) && wordRune(right)
+}
+
+const (
+	passageBefore, passageAfter = 40, 80       // letters
+	passageMargin               = 1000         // letters read around it, so that a secret in it is seen whole
+	passageUntold               = "restricted" // sensitivity of what is not shown
+)
+
+// passage is the words around the place, without a secret that stands there.
+func (p privacyPhrase) passage(text string, place privacyPlace) string {
+	letters := []rune(text)
+	near := redactSecrets(string(letters[max(0, place.at-passageMargin):min(len(letters), place.at+place.len+passageMargin)]))
+	place, said := p.find(near)
+	if !said {
+		return ""
+	}
+	letters = []rune(near)
+	return cutText(letters, max(0, place.at-passageBefore), place.at+place.len+passageAfter)
+}
+
+// cutText is one line of letters from..to, with a sign where more stands.
+func cutText(letters []rune, from, to int) string {
+	to = min(to, len(letters))
+	out := strings.Join(strings.Fields(string(letters[from:to])), " ")
+	if from > 0 {
+		out = "…" + out
+	}
+	if to < len(letters) {
+		out += "…"
+	}
+	return out
 }
 
 // inFile reports whether a part of a conversation file says the phrase. Such files are full of ids, checksums and encoded
-// pictures, in which a short Latin word or number turns up by chance: one of up to four characters must stand alone.
-func (p privacyPhrase) inFile(part []byte, inJSON bool) bool {
+// pictures, in which a short Latin word or number turns up by chance.
+func (p privacyPhrase) inFile(part []byte, inJSON bool) (said, partial bool) {
 	text := strings.ToLower(string(unescaped(part)))
 	word := func(i int) bool {
 		return i >= 0 && i < len(text) && (text[i] >= 'a' && text[i] <= 'z' || text[i] >= '0' && text[i] <= '9') && !(inJSON && inEscape(text, i))
 	}
 	for _, form := range slices.Concat(p.forms, p.quoted) {
-		alone := len(form) <= 4 && utf8.RuneCountInString(form) == len(form)
+		alone := aloneOnly(form)
 		for at := 0; at < len(text); at++ {
 			i := strings.Index(text[at:], form)
 			if i < 0 {
 				break
 			}
 			at += i
-			if !(inJSON && inEscape(text, at)) && !(alone && (word(at-1) || word(at+len(form)))) {
-				return true
+			if inJSON && inEscape(text, at) || alone && (word(at-1) || word(at+len(form))) {
+				continue
 			}
+			if before := text[:at]; !inLongerWord(before, form, text[at+len(form):]) || inJSON && at > 0 && inEscape(text, at-1) && !word(at+len(form)) {
+				return true, false
+			}
+			said = true
 		}
 	}
-	return false
+	return said, said
 }
 
 // inEscape reports whether the letter at i belongs to an escape such as \n: it follows an odd number of backslashes.
@@ -219,29 +314,43 @@ func (p privacyPhrase) overlap() int {
 	return 16 * len(p.forms[len(p.forms)-1])
 }
 
-// inDoc reports whether a stored document says the phrase in anything but the ids, accounts and checksums that only
-// tell which record it is: a search for a person must not find everything that person ever saved.
-func (p privacyPhrase) inDoc(doc []byte) bool {
+// inDoc finds the text of a stored document that says the phrase, one where it stands alone before any other. It leaves
+// out the ids, accounts and checksums that only tell which record it is: a search for a person must not find everything
+// that person ever saved.
+func (p privacyPhrase) inDoc(doc []byte) (text string, place privacyPlace, said bool) {
 	var v any
-	return json.Unmarshal(doc, &v) == nil && p.inValue(v)
+	if json.Unmarshal(doc, &v) == nil {
+		p.inValue(v, func(in string, at privacyPlace) bool {
+			if !said || !at.partial {
+				text, place, said = in, at, true
+			}
+			return at.partial
+		})
+	}
+	return text, place, said
 }
 
 var machineID = regexp.MustCompile(`^[0-9a-f-]{32,}$`)
 
-func (p privacyPhrase) inValue(v any) bool {
+// inValue gives found every text that says the phrase, until it wants no more; false then.
+func (p privacyPhrase) inValue(v any, found func(string, privacyPlace) bool) bool {
 	switch v := v.(type) {
 	case string:
-		return !machineID.MatchString(v) && p.inText(v)
+		if machineID.MatchString(v) {
+			return true
+		}
+		place, said := p.find(v)
+		return !said || found(v, place)
 	case []any:
-		return slices.ContainsFunc(v, p.inValue)
+		return !slices.ContainsFunc(v, func(inner any) bool { return !p.inValue(inner, found) })
 	case map[string]any:
-		for key, inner := range v {
-			if _, object := inner.(map[string]any); (object || !privacyLabelKey(key)) && p.inValue(inner) {
-				return true
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			if _, object := v[key].(map[string]any); (object || !privacyLabelKey(key)) && !p.inValue(v[key], found) {
+				return false
 			}
 		}
 	}
-	return false
+	return true
 }
 
 func privacyLabelKey(key string) bool {
@@ -260,6 +369,8 @@ type privacySearchMark struct {
 	privacyKey
 	Open string `json:"o,omitempty"` // the conversation being read
 	Part int    `json:"p,omitempty"`
+	Half bool   `json:"h,omitempty"` // what was read of it says the phrase inside a longer word
+	Rows int    `json:"n,omitempty"` // how many rows a step looks at, when more took too long
 }
 
 func decodePrivacyMark(cursor, binding string) (privacySearchMark, error) {
@@ -270,7 +381,7 @@ func decodePrivacyMark(cursor, binding string) (privacySearchMark, error) {
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
 	at = privacySearchMark{}
 	if len(cursor) > 4096 || err != nil || json.Unmarshal(raw, &at) != nil || structuredText(at) != string(raw) ||
-		at.Binding != binding || !slices.Contains(privacyStores, at.Store) || at.Part < 0 {
+		at.Binding != binding || !slices.Contains(privacyStores, at.Store) || at.Part < 0 || at.Rows < 0 || at.Rows > privacySearchRows {
 		return at, errPageCursor
 	}
 	return at, nil
@@ -287,6 +398,8 @@ func privacyReadAction(store string) string {
 		return "read:session_archive_raw"
 	case storeRetrievalTraces:
 		return "read:" + colRouting
+	case storeRelations:
+		return "read:" + colMemories
 	}
 	return "read:" + store
 }
@@ -311,7 +424,8 @@ type privacyWalk struct {
 	at     privacySearchMark
 	out    *PrivacySearchOutput
 	until  time.Time
-	read   int // conversation bytes
+	slow   time.Duration // a step that takes longer looks at fewer rows
+	read   int           // conversation bytes
 }
 
 func (w *privacyWalk) spent() bool {
@@ -342,7 +456,7 @@ func (s *Service) searchPersonalData(ctx context.Context, token string, in Priva
 	if !ok {
 		return out, ErrUnavailable
 	}
-	w := &privacyWalk{s: s, rows: rows, token: token, scope: in.Scope, users: []string{"", in.Scope.UserID, d.PrincipalID}, phrase: phrase, out: &out, until: until}
+	w := &privacyWalk{s: s, rows: rows, token: token, scope: in.Scope, users: []string{"", in.Scope.UserID, d.PrincipalID}, phrase: phrase, out: &out, until: until, slow: privacySlowStep}
 	if s.authorizeAllUsers(ctx, token, "read:memories", in.Scope) == nil {
 		w.users, out.Covers = nil, spaceCoversEveryone
 	}
@@ -383,11 +497,7 @@ func (w *privacyWalk) walk(ctx context.Context) error {
 
 // step looks at the next rows of the cursor's store and moves the cursor past them. done: nothing of the store is left.
 func (w *privacyWalk) step(ctx context.Context) (done bool, err error) {
-	limit := privacySearchRows
-	if w.at.Store == colSessionArchives {
-		limit = privacySearchConversations
-	}
-	rows, last, seen, err := w.rows.PrivacyRows(ctx, privacyRowsQuery{Store: w.at.Store, Space: w.scope, Users: w.users, After: w.at.privacyKey, Phrase: w.phrase, Limit: limit})
+	rows, last, seen, limit, err := w.look(ctx)
 	if err != nil || seen == 0 {
 		return true, err
 	}
@@ -396,17 +506,16 @@ func (w *privacyWalk) step(ctx context.Context) (done bool, err error) {
 		return true, ctx.Err()
 	}
 	for _, row := range rows {
-		said, paused, err := w.says(ctx, row)
+		found, paused, err := w.says(ctx, row)
 		if err != nil || paused {
 			return false, err
 		}
-		if said && row.rec.PrivacyQuarantined {
-			w.out.Erasing++
-		} else if said {
-			w.out.Items = append(w.out.Items, PrivacyFinding{Erasable: privacyErasable(w.at.Store, row.rec),
-				PrivacyRecord: PrivacyRecord{Collection: w.at.Store, ID: row.ID, UserID: row.UserID, AgentID: row.AgentID}})
+		if found != nil {
+			if err := w.keep(ctx, row, *found); err != nil {
+				return false, err
+			}
 		}
-		w.at.privacyKey, w.at.Open, w.at.Part = row.privacyKey, "", 0
+		w.at.privacyKey, w.at.Open, w.at.Part, w.at.Half = row.privacyKey, "", 0, false
 		if w.spent() {
 			return false, nil
 		}
@@ -415,51 +524,112 @@ func (w *privacyWalk) step(ctx context.Context) (done bool, err error) {
 	return seen < limit, nil
 }
 
-// says reports whether a row says the phrase, or that the answer is full before a conversation was read to its end.
-func (w *privacyWalk) says(ctx context.Context, row privacyRow) (said, paused bool, err error) {
+// look reads the next rows of the cursor's store. When they take too long, because much text or many other people's
+// rows lie between, it asks for fewer, and the cursor keeps that number: every answer gets further.
+func (w *privacyWalk) look(ctx context.Context) (rows []privacyRow, last privacyKey, seen, limit int, err error) {
+	limit = privacySearchRows
+	if w.at.Store == colSessionArchives {
+		limit = privacySearchConversations
+	}
+	if w.at.Rows > 0 {
+		limit = min(limit, w.at.Rows)
+	}
+	for {
+		q := privacyRowsQuery{Store: w.at.Store, Space: w.scope, Users: w.users, After: w.at.privacyKey, Phrase: w.phrase, Limit: limit}
+		if limit > 1 {
+			q.Within = w.slow
+		}
+		rows, last, seen, err = w.rows.PrivacyRows(ctx, q)
+		if !errors.Is(err, errPrivacySlow) || limit == 1 {
+			return rows, last, seen, limit, err
+		}
+		limit = max(1, limit/10)
+		w.at.Rows = limit
+	}
+}
+
+// keep adds a record that says the phrase to the answer. One that is out of use is not chosen again while its erasure
+// goes on or a legal hold keeps it; when the erasure failed, its words are still there and it can be erased again.
+func (w *privacyWalk) keep(ctx context.Context, row privacyRow, found PrivacyFinding) error {
+	found.PrivacyRecord = PrivacyRecord{Collection: w.at.Store, ID: row.ID, UserID: row.UserID, AgentID: row.AgentID}
+	found.Erasable = privacyErasable(w.at.Store, row.rec)
+	if row.rec.PrivacyQuarantined {
+		level := Scope{WorkspaceID: w.scope.WorkspaceID, ProjectID: w.scope.ProjectID, UserID: row.UserID, AgentID: row.AgentID}
+		state, err := w.rows.PrivacyErasureOf(ctx, level, Ref{Collection: w.at.Store, ID: row.ID})
+		switch {
+		case err != nil:
+			return err
+		case state == privacyHeld:
+			w.out.Held++
+			return nil
+		case state != privacyFailed:
+			w.out.Erasing++
+			return nil
+		}
+	}
+	w.out.Items = append(w.out.Items, found)
+	return nil
+}
+
+// says tells how a row says the phrase, nil when it does not, or that the answer is full before a conversation was read
+// to its end.
+func (w *privacyWalk) says(ctx context.Context, row privacyRow) (found *PrivacyFinding, paused bool, err error) {
 	switch {
 	case row.doc == nil:
 		w.out.Unreadable++
-		return false, false, nil
+		return nil, false, nil
 	case row.rec.ContentErased && w.at.Store != colWikiPages:
-		return false, false, nil // what is left of it only tells which record it was
-	case w.phrase.inDoc(row.doc):
-		return true, false, nil
-	case w.at.Store != colSessionArchives || !isSessionArchiveHeader(row.rec):
-		return false, false, nil
+		return nil, false, nil // what is left of it only tells which record it was
 	}
-	return w.inConversation(ctx, row)
+	if text, place, said := w.phrase.inDoc(row.doc); said {
+		found = &PrivacyFinding{Partial: place.partial}
+		if row.rec.Sensitivity != passageUntold {
+			found.Passage = w.phrase.passage(text, place)
+		}
+		return found, false, nil
+	}
+	if w.at.Store != colSessionArchives || !isSessionArchiveHeader(row.rec) {
+		return nil, false, nil
+	}
+	said, partial, paused, err := w.inConversation(ctx, row)
+	if said {
+		letters := []rune(redactSecrets(row.rec.Text))
+		found = &PrivacyFinding{Partial: partial, Passage: cutText(letters, 0, passageBefore+passageAfter)}
+	}
+	return found, paused, err
 }
 
 // inConversation reads the kept original of a conversation. The text its record shows is a short extract, without what
 // tools answered. A call reads at least two parts, so a conversation of any length comes to its end.
-func (w *privacyWalk) inConversation(ctx context.Context, row privacyRow) (said, paused bool, err error) {
+func (w *privacyWalk) inConversation(ctx context.Context, row privacyRow) (said, partial, paused bool, err error) {
 	from := 0
 	if w.at.Open == row.ID {
-		from = w.at.Part
+		from, said = w.at.Part, w.at.Half
 	}
 	file := row.rec.SessionArchive
 	reader := newArchiveLineReader(w.s, ctx, row.rec, ArchiveMessageRef{})
 	var before []byte
 	for i := from; i < len(file.Chunks); i++ {
 		if i > from+1 && w.spent() {
-			w.at.Open, w.at.Part = row.ID, i-1 // read once more, for a phrase on the border
-			return false, true, nil
+			w.at.Open, w.at.Part, w.at.Half = row.ID, i-1, said // read once more, for a phrase on the border
+			return false, false, true, nil
 		}
 		part, err := reader.chunk(i)
 		if err != nil {
 			if ctx.Err() != nil {
-				return false, false, ctx.Err()
+				return false, false, false, ctx.Err()
 			}
 			w.out.Unreadable++
-			return false, false, nil
+			return said, said, false, nil
 		}
 		w.read += len(part)
 		part = append(before, part...)
-		if w.phrase.inFile(part, file.Format != "sqlite_snapshot") {
-			return true, false, nil
+		here, inside := w.phrase.inFile(part, file.Format != "sqlite_snapshot")
+		if here && !inside {
+			return true, false, false, nil
 		}
+		said = said || here
 		before = slices.Clone(part[max(0, len(part)-w.phrase.overlap()):])
 	}
-	return false, false, nil
+	return said, said, false, nil
 }

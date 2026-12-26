@@ -200,7 +200,7 @@ remain supported.
 | `--semantic-index create\|drop` | Create or drop the optional pgvector index (`MEMORY_SEMANTIC_RETRIEVAL=1`) |
 | `--reindex` | Queue embedding jobs for records the current embedder has not indexed, then exit |
 | `--space-repair preview\|execute --space workspace/project` | Repair one space's derived state, then print a JSON report: observations whose cited memories are gone or retired (execute marks them stale, as a live delete would), rules copied from a memory that was permanently deleted (execute deletes them), and bundle text older exports left on job rows (execute clears it). Run `preview` first; it changes nothing |
-| `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. If anything stops it, nothing has changed and it exits non-zero without a report. The new name must be free (no rows, nobody else's grant) and no job of the space may be running. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Kept conversations, webhook secrets and connector grants are encrypted for the name of their space and are sealed again, so run it with the server's `MEMORY_SESSION_ARCHIVE_KEY` and, where the server has them, `MEMORY_WEBHOOK_KEY` and `MEMORY_CONNECTOR_KEY`; a missing or wrong key refuses the rename. OAuth grants and API keys of the old name end. A big space takes long (roughly five minutes per million small records, more with many memories) and needs free disk space of about twice its size. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, the receipts of sources, captures and consultations, and skill versions keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat. Messenger destinations stay under the old name |
+| `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. If anything stops it, nothing has changed and it exits non-zero without a report. The new name must be free (no rows, nobody else's grant), it must not start with `@`, and no job of the space may be running. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Kept conversations, webhook secrets and connector grants are encrypted for the name of their space and are sealed again, so run it with the server's `MEMORY_SESSION_ARCHIVE_KEY` and, where the server has them, `MEMORY_WEBHOOK_KEY` and `MEMORY_CONNECTOR_KEY`; a missing or wrong key refuses the rename. OAuth grants, unredeemed OAuth codes and API keys of the old name end. A big space takes long (roughly five minutes per million small records, more with many memories) and needs free disk space of about twice its size. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, the receipts of sources, captures and consultations, and skill versions keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat. Messenger destinations stay under the old name |
 | `--collect-blobs` | Check the whole file folder with the worker's settings, remove files nothing points to and the leftovers of broken uploads, then print the counts as JSON. The worker already removes, within an hour, the files of what was deleted, so this is only needed after a crash or a restore. With object storage it removes every object of the bucket (or prefix) that this database does not know, so [never let two servers use one](backup-restore.md#restore) |
 | `--privacy-backup-expiry TIME` | Tell the server the time (RFC 3339) of the oldest backup you still keep: deletions that finished before it are completed. Prints how many as JSON and exits; uses `MEMORY_WORKER_TOKEN`. See [Old archives and finished deletions](backup-restore.md#old-archives-and-finished-deletions) |
 | `--rewrap-keys` | Schema owner (the `arkism_init` connection; any other role is refused): re-wrap every encrypted space's data key under the current key-encryption key (`MEMORY_KEK`), then print a JSON report and exit. Keys it cannot open (no matching `MEMORY_KEK_PREVIOUS` or derived key) are counted as `failed` and make it exit non-zero. See [Encrypted spaces](#encrypted-spaces) for a rotation |
@@ -793,7 +793,9 @@ wiki. What a person approves and how is described in
     before). Observations arrive as
     memory candidates. The app's review list shows a person what arrived for
     everyone, for them and for their agents; `others` in the job's `report`
-    counts what other people have to review themselves. History (the shared level's audit rows and model-call
+    counts what other people have to review themselves, and `unknown_users`
+    names those who have no access to the space yet: their memories are stored
+    and wait until they are registered under that name. History (the shared level's audit rows and model-call
     traces without their text) is only for people; an uploaded bundle's history
     is never written, and only a clone inside the server copies it. A clone
     reads the whole space once before it writes, so one that cannot read it
@@ -803,8 +805,13 @@ wiki. What a person approves and how is described in
     other people and agents get theirs from
     [`memory-principal`](principal-tokens.md). An import or a clone that stops later keeps what it
     stored, says how much in the job's `report`, and the same one again adds
-    only the rest. `as_template` takes the
-    settings and definitions of any bundle into a space without settings.
+    only the rest; with `import_as=approved` it also approves what the first one
+    left waiting (`approval_failed` counts what was refused). A bundle also
+    brings back memories that were erased after it was imported. A candidate or
+    memory that waits in a conflict arrives as a candidate. `as_template` takes the
+    settings and definitions of any bundle into a space without settings. A
+    template holds and gives only the shared level, never a person's own mental
+    models.
     Rules (directives) arrive switched off in every import and clone: they bind
     every agent, so a person reads them and turns them on. Only
     `import_as=approved`, a person's own request, keeps a rule that was active
@@ -817,8 +824,9 @@ wiki. What a person approves and how is described in
     `documents` part carries each
     extracted document with its chunks' text read back from its evidence;
     import stores the chunks as new evidence and records the document as done
-    under the importing person without calling a model (reprocess it to
-    extract again). Every line left out is counted in `manifest.skipped` with
+    without calling a model (reprocess it to extract again). It belongs to the
+    person whose level it is in, and to the importing person at the shared
+    level; there two people's documents of one name stay two. Every line left out is counted in `manifest.skipped` with
     its reason (`too_large`, `private`, `not_live`, `incomplete_file`, ...). Only a person
     gets them, and only their own: knowledge files the caller supplied,
     private attachments the caller created; restricted attachments never
@@ -861,8 +869,12 @@ wiki. What a person approves and how is described in
     the same move, with everyone's grants. The new name needs no grant, and a
     name that is in use, or that a deleted space still has its record under, is
     refused. Every write of the server waits for the move, so the app moves up
-    to 30,000 records (a memory counts ten) and 64 MiB; use the command for
-    more. Afterwards set `ARKISM_PROJECT` and every agent and device to the new
+    to 30,000 rows (records, code index, traces and graph; a memory counts ten)
+    and 64 MiB of records; use the command for more. It is refused while an
+    import, export or copy of the space runs, and when other work holds the
+    tables for more than three seconds. What was deleted stays deleted: a
+    conversation turn or file that was erased under the old name cannot be saved
+    again under the new one. Afterwards set `ARKISM_PROJECT` and every agent and device to the new
     id.
 24. **Space delete.** A person (never an agent) can delete a space with
     everything in it (`DELETE /v1/spaces/{workspace}/{project}?confirm=<project>`,
@@ -895,11 +907,17 @@ wiki. What a person approves and how is described in
     name or an address and sees, by kind, how many records of the space say it,
     in any letter case: memories, candidates and their sources, uploaded
     documents, rules, digests, observations, lessons, wiki pages, kept
-    conversations, saved work, agent runs, names and past searches. They choose
-    the kinds to erase. A memory goes together with its sources and what else
-    came from them, a conversation or a document as a whole. Skills, knowledge,
-    crew work, settings and wiki folders are counted but must be changed where
-    they are. Original attachments, code outlines, accounts and keys, backups
+    conversations, saved work, agent runs, names and past searches. Each kind
+    opens to its records with the words around the phrase, and they choose kinds
+    or single records to erase. Records of other people and records with the
+    phrase only inside a longer word are not chosen from the start; a Latin word
+    of up to four letters counts only where it stands alone. A memory goes
+    together with its sources and what else came from them, a skill or a lesson
+    included, a conversation or a document as a whole: the last question says
+    how many of which kind (`dry_run`). Skills, knowledge, crew work, settings,
+    wiki folders and relations between names are counted but must be changed
+    where they are; a relation goes with the memory it rests on. A record on
+    legal hold stays and is named as such. Original attachments, code outlines, accounts and keys, backups
     and the conversation files on each computer are not searched.
     An administrator of the space (`--users '*'`) finds everyone's records,
     anyone else the shared ones and their own. API: `POST /v1/privacy/search`

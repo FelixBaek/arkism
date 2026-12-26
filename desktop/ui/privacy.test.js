@@ -23,13 +23,13 @@ globalThis.ask = async (message, ok) => { asked.push([message, ok]); return answ
 globalThis.askText = async () => texts.shift();
 
 function setup(handler, more = {}) {
-  const calls = [], notices = [];
+  const calls = [], notices = [], waits = [];
   let changed = 0;
   const state = { server: "s", token: "t", scope: { workspace_id: "w" }, selected: "m1", ...more };
   const request = async (path, opts) => { calls.push({ path, opts, body: opts?.body ? JSON.parse(opts.body) : null }); return handler(path, opts, state); };
   const section = (title, aside) => { const s = h.el("section", "section"); const t = h.el("h3", "", title); if (aside) t.append(h.el("small", "", aside)); s.append(t); return s; };
-  const api = window.ArkismPrivacy({ state, el: h.el, button: h.button, request, query: (o = {}) => h.query(o), notice: (m) => notices.push(m), section, recordScope: (own, m) => (m.scope ? { ...own, ...m.scope } : own), afterChange: async () => { changed++; } });
-  return { api, calls, notices, state, changed: () => changed };
+  const api = window.ArkismPrivacy({ state, el: h.el, button: h.button, request, query: (o = {}) => h.query({ ...state.scope, ...o }), notice: (m) => notices.push(m), section, wait: async (ms) => { waits.push(ms); }, recordScope: (own, m) => (m.scope ? { ...own, ...m.scope } : own), afterChange: async () => { changed++; } });
+  return { api, calls, notices, waits, state, changed: () => changed };
 }
 const btn = (root, label) => dom.buttons(root, label)[0];
 const memory = { id: "m1", revision: 3, status: "active", text: "홍길동 메일", sources: [{ source_id: "s2" }, {}], source_event_id: "s1" };
@@ -55,6 +55,8 @@ test("expiry picks post the chosen time and report each failure without locking 
   assert.equal(t.calls.length, 4);
   assert.equal(t.calls.at(-1).body.expires_at, null);
   assert.equal(t.notices.at(-1), "만료일을 지웠어요. 계속 써요.");
+  btn(t.api.memorySections({ ...memory, scope: { user_id: "bob" } })[0], "1주").click(); await dom.flush();
+  assert.deepEqual(t.calls.at(-1).body.scope, { workspace_id: "w", user_id: "bob" }, "set where the memory is kept");
   const again = fresh();
   for (const [code, want] of [["revision_conflict", /그새 바뀐/], ["access_denied", /바꿀 수 없어요/], ["boom", /만료일을 바꾸지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     fail = code; btn(again, "1주").click(); await dom.flush();
@@ -97,6 +99,7 @@ test("erasing one memory asks twice, erases its sources and keeps a receipt id",
   // both steps name the act and what goes with it; the last button says 영구 삭제, not a bare 확인
   assert.match(asked[0][0], /영구 삭제할까요/); assert.match(asked[0][0], /원본 대화 기록 2개/); assert.match(asked[0][0], /되살릴 수 없어요/);
   assert.match(asked[1][0], /원본 대화 기록 2개/); assert.equal(asked[1][1], "영구 삭제");
+  for (const [text] of asked) assert.match(text, /다른 기억이 몇 개인지는 확인하지 못했어요/, "one of the two counts failed");
   const post = t.calls.find((c) => c.path === "/v1/privacy/deletions");
   assert.deepEqual(post.body.target_ids, ["s1", "s2"]);
   assert.equal(post.body.target_type, "source_event");
@@ -118,6 +121,9 @@ test("a memory without sources is deleted directly and errors are explained", as
   btn(danger, "영구 삭제").click(); await dom.flush();
   assert.equal(t.calls[0].opts.method, "DELETE");
   assert.equal(t.calls[0].path, "/v1/memories/m2");
+  answers = [true, true];
+  btn(t.api.memorySections({ ...m, scope: { user_id: "bob" } })[0], "영구 삭제").click(); await dom.flush();
+  assert.deepEqual(t.calls.at(-1).body.scope, { workspace_id: "w", user_id: "bob" }, "deleted where the memory is kept");
   for (const [code, want] of [["access_denied", /지울 수 없어요/], ["revision_conflict", /진행 중/], ["not_found", /이미 지워졌/], ["odd", /지우지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     fail = code; answers = [true, true];
     btn(danger, "영구 삭제").click(); await dom.flush();
@@ -179,9 +185,14 @@ test("the storage audit says what it checked and never claims a clean archive on
 
 test("a memory of another level is erased where it is kept, and its receipt says where", async () => {
   store.clear();
-  const t = setup((path) => (path === "/v1/privacy/deletions" ? { id: "job-2" } : { items: [] }), { scope: { workspace_id: "w", user_id: "me" } });
-  answers = [true, true];
-  btn(t.api.memorySections({ ...memory, scope: { user_id: "", agent_id: "" } })[1], "영구 삭제").click(); await dom.flush();
+  const t = setup((path) => {
+    if (path === "/v1/privacy/deletions") return { id: "job-2" };
+    const at = new URLSearchParams(path.split("?")[1]);
+    return { items: at.get("user_id") ? [] : at.get("cursor") ? [{ id: "m3" }] : [{ id: "m1" }, { id: "m2" }], next_cursor: at.get("user_id") || at.get("cursor") ? "" : "c" };
+  }, { scope: { workspace_id: "w", user_id: "me" } });
+  answers = [true, true]; asked.length = 0;
+  btn(t.api.memorySections({ ...memory, scope: { user_id: "", agent_id: "" } })[1], "영구 삭제").click(); await dom.flush(20);
+  assert.match(asked[0][0], /원본 대화 기록 2개와 같은 원본에서 나온 다른 기억 2개도 함께 지워져요/, "counted where the memory is kept");
   assert.deepEqual(t.calls.find((c) => c.path === "/v1/privacy/deletions").body.scope, { workspace_id: "w", user_id: "", agent_id: "" });
   const g = t.api.settingsGroup(); document.body.append(g);
   const box = g.querySelector("details"); box.open = true; t.calls.length = 0; dom.fire(box, "toggle"); await dom.flush();
@@ -192,9 +203,14 @@ test("a memory of another level is erased where it is kept, and its receipt says
 
 // ---- the whole search, on a server that has one
 const found = (collection, id, more = {}) => ({ collection, id, erasable: true, user_id: "me", ...more });
-const page = (items, more = {}) => ({ items, covers: "everyone", erasing: 0, unreadable: 0, denied: [], ...more });
-const kinds = (g) => g.querySelectorAll(".privacy-kinds label").map((l) => [l.querySelector("span").textContent, l.querySelector("small").textContent, l.querySelector("input").checked, !!l.querySelector("input").disabled]);
-const tick = (g, label, on) => { const box = g.querySelectorAll(".privacy-kinds label").find((l) => l.querySelector("span").textContent === label).querySelector("input"); box.checked = on; dom.fire(box, "change"); };
+const page = (items, more = {}) => ({ items, covers: "everyone", erasing: 0, held: 0, unreadable: 0, denied: [], ...more });
+const heads = (g) => g.querySelectorAll(".privacy-row");
+const kinds = (g) => heads(g).map((l) => { const box = l.querySelector("input"); return [l.querySelector("span").textContent, l.querySelector("small").textContent, box ? (box.indeterminate ? "some" : box.checked) : null]; });
+const row = (g, label) => heads(g).find((l) => l.querySelector("span").textContent === label);
+const check = (box, on) => { box.checked = on; dom.fire(box, "change"); };
+const tick = (g, label, on) => check(row(g, label).querySelector("input"), on);
+const records = (g, label) => { btn(row(g, label), "보기").click(); return row(g, label).nextSibling.querySelectorAll("li"); };
+const allGo = (body) => ({ erased: body.items.length, failed: [], deletions: [], ...(body.dry_run ? { takes: [] } : {}) });
 const whole = (handler, more) => setup(handler, { caps: { privacy_search: true }, scope: { workspace_id: "w", project_id: "p", user_id: "me" }, ...more });
 function screen(t) {
   const g = t.api.settingsGroup(); document.body.append(g);
@@ -207,7 +223,7 @@ test("the whole search lists every kind it found, what it cannot erase and where
   const pages = [
     page([found("memories", "m1"), found("memory_candidates", "m1"), found("memory_candidates", "c2"), found("sources", "s1")], { next_cursor: "a", store: "directives", erasing: 2 }),
     page([found("directives", "d1", { user_id: undefined }), found("skills", "k1", { user_id: undefined, erasable: false }), found("sources", "k2", { erasable: false })], { next_cursor: "b", store: "session_archives", denied: ["crew_runs"] }),
-    page([found("session_archives", "h1", { user_id: "bob" }), found("evaluations", "e1", { erasable: false })], { unreadable: 3 })
+    page([found("session_archives", "h1", { user_id: "bob" }), found("evaluations", "e1", { erasable: false }), found("topic_digests", "t1", { partial: true })], { unreadable: 3, held: 4 })
   ];
   const said = [];
   let s;
@@ -217,20 +233,108 @@ test("the whole search lists every kind it found, what it cannot erase and where
   await s.search(" 홍길동 ");
   assert.deepEqual(t.calls.map((c) => c.body), [undefined, "a", "b"].map((cursor) => ({ scope: t.state.scope, q: "홍길동", ...(cursor ? { cursor } : {}) })));
   assert.deepEqual(said, ["찾는 중…", "찾는 중… 규칙 확인 중 · 지금까지 3개", "찾는 중… 대화 기록 확인 중 · 지금까지 6개"]);
-  assert.equal(s.status.textContent, "“홍길동”가 들어간 기록 8개를 찾았어요.", "an approved memory and its candidate are one");
+  assert.equal(s.status.textContent, "“홍길동”가 들어간 기록 9개를 찾았어요.", "an approved memory and its candidate are one");
   assert.deepEqual(kinds(s.g), [
-    ["기억과 원본 기록", "3개", true, false], ["규칙", "1개", true, false], ["대화 기록", "1개", true, false], ["다른 사람의 기록도 지우기", "1개", true, false],
-    ["스킬", "2개 · 여기서 지울 수 없어요", false, true], ["처리 기록", "1개 · 여기서 지울 수 없어요", false, true], ["에이전트 작업", "볼 권한이 없어 찾지 못했어요", false, true]]);
-  for (const line of [/이미 지우고 있는 기록 2개/, /열 수 없는 기록 3개/, /서버 백업.*찾지 않아요/]) assert.match(s.g.textContent, line);
+    ["기억과 원본 기록", "3개", true], ["모두가 함께 쓰는 기록", "1개", true], ["다른 사람의 기록", "1개", false], ["다른 낱말의 일부로 들어간 기록", "1개", false],
+    ["스킬", "2개 · 여기서 지울 수 없어요", null], ["처리 기록", "1개 · 여기서 지울 수 없어요", null], ["에이전트 작업", "볼 권한이 없어 찾지 못했어요", null]]);
+  for (const line of [/이미 지우고 있는 기록 2개/, /법적 보존 중인 기록 4개는 지울 수 없어요/, /열 수 없는 기록 3개/, /서버 백업.*찾지 않아요/]) assert.match(s.g.textContent, line);
   assert.doesNotMatch(s.g.textContent, /관리자만/);
   // the choice changes how many go, and a redrawn page keeps it
-  assert.ok(btn(s.g, "고른 5개 영구 삭제"));
-  tick(s.g, "규칙", false); assert.ok(btn(s.g, "고른 4개 영구 삭제"));
-  tick(s.g, "다른 사람의 기록도 지우기", false); assert.ok(btn(s.g, "고른 3개 영구 삭제"));
+  assert.ok(btn(s.g, "고른 4개 영구 삭제"));
+  tick(s.g, "모두가 함께 쓰는 기록", false); assert.ok(btn(s.g, "고른 3개 영구 삭제"));
+  tick(s.g, "다른 사람의 기록", true); assert.ok(btn(s.g, "고른 4개 영구 삭제"));
   const again = t.api.settingsGroup();
   assert.equal(again.querySelector("input").value, "홍길동");
   assert.deepEqual(kinds(again).slice(0, 4).map((k) => k[2]), [true, false, true, false]);
-  tick(again, "기억과 원본 기록", false); assert.equal(btn(again, "고른 0개 영구 삭제").disabled, true);
+  tick(again, "기억과 원본 기록", false); tick(again, "다른 사람의 기록", false); assert.equal(btn(again, "고른 0개 영구 삭제").disabled, true);
+  s.g.remove();
+});
+
+test("each record can be read and left out before anything is erased", async () => {
+  const many = Array.from({ length: 60 }, (_, i) => found("sources", `s${i}`, { passage: `홍길동 ${i}번째 메모` }));
+  const t = whole((path, opts) => (path === "/v1/privacy/search" ? page([...many, found("directives", "d1", { user_id: undefined, passage: "…홍길동에게 보고해요" }), found("skills", "k1", { erasable: false }), found("wiki_pages", "w1", { partial: true, passage: "홍길동네 가게" })]) : allGo(JSON.parse(opts.body))));
+  const s = screen(t); await s.search("홍길동");
+  let list = records(s.g, "기억과 원본 기록");
+  assert.equal(list.length, 50, "a long row opens in parts");
+  assert.equal(list[3].querySelector("span").textContent, "홍길동 3번째 메모");
+  assert.ok("noI18n" in list[3].querySelector("span").dataset, "a person's words are not translated");
+  const box = list[3].querySelector("input");
+  check(box, false);
+  assert.deepEqual(kinds(s.g)[0], ["기억과 원본 기록", "60개 중 59개", "some"]);
+  assert.ok(row(s.g, "기억과 원본 기록").nextSibling.querySelectorAll("li")[3].querySelector("input") === box, "the list is not drawn again under the keyboard");
+  btn(row(s.g, "기억과 원본 기록").nextSibling, "더 보기").click();
+  list = row(s.g, "기억과 원본 기록").nextSibling.querySelectorAll("li");
+  assert.equal(list.length, 60); assert.equal(list[3].querySelector("input").checked, false);
+  tick(s.g, "기억과 원본 기록", true); assert.equal(list[3].querySelector("input").checked, true);
+  check(list[3].querySelector("input"), false);
+  // a mixed row says the kind; what cannot be erased here has no box
+  const shared = records(s.g, "모두가 함께 쓰는 기록")[0];
+  assert.deepEqual([shared.querySelector("span").textContent, shared.querySelector("small").textContent], ["…홍길동에게 보고해요", "규칙"]);
+  const skill = records(s.g, "스킬")[0];
+  assert.ok(!skill.querySelector("input")); assert.match(skill.textContent, /내용을 여기서 보여 줄 수 없는/);
+  btn(row(s.g, "스킬"), "접기").click(); assert.equal(row(s.g, "스킬").nextSibling.querySelectorAll("li").length, 0);
+  answers = [true]; texts = ["홍길동"]; asked.length = 0;
+  btn(s.g, "고른 60개 영구 삭제").click(); await dom.flush(30);
+  assert.match(asked[0][0], /기록 60개를 영구히/); assert.match(asked[0][0], /모두가 함께 쓰는 기록 1개도 들어 있어요/);
+  const sent = t.calls.filter((c) => c.path === "/v1/privacy/erase" && !c.body.dry_run).flatMap((c) => c.body.items.map((it) => it.id));
+  assert.equal(sent.length, 60); assert.ok(!sent.includes("s3") && !sent.includes("w1"));
+  s.g.remove();
+});
+
+test("the question names what else goes and what cannot go, and nothing is erased without that answer", async () => {
+  let preview = null;
+  const t = whole((path, opts) => {
+    if (path === "/v1/privacy/search") return page([found("memories", "m1"), found("reflections", "f1"), found("sources", "s1")]);
+    const body = JSON.parse(opts.body);
+    return body.dry_run ? preview() : allGo(body);
+  });
+  const s = screen(t); await s.search("홍길동"); tick(s.g, "반성 교훈", false);
+  const erased = () => t.calls.filter((c) => c.path === "/v1/privacy/erase" && !c.body.dry_run).length;
+  const rowsNow = row(s.g, "반성 교훈");
+  preview = () => ({ erased: 1, deletions: [], failed: [{ ...found("sources", "s1"), code: "legal_hold" }],
+    takes: [found("memory_candidates", "m1"), found("skill_versions", "k1"), found("reflections", "f1"), found("memories", "m8"), found("memory_candidates", "m8"), found("retrieval_traces", "x")] });
+  answers = [false]; asked.length = 0;
+  btn(s.g, "고른 2개 영구 삭제").click(); await dom.flush(20);
+  assert.equal(asked[0][0], ["“홍길동”가 들어간 기록 1개를 영구히 지울까요?", "", "대화와 문서는 전체가 지워져요.",
+    "같은 원본에서 나와 함께 지워지는 기록: 스킬 (1) · 반성 교훈 (1) · 기억과 원본 기록 (1) · 검색 기록 (1)", "1개는 지울 수 없어요. 법적 보존 중인 기록이에요."].join("\n"));
+  assert.equal(erased(), 0); assert.match(s.status.textContent, /기록 3개를 찾았어요/); assert.ok(row(s.g, "반성 교훈") === rowsNow, "the choice stays");
+  // nothing can go: no question
+  preview = () => ({ erased: 0, deletions: [], takes: [], failed: [{ ...found("sources", "s1"), code: "legal_hold" }, { ...found("memories", "m1"), code: "deletion_failed" }] });
+  btn(s.g, "고른 2개 영구 삭제").click(); await dom.flush(20);
+  assert.equal(asked.length, 1); assert.match(s.status.textContent, /1개는 지울 수 없어요\. 지우다가 멈춘 기록/);
+  // the server does not answer: nothing is erased, and the button works again
+  preview = () => { throw new Error("down"); };
+  btn(s.g, "고른 2개 영구 삭제").click(); await dom.flush(20);
+  assert.equal(asked.length, 1); assert.match(s.status.textContent, /확인하지 못해 아무것도 지우지 않았어요/);
+  preview = () => ({ erased: 2, deletions: [], takes: [], failed: [] }); answers = [true]; texts = ["홍길동"];
+  btn(s.g, "고른 2개 영구 삭제").click(); await dom.flush(20);
+  assert.equal(erased(), 1); assert.match(s.status.textContent, /^기록 2개를 지웠어요/);
+  s.g.remove();
+});
+
+test("a search that breaks off keeps what it found and goes on from there", async () => {
+  let down = 0;
+  const away = Object.assign(new Error("dependency_unavailable"), { status: 503, code: "dependency_unavailable" });
+  const t = whole((path, opts) => {
+    const body = JSON.parse(opts.body);
+    if (path !== "/v1/privacy/search") return allGo(body);
+    if (!body.cursor) return page([found("memories", "m1")], { next_cursor: "x", store: "sources" });
+    if (down-- > 0) throw away;
+    return page([found("sources", "s1")]);
+  });
+  const s = screen(t);
+  down = 2; await s.search("홍길동");
+  assert.deepEqual(t.waits, [1000, 2000]); assert.match(s.status.textContent, /기록 2개를 찾았어요/, "a short trouble is not noticed");
+  down = 3; await s.search("홍길동");
+  assert.match(s.status.textContent, /^찾다가 멈췄어요 \(서버가 지금 처리하지 못해요\)\. 지금까지 1개를 찾았고/);
+  tick(s.g, "기억과 원본 기록", false);
+  t.calls.length = 0; btn(s.g, "이어서 찾기").click(); await dom.flush(20);
+  assert.deepEqual(t.calls.map((c) => c.body.cursor), ["x"]); assert.match(s.status.textContent, /기록 2개를 찾았어요/);
+  assert.deepEqual(kinds(s.g), [["기억과 원본 기록", "2개 중 1개", "some"]]); assert.equal(btn(s.g, "이어서 찾기").hidden, true);
+  // what a broken search found can be erased; the answer says that the rest was not looked at
+  down = 3; await s.search("홍길동"); answers = [true]; texts = ["홍길동"];
+  btn(s.g, "고른 1개 영구 삭제").click(); await dom.flush(20);
+  assert.match(s.status.textContent, /^기록 1개를 지웠어요.*\n아직 찾아보지 않은 곳이 있어요/);
   s.g.remove();
 });
 
@@ -239,7 +343,8 @@ test("the picked records are erased where they are kept, and what is left is exp
   const many = Array.from({ length: 60 }, (_, i) => found("sources", `s${i}`));
   const t = whole((path, opts) => {
     if (path === "/v1/privacy/search") return page([found("directives", "d1", { user_id: undefined }), found("agent_runs", "r1"), ...many, found("memories", "m1", { agent_id: "codex" }), found("memory_candidates", "m1", { agent_id: "codex" }), found("wiki_pages", "w1")], { covers: "own" });
-    const items = JSON.parse(opts.body).items, failed = [];
+    const { items, dry_run } = JSON.parse(opts.body), failed = [];
+    if (dry_run) return allGo({ items, dry_run });
     for (const it of items) if (it.id === "d1") failed.push({ ...it, code: "access_denied" }); else if (it.id === "m1") failed.push({ ...it, code: "revision_conflict" });
     return { erased: items.length - failed.length, failed, deletions: items.some((it) => it.id === "s0") ? [{ id: "del-1" }, { id: "del-2", user_id: "me" }] : [] };
   });
@@ -248,8 +353,8 @@ test("the picked records are erased where they are kept, and what is left is exp
   tick(s.g, "위키", false);
   answers = [true]; texts = ["홍길동"]; asked.length = 0;
   btn(s.g, "고른 63개 영구 삭제").click(); await dom.flush(30);
-  assert.match(asked[0][0], /기록 63개를 영구히 지울까요/); assert.match(asked[0][0], /대화와 문서는 전체가/); assert.doesNotMatch(asked[0][0], /다른 사람/);
-  const sent = t.calls.filter((c) => c.path === "/v1/privacy/erase").map((c) => c.body);
+  assert.match(asked[0][0], /기록 63개를 영구히 지울까요/); assert.match(asked[0][0], /대화와 문서는 전체가/); assert.match(asked[0][0], /모두가 함께 쓰는 기록 1개도/); assert.doesNotMatch(asked[0][0], /다른 사람/);
+  const sent = t.calls.filter((c) => c.path === "/v1/privacy/erase" && !c.body.dry_run).map((c) => c.body);
   assert.deepEqual(sent.map((b) => b.items.length), [50, 14]);
   for (const body of sent) assert.deepEqual([body.q, body.scope], ["홍길동", t.state.scope]);
   const items = sent.flatMap((b) => b.items);
@@ -269,7 +374,7 @@ test("the picked records are erased where they are kept, and what is left is exp
   s.g.remove();
 });
 
-test("a search can be stopped, never mixes two spaces and shows no half result after an error", async () => {
+test("a search can be stopped, never mixes two spaces and says what stopped it", async () => {
   let answer;
   const t = whole(() => answer());
   const s = screen(t);
@@ -284,8 +389,8 @@ test("a search can be stopped, never mixes two spaces and shows no half result a
   await s.search("홍길동"); t.state.token = "other"; release(page([found("memories", "m1")], { next_cursor: "x", store: "sources" })); await dom.flush();
   assert.equal(t.calls.length, 2); t.state.token = "t";
   assert.equal(t.api.settingsGroup().querySelector("[role=status]").textContent, "");
-  // an error after the first part
-  let n = 0; answer = () => { if (n++) throw new Error("down"); return page([found("memories", "m1")], { next_cursor: "x", store: "sources" }); };
+  // an error before the first part
+  answer = () => { throw new Error("down"); };
   const u = screen(t); await u.search("홍길동");
   assert.match(u.status.textContent, /찾지 못했어요/); assert.equal(kinds(u.g).length, 0); assert.equal(btn(u.g, "영구 삭제"), undefined);
   answer = () => { throw new Error("access_denied"); }; await u.search("홍길동"); assert.match(u.status.textContent, /이 계정은 개인정보를 찾아 지울 수 없어요/);
@@ -294,22 +399,22 @@ test("a search can be stopped, never mixes two spaces and shows no half result a
 });
 
 test("an erasure that breaks off says that some records may be gone", async () => {
-  const t = whole((path) => { if (path === "/v1/privacy/erase") throw new Error("down"); return page([found("directives", "d1", { user_id: "bob" })]); });
-  const s = screen(t); await s.search("홍길동");
+  const t = whole((path, opts) => { if (path !== "/v1/privacy/erase") return page([found("directives", "d1", { user_id: "bob" })]); const body = JSON.parse(opts.body); if (body.dry_run) return allGo(body); throw new Error("down"); });
+  const s = screen(t); await s.search("홍길동"); tick(s.g, "다른 사람의 기록", true);
   answers = [true]; texts = ["홍길동"]; asked.length = 0;
   btn(s.g, "고른 1개 영구 삭제").click(); await dom.flush(20);
-  assert.match(asked[0][0], /다른 사람의 기록 1개도 들어 있어요/); assert.doesNotMatch(asked[0][0], /바탕이 된 원본/);
+  assert.match(asked[0][0], /다른 사람의 기록 1개도 들어 있어요/); assert.doesNotMatch(asked[0][0], /대화와 문서는/);
   assert.equal(s.status.textContent, "지우지 못했어요 (알 수 없는 문제가 생겼어요).\n일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.");
   s.g.remove();
 });
 
 test("an erasure never goes on in another account", async () => {
   const many = Array.from({ length: 60 }, (_, i) => found("sources", `s${i}`));
-  const t = whole((path, opts, state) => { if (path === "/v1/privacy/search") return page(many); state.token = "other"; return { erased: 50, failed: [], deletions: [] }; });
+  const t = whole((path, opts, state) => { if (path === "/v1/privacy/search") return page(many); const body = JSON.parse(opts.body); if (!body.dry_run) state.token = "other"; return allGo(body); });
   const s = screen(t); await s.search("홍길동");
   answers = [true]; texts = ["홍길동"];
   btn(s.g, "고른 60개 영구 삭제").click(); await dom.flush(20);
-  assert.equal(t.calls.filter((c) => c.path === "/v1/privacy/erase").length, 1);
+  assert.equal(t.calls.filter((c) => c.path === "/v1/privacy/erase" && !c.body.dry_run).length, 1);
   assert.equal(t.changed(), 0);
   s.g.remove();
 });

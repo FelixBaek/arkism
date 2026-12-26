@@ -6,7 +6,7 @@
 // server finishes the purge in the background. A memory with no source is deleted directly.
 window.ArkismPrivacy = (ctx) => {
   "use strict";
-  const { state, el, button, request, query, notice, section, afterChange, recordScope = (own) => own } = ctx;
+  const { state, el, button, request, query, notice, section, afterChange, recordScope = (own) => own, wait = (ms) => new Promise((done) => setTimeout(done, ms)) } = ctx;
   const REASON = "user_erasure_request:arkism_desktop";
   const BATCH = 64; // the server's target_ids limit per request
   const SCAN_CAP = 1000;
@@ -33,6 +33,7 @@ window.ArkismPrivacy = (ctx) => {
   const receiptKey = () => `arkism.privacyReceipts:${JSON.stringify([state.server, state.scope])}`;
   const receipts = () => { try { const rows = JSON.parse(localStorage.getItem(receiptKey()) || "[]"); return Array.isArray(rows) ? rows.filter(r => typeof r.id === "string" && /^[A-Za-z0-9_.:-]{1,256}$/.test(r.id) && Number.isFinite(Date.parse(r.at)) && Date.now() - Date.parse(r.at) < 7 * 86400000).slice(-32) : []; } catch (_) { return []; } };
   // A request is kept at the level its records had. One without a level is of the app's own scope.
+  /** @param {any} at */
   const levelOf = (at) => ({ user_id: at.user_id || "", agent_id: at.agent_id || "" });
   const receiptLevel = (r) => ([r.user_id, r.agent_id].every((id) => typeof id === "string") ? levelOf(r) : {});
   function rememberReceipt(job, level) {
@@ -76,26 +77,29 @@ window.ArkismPrivacy = (ctx) => {
     return done;
   }
   async function deleteMemory(m) {
-    await request(`/v1/memories/${encodeURIComponent(m.id)}`, { method: "DELETE", body: JSON.stringify({ scope: state.scope, expected_revision: m.revision }) });
+    await request(`/v1/memories/${encodeURIComponent(m.id)}`, { method: "DELETE", body: JSON.stringify({ scope: recordScope(state.scope, m), expected_revision: m.revision }) });
   }
 
   // ---------------------------------------------------------------- one memory (detail panel)
   async function eraseMemory(m, trigger) {
-    const ids = sourceIds(m);
+    const ids = sourceIds(m), scope = recordScope(state.scope, m);
     trigger.disabled = true;
     try {
       const siblings = new Set();
+      let sure = true;
       for (const id of ids) {
-        const r = await request(`/v1/sources/${encodeURIComponent(id)}/derived?${query({ collection: "memories", limit: 100 })}`).catch(() => null);
+        // asked at the level the memory is erased at; a count that failed is not zero
+        const r = await scan(`/v1/sources/${encodeURIComponent(id)}/derived`, { ...levelOf(scope), collection: "memories" }).catch(() => null);
+        if (!r || r.more) sure = false;
         for (const item of r?.items || []) if (item.id !== m.id) siblings.add(item.id);
       }
       const others = siblings.size;
       // What goes with it, said on both steps; the last button names the act (영구 삭제), never a plain 확인.
-      const withIt = !ids.size ? "" : others ? `원본 대화 기록 ${ids.size}개와 같은 원본에서 나온 다른 기억 ${others}개도 함께 지워져요.` : `원본 대화 기록 ${ids.size}개도 함께 지워져요.`;
+      const withIt = !ids.size ? "" : !sure ? `원본 대화 기록 ${ids.size}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.` : others ? `원본 대화 기록 ${ids.size}개와 같은 원본에서 나온 다른 기억 ${others}개도 함께 지워져요.` : `원본 대화 기록 ${ids.size}개도 함께 지워져요.`;
       const first = `이 기억을 영구 삭제할까요?\n\n“${m.text}”${withIt ? `\n\n${withIt}` : ""}\n\n「지우기」와 달리 「지운 기억」에서도 되살릴 수 없어요.`;
       if (!await ask(first, "계속")) return;
       if (!await ask(`정말 영구 삭제할까요?\n${withIt ? `${withIt} ` : ""}모든 에이전트가 더 이상 쓰지 못하고 되돌릴 수 없어요.`, "영구 삭제")) return;
-      if (ids.size) await eraseSources(ids, recordScope(state.scope, m));
+      if (ids.size) await eraseSources(ids, scope);
       else await deleteMemory(m);
       notice("삭제 요청을 접수했어요. 정리·백업 처리 상태는 설정의 삭제 처리 내역에서 확인해 주세요.");
       state.selected = null;
@@ -111,7 +115,7 @@ window.ArkismPrivacy = (ctx) => {
   async function setExpiry(m, at, box) {
     for (const b of box.querySelectorAll("button, input")) b.disabled = true;
     try {
-      await request(`/v1/memories/${encodeURIComponent(m.id)}/expiry`, { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: m.revision, expires_at: at ? at.toISOString() : null }) });
+      await request(`/v1/memories/${encodeURIComponent(m.id)}/expiry`, { method: "POST", body: JSON.stringify({ scope: recordScope(state.scope, m), expected_revision: m.revision, expires_at: at ? at.toISOString() : null }) });
       notice(at ? `${fmt(at)}까지만 써요.` : "만료일을 지웠어요. 계속 써요.");
       await afterChange();
     } catch (e) {
@@ -176,39 +180,68 @@ window.ArkismPrivacy = (ctx) => {
     ["스킬", ["skills", "skill_versions", "skill_trials", "sources"]],
     ["지식", ["knowledge_sources", "knowledge_documents", "knowledge_chunks", "knowledge_bindings"]],
     ["위키", ["wiki_pages", "wiki_links"]],
+    ["이름 사이 관계", ["relations"]],
     ["에이전트 작업", ["crew", "crew_runs", "crew_versions", "crew_assists", "crew_meetings", "consultations", "agent_handoffs", "agent_tools", "prompts", "design_systems", "discord_bots", "session_messages"]],
     ["설정", ["space_configs", "providers", "webhooks", "connectors"]]
   ];
   const RECORDS = "처리 기록";
-  const WHOLE = new Set(["memories", "memory_candidates", "sources", "jobs", "usage_sessions", "session_archives"]); // more than the record goes
+  const WHOLE = new Set(["sources", "jobs", "usage_sessions", "session_archives"]); // more goes than the place that says the words
+  const EVERYWHERE = [...KINDS, ...ELSEWHERE];
   const rowOf = (store, rows) => rows.find(([, stores]) => stores.includes(store))?.[0] || RECORDS;
 
-  // The search on screen survives a redrawn settings page: { owner, scope, phrase, phase, text, found, own, off, others }.
-  // found: the server's answer; own: what the app itself found on an older server.
+  // The search on screen survives a redrawn settings page: { owner, scope, phrase, phase, text, found, own, on, open }.
+  // found: the server's answer, with the cursor it goes on from when it broke off; own: what the app itself found on an
+  // older server. on: the picked records; open: the rows that show their records, and how many.
   let job = null;
   let paint = () => {}; // draws job into the settings page on screen
   const current = (j) => job === j && j.owner === identity();
   const say = (j, text) => { j.text = text; if (job === j) paint(); };
   const ofOthers = (item) => Boolean(item.user_id) && item.user_id !== state.scope.user_id;
+  const ofAll = (item) => !item.user_id;
   // An approved memory and its candidate have one id and are one thing to a person: both are erased, one is counted.
   const thing = (item) => JSON.stringify([item.user_id || "", item.agent_id || "", item.collection === "memory_candidates" ? "memories" : item.collection, item.id]);
+  const grouped = (items, key) => {
+    const groups = new Map();
+    for (const item of items) { const k = key(item); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(item); }
+    return groups;
+  };
   const counted = (items) => new Set(items.map(thing)).size;
-  const picked = (j) => j.found.items.filter((item) => item.erasable && !j.off.has(rowOf(item.collection, KINDS)) && (j.others || !ofOthers(item)));
+  const picked = (j) => j.found.items.filter((item) => item.erasable && j.on.has(thing(item)));
 
+  // One part of the search. A server in trouble is asked again before the search breaks off.
+  async function searchPage(j) {
+    for (let tries = 1; ; tries++) {
+      try { return await request("/v1/privacy/search", { method: "POST", body: JSON.stringify({ scope: j.scope, q: j.phrase, ...(j.found.cursor ? { cursor: j.found.cursor } : {}) }) }); } catch (e) {
+        if (tries === 3 || !globalThis.ArkismFailure.load(e).retry || !current(j)) throw e;
+        await wait(tries * 1000);
+        if (!current(j)) throw e;
+      }
+    }
+  }
   async function searchServer(j) {
-    const found = { items: [], denied: [], covers: "", erasing: 0, unreadable: 0 };
-    for (let cursor = ""; ;) {
-      const page = await request("/v1/privacy/search", { method: "POST", body: JSON.stringify({ scope: j.scope, q: j.phrase, ...(cursor ? { cursor } : {}) }) });
+    const found = j.found ||= { items: [], denied: [], covers: "", erasing: 0, held: 0, unreadable: 0, cursor: "", stopped: "" };
+    for (found.stopped = ""; ;) {
+      let page;
+      try { page = await searchPage(j); } catch (e) {
+        if (!current(j)) return;
+        if (!found.cursor) { j.found = null; throw e; }
+        found.stopped = globalThis.ArkismFailure.words(e);
+        break;
+      }
       if (!current(j)) return;
       found.items.push(...page.items); found.denied.push(...page.denied);
-      found.erasing += page.erasing; found.unreadable += page.unreadable; found.covers = page.covers;
-      if (!page.next_cursor) break;
-      if (page.next_cursor === cursor) throw new Error("bad_cursor");
-      cursor = page.next_cursor;
-      say(j, `찾는 중… ${rowOf(page.store, [...KINDS, ...ELSEWHERE])} 확인 중 · 지금까지 ${counted(found.items)}개`);
+      found.erasing += page.erasing; found.held += page.held; found.unreadable += page.unreadable; found.covers = page.covers;
+      // Ticked from the start: what surely names the person and is not of other people. The rest is theirs to pick.
+      for (const item of page.items) if (item.erasable && !item.partial && !ofOthers(item)) j.on.add(thing(item));
+      if (page.next_cursor && page.next_cursor === found.cursor) throw new Error("bad_cursor");
+      found.cursor = page.next_cursor || "";
+      if (!found.cursor) break;
+      say(j, `찾는 중… ${rowOf(page.store, EVERYWHERE)} 확인 중 · 지금까지 ${counted(found.items)}개`);
     }
-    j.found = found; j.phase = "found";
-    say(j, found.items.length ? `“${j.phrase}”가 들어간 기록 ${counted(found.items)}개를 찾았어요.` : `“${j.phrase}”가 들어간 기록을 찾지 못했어요.`);
+    j.phase = "found";
+    const n = counted(found.items);
+    say(j, found.stopped ? `찾다가 멈췄어요 (${found.stopped}). 지금까지 ${n}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.`
+      : n ? `“${j.phrase}”가 들어간 기록 ${n}개를 찾았어요.` : `“${j.phrase}”가 들어간 기록을 찾지 못했어요.`);
   }
   async function searchOwn(j) {
     const [mem, src] = await Promise.all([scan("/v1/memories", { q: j.phrase, include_inactive: "true" }), scan("/v1/sources", { q: j.phrase })]);
@@ -219,8 +252,9 @@ window.ArkismPrivacy = (ctx) => {
     say(j, !mem.items.length && !ids.size ? `“${j.phrase}”가 들어간 내 기억이나 원본 기록이 없어요.`
       : `“${j.phrase}”가 들어간 내 기억 ${mem.items.length}개와 원본 기록 ${ids.size}개를 찾았어요.${mem.more || src.more ? " 너무 많아 일부만 셌어요. 지운 뒤 다시 찾아보세요." : ""}`);
   }
-  async function look(phrase) {
-    const j = job = { owner: identity(), scope: state.scope, phrase, phase: "search", text: "찾는 중…", found: null, own: null, off: new Set(), others: true };
+  // before: the search that broke off and goes on.
+  async function look(phrase, before = {}) {
+    const j = job = { owner: identity(), scope: state.scope, phrase, found: null, own: null, on: new Set(), open: new Map(), ...before, phase: "search", text: "찾는 중…" };
     paint();
     try { await (wholeSearch() ? searchServer(j) : searchOwn(j)); } catch (e) {
       j.phase = "end";
@@ -230,83 +264,160 @@ window.ArkismPrivacy = (ctx) => {
 
   // How many records the button erases, and what the question before it says.
   const amount = (j) => (j.found ? counted(picked(j)) : j.own.memories.length + j.own.ids.size);
-  function question(j) {
-    const lines = [`“${j.phrase}”가 들어간 기록 ${amount(j)}개를 영구히 지울까요?`, ""];
-    const list = j.found ? picked(j) : [], others = counted(list.filter(ofOthers));
+  function question(j, preview) {
+    const list = j.found ? picked(j) : [], others = counted(list.filter(ofOthers)), shared = counted(list.filter(ofAll));
+    const lines = [`“${j.phrase}”가 들어간 기록 ${amount(j) - preview.left.size}개를 영구히 지울까요?`, ""];
     if (others) lines.push(`다른 사람의 기록 ${others}개도 들어 있어요.`);
-    if (!j.found || list.some((item) => WHOLE.has(item.collection))) lines.push("기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.");
-    return lines.join("\n").trim();
+    if (shared) lines.push(`모두가 함께 쓰는 기록 ${shared}개도 들어 있어요.`);
+    if (!j.found) lines.push("기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.");
+    else if (list.some((item) => WHOLE.has(item.collection))) lines.push("대화와 문서는 전체가 지워져요.");
+    // What rests on the same originals goes too, also of kinds this screen has no box for.
+    const chosen = new Set(list.map(thing)), kinds = grouped(preview.takes.filter((item) => !chosen.has(thing(item))), (item) => rowOf(item.collection, EVERYWHERE));
+    if (kinds.size) lines.push(`같은 원본에서 나와 함께 지워지는 기록: ${[...kinds].map(([label, items]) => `${label} (${counted(items)})`).join(" · ")}`);
+    return [...lines, ...reasons(preview.left, true)].join("\n").trim();
   }
-  // Both return why something is left: a code for every record.
-  async function eraseFound(j) {
+  // Every picked record goes to the server, first only to ask what would go with it (dry), then to be erased.
+  // Returns why something is left, a code for every record, and what else goes.
+  async function send(j, dry) {
     const row = (item) => KINDS.findIndex(([, stores]) => stores.includes(item.collection));
     const level = (item) => JSON.stringify([item.user_id || "", item.agent_id || ""]);
     // Level by level and what goes together side by side: the server ends each such group with one deletion.
-    const list = picked(j).sort((a, b) => level(a).localeCompare(level(b)) || row(a) - row(b)), left = new Map();
+    const list = picked(j).sort((a, b) => level(a).localeCompare(level(b)) || row(a) - row(b)), left = new Map(), takes = [];
     for (let i = 0; i < list.length; i += ERASE) {
-      if (list.length > ERASE) say(j, `지우는 중… ${i}/${list.length}`);
+      if (list.length > ERASE) say(j, dry ? `함께 지워질 기록을 확인하는 중… ${i}/${list.length}` : `지우는 중… ${i}/${list.length}`);
       const items = list.slice(i, i + ERASE).map(({ collection, id, user_id, agent_id }) => ({ collection, id, user_id, agent_id }));
-      const answer = await request("/v1/privacy/erase", { method: "POST", body: JSON.stringify({ scope: j.scope, q: j.phrase, items }) });
+      const answer = await request("/v1/privacy/erase", { method: "POST", body: JSON.stringify({ scope: j.scope, q: j.phrase, items, ...(dry ? { dry_run: true } : {}) }) });
       for (const d of answer.deletions) rememberReceipt(d, levelOf(d));
       for (const f of answer.failed) left.set(thing(f), f.code);
+      takes.push(...(answer.takes || []));
       if (!current(j)) throw new Error("changed"); // never go on in another space
     }
-    return [...left.values()];
+    return { left, takes };
   }
   async function eraseOwn(j) {
-    const { ids, memories } = j.own, left = [];
+    const { ids, memories } = j.own, left = new Map();
     if (ids.size) await eraseSources(ids, j.scope);
     // A memory without a source record is not covered by the source erasure.
-    for (const m of memories.filter((x) => !sourceIds(x).size)) await deleteMemory(m).catch((e) => left.push(e.message));
-    return left;
+    for (const m of memories.filter((x) => !sourceIds(x).size)) await deleteMemory(m).catch((e) => left.set(m.id, e.message));
+    return { left };
   }
-  const WHY = { access_denied: "이 계정에 지울 권한이 없어요.", revision_conflict: "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요." };
-  async function erase(j) {
-    if (!current(j) || !amount(j)) return;
-    if (!await ask(question(j), "영구 삭제")) return;
+  const WHY = { access_denied: "이 계정에 지울 권한이 없어요.", revision_conflict: "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.",
+    legal_hold: "법적 보존 중인 기록이에요.", deletion_failed: "지우다가 멈춘 기록이에요. 서버 관리자에게 알려 주세요.", dependency_unavailable: "서버가 바빠요. 잠시 뒤 다시 시도하세요." };
+  const reasons = (left, before = false) => [...grouped(left.values(), (code) => code)].map(([code, { length }]) => {
+    const why = WHY[code] || `오류 (${code})`;
+    return before ? `${length}개는 지울 수 없어요. ${why}` : `${length}개는 지우지 못했어요. ${why}`;
+  });
+  // Asks what would go, shows it and has the phrase typed again. Only a yes to all of it answers true.
+  async function agreed(j) {
+    const found = j.text;
+    let preview = { left: new Map(), takes: [] };
+    if (j.found) {
+      j.phase = "check"; say(j, "함께 지워질 기록을 확인하는 중…");
+      try { preview = await send(j, true); } catch (e) { say(j, `함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 (${globalThis.ArkismFailure.words(e)}).`); return false; } finally { j.phase = "found"; }
+      say(j, found);
+      if (amount(j) === preview.left.size) { say(j, reasons(preview.left, true).join("\n")); return false; }
+    }
+    if (!await ask(question(j, preview), "영구 삭제")) return false;
     const typed = await askText(`정말 지우려면 “${j.phrase}”를 그대로 입력하세요. 되돌릴 수 없어요.`, "", { okLabel: "영구 삭제" });
-    if (typed === null) return;
-    if (typed.trim() !== j.phrase) { notice("입력한 말이 달라 지우지 않았어요."); return; }
-    if (!current(j)) return;
+    if (typed === null) return false;
+    if (typed.trim() !== j.phrase) { notice("입력한 말이 달라 지우지 않았어요."); return false; }
+    return current(j);
+  }
+  async function erase(j) {
+    if (!current(j) || j.phase !== "found" || !amount(j) || !await agreed(j)) return;
     j.phase = "erase"; say(j, "지우는 중…");
     try {
-      const wanted = amount(j), left = await (j.found ? eraseFound(j) : eraseOwn(j)), done = wanted - left.length;
-      const lines = [...new Set(left)].map((code) => `${left.filter((x) => x === code).length}개는 지우지 못했어요. ${WHY[code] || `오류 (${code})`}`);
+      const wanted = amount(j), { left } = await (j.found ? send(j, false) : eraseOwn(j)), done = wanted - left.size;
+      const lines = reasons(left);
       if (done > 0) lines.unshift(`기록 ${done}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.`);
+      if (j.found?.stopped) lines.push("아직 찾아보지 않은 곳이 있어요. 다시 찾아 주세요.");
       j.phase = "end"; say(j, lines.join("\n"));
-      notice(left.length ? `기록 ${left.length}개는 지우지 못했어요.` : "개인정보를 지웠어요.");
+      notice(left.size ? `기록 ${left.size}개는 지우지 못했어요.` : "개인정보를 지웠어요.");
       await afterChange().catch(() => {});
     } catch (e) { j.phase = "end"; say(j, [fail(e), "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요."].join("\n")); }
   }
 
-  // The rows of the server's answer. picks() is called when the choice changes.
+  let serial = 0;
+  const SHOWN = 50; // records a row shows at a time
+  // The records of one row, each with the words around the phrase. marks: their boxes, by record.
+  function records(j, label, of, marks, change) {
+    const list = el("ul", "privacy-records"), shown = [...new Map(of.map((item) => [thing(item), item])).values()];
+    for (const item of shown.slice(0, j.open.get(label))) {
+      const line = el("li", ""), body = el(change ? "label" : "div", "");
+      if (change) {
+        const box = el("input"); box.type = "checkbox"; box.checked = j.on.has(thing(item));
+        box.addEventListener("change", () => change([thing(item)], box.checked));
+        marks.set(thing(item), box); body.append(box);
+      }
+      const words = el("span", "", item.passage || "내용을 여기서 보여 줄 수 없는 기록이에요."), kind = rowOf(item.collection, item.erasable ? KINDS : ELSEWHERE);
+      if (item.passage) words.dataset.noI18n = "";
+      body.append(words);
+      if (kind !== label) body.append(el("small", "", kind));
+      line.append(body); list.append(line);
+    }
+    return { list, more: shown.length > j.open.get(label) };
+  }
+  // One row: a box for all of it, how many there are, and the records behind 보기. Nothing is drawn again when the
+  // choice changes, so the keyboard stays where it is.
+  function rowView(j, label, of, change) {
+    const things = [...new Set(of.map(thing))], marks = new Map(), n = things.length;
+    const row = el("div", "privacy-row"), head = el(change ? "label" : "div", change ? "" : "off"), note = el("small", ""), rest = el("div", "privacy-more");
+    const box = change ? el("input") : null;
+    if (box) { box.type = "checkbox"; box.addEventListener("change", () => change(things, box.checked)); head.append(box); }
+    const name = el("span", "", label); name.id = `privacy-row-${++serial}`;
+    head.append(name, note);
+    const refresh = () => {
+      if (!box) { note.textContent = `${n}개 · 여기서 지울 수 없어요`; return; }
+      const on = things.filter((t) => j.on.has(t)).length;
+      box.checked = on === n; box.indeterminate = on > 0 && on < n;
+      note.textContent = on > 0 && on < n ? `${n}개 중 ${on}개` : `${n}개`;
+      for (const [t, mark] of marks) mark.checked = j.on.has(t);
+    };
+    const draw = () => {
+      const open = j.open.has(label);
+      view.textContent = open ? "접기" : "보기"; view.setAttribute("aria-expanded", String(open));
+      marks.clear();
+      if (!open) { rest.replaceChildren(); return; }
+      const { list, more } = records(j, label, of, marks, change);
+      list.setAttribute("aria-label", label);
+      rest.replaceChildren(list, ...(more ? [button("더 보기", "ghost small", null, () => { const from = j.open.get(label); j.open.set(label, from + SHOWN); draw(); rest.querySelectorAll("li")[from]?.querySelector("input")?.focus(); })] : []));
+    };
+    const view = button("보기", "ghost small", null, () => { if (!j.open.delete(label)) j.open.set(label, SHOWN); draw(); });
+    view.id = `${name.id}-view`; view.setAttribute("aria-labelledby", `${name.id} ${view.id}`);
+    row.append(head, view); refresh(); draw();
+    return { nodes: [row, rest], refresh };
+  }
+  // The rows of the server's answer; every record is in one of them. picks() is called when the choice changes.
   function rows(j, picks) {
     const list = el("div", "privacy-kinds"); list.setAttribute("role", "group"); list.setAttribute("aria-label", "지울 기록");
-    const { items, denied } = j.found;
-    const row = (label, note, on, change) => {
-      const line = el("label", change ? "" : "off"), box = el("input"); box.type = "checkbox"; box.checked = on; box.disabled = !change;
-      if (change) box.addEventListener("change", () => { change(box.checked); picks(); });
-      line.append(box, el("span", "", label), el("small", "", note));
-      list.append(line);
+    const views = [], change = (things, on) => {
+      for (const t of things) if (on) j.on.add(t); else j.on.delete(t);
+      for (const view of views) view.refresh();
+      picks();
     };
-    const count = (of) => counted(items.filter(of));
-    for (const [label, stores] of KINDS) {
-      const n = count((item) => item.erasable && stores.includes(item.collection));
-      if (n) row(label, `${n}개`, !j.off.has(label), (on) => { if (on) j.off.delete(label); else j.off.add(label); });
+    // Records of other people, of everyone, and with the phrase only inside a longer word stand apart: they need a second look.
+    const group = (item) => (!item.erasable ? rowOf(item.collection, ELSEWHERE) : item.partial ? "다른 낱말의 일부로 들어간 기록" : ofOthers(item) ? "다른 사람의 기록" : ofAll(item) ? "모두가 함께 쓰는 기록" : rowOf(item.collection, KINDS));
+    const groups = grouped(j.found.items, (item) => JSON.stringify([item.erasable, group(item)]));
+    const add = (label, erasable) => {
+      const of = groups.get(JSON.stringify([erasable, label]));
+      if (!of) return;
+      const view = rowView(j, label, of, erasable ? change : null);
+      views.push(view); list.append(...view.nodes);
+    };
+    for (const label of [...KINDS.map(([name]) => name), "모두가 함께 쓰는 기록", "다른 사람의 기록", "다른 낱말의 일부로 들어간 기록"]) add(label, true);
+    for (const label of [...ELSEWHERE.map(([name]) => name), RECORDS]) add(label, false);
+    for (const label of new Set(j.found.denied.map((store) => rowOf(store, EVERYWHERE)))) {
+      const row = el("div", "privacy-row"), head = el("div", "off");
+      head.append(el("span", "", label), el("small", "", "볼 권한이 없어 찾지 못했어요"));
+      row.append(head); list.append(row);
     }
-    const others = count((item) => item.erasable && ofOthers(item));
-    if (others) row("다른 사람의 기록도 지우기", `${others}개`, j.others, (on) => { j.others = on; });
-    for (const label of [...ELSEWHERE.map(([name]) => name), RECORDS]) {
-      const n = count((item) => !item.erasable && rowOf(item.collection, ELSEWHERE) === label);
-      if (n) row(label, `${n}개 · 여기서 지울 수 없어요`, false, null);
-    }
-    for (const label of new Set(denied.map((store) => rowOf(store, [...KINDS, ...ELSEWHERE])))) row(label, "볼 권한이 없어 찾지 못했어요", false, null);
     return list;
   }
   function remarks(j) {
-    const { covers, erasing, unreadable } = j.found;
+    const { covers, erasing, held, unreadable } = j.found;
     return [
       ...(erasing ? [`이미 지우고 있는 기록 ${erasing}개는 뺐어요.`] : []),
+      ...(held ? [`법적 보존 중인 기록 ${held}개는 지울 수 없어요.`] : []),
       ...(unreadable ? [`열 수 없는 기록 ${unreadable}개는 안을 확인하지 못했어요.`] : []),
       ...(covers === "everyone" ? [] : ["다른 사람의 기록은 관리자만 찾을 수 있어요."]),
       "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요."
@@ -325,8 +436,9 @@ window.ArkismPrivacy = (ctx) => {
     const status = el("p", "pg-hint privacy-status"); status.setAttribute("role", "status");
     const result = el("div", "privacy-result"), actions = el("div", "pg-actions");
     const stop = button("그만 찾기", "ghost", null, () => { if (job?.phase === "search") { job = { ...job, phase: "end", text: "" }; paint(); } });
+    const further = button("이어서 찾기", "", null, () => { if (job?.found?.stopped && current(job)) void look(job.phrase, job); });
     form.append(label, actions);
-    actions.append(find, stop);
+    actions.append(find, further, stop);
     g.append(form, status, result, deletionHistory());
     const auditResult = el("p", "pg-hint", "보관 기간이 지난 대화 원문의 조각이 서버에 남았는지 찾아봐요. 지우지는 않아요. 따로 만든 백업과 내려받은 파일은 확인하지 못해요.");
     const audit = el("details", "key-adv"); audit.append(el("summary", "", "자세히 · 남은 대화 원문 찾기"));
@@ -341,11 +453,15 @@ window.ArkismPrivacy = (ctx) => {
       } catch (e) { auditResult.textContent = `찾아보지 못했어요 (${globalThis.ArkismFailure.words(e)}). 남은 조각이 없다는 뜻은 아니에요.`; }
       finally { trigger.disabled = false; }
     }), auditResult);
+    let drawn = null; // the search whose rows are on this page
     paint = () => {
-      const j = job?.owner === identity() ? job : null, busy = j?.phase === "search" || j?.phase === "erase";
+      const j = job?.owner === identity() ? job : null, busy = ["search", "check", "erase"].includes(j?.phase);
       status.textContent = j?.text || ""; status.setAttribute("aria-busy", String(busy));
-      find.disabled = busy; stop.hidden = j?.phase !== "search";
-      if (j?.phase !== "found") { result.replaceChildren(); return; }
+      find.disabled = busy; stop.hidden = j?.phase !== "search"; further.hidden = j?.phase !== "found" || !j.found?.stopped;
+      const shown = j?.phase === "found" || j?.phase === "check" ? j : null;
+      if (shown && shown === drawn) return; // the choice stays as it is while the server is asked what goes with it
+      drawn = shown;
+      if (!shown) { result.replaceChildren(); return; }
       const end = el("div", "pg-actions"), picks = () => {
         const go = button(`고른 ${amount(j)}개 영구 삭제`, "danger", "trash", () => erase(j));
         go.disabled = !amount(j); end.replaceChildren(go);

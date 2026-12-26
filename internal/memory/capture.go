@@ -140,6 +140,9 @@ type CaptureInput struct {
 	gateUntil time.Time
 	// activation is the space's activation setting (capture_instant.go).
 	activation string
+	// noReceipt runs the event however often it comes: restoring a space again brings back what was deleted since, and each
+	// claim finds its own copy by its pointer.
+	noReceipt bool
 }
 
 type CaptureItem struct {
@@ -300,6 +303,9 @@ func (s *Service) Capture(ctx context.Context, token string, in CaptureInput) (C
 // same claims again are a replay, other claims a corrected resend, which runs again.
 // seen is the receipt to replace on such a resend (Revision 0 when there is none).
 func (s *Service) captureReceipt(ctx context.Context, scope Scope, receipt, claimsHash string) (seen Record, replay bool, err error) {
+	if receipt == "" {
+		return Record{}, false, nil
+	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		var e error
 		seen, e = tx.Get(ctx, "jobs", scope, receipt)
@@ -321,6 +327,9 @@ func (s *Service) captureReceipt(ctx context.Context, scope Scope, receipt, clai
 // storeCaptureReceipt records that the event was captured, replacing the receipt of a
 // corrected resend. Without the receipt a retry runs the capture again; the result already stands.
 func (s *Service) storeCaptureReceipt(ctx context.Context, scope Scope, receipt string, seen Record, out CaptureResult, claimsHash string) {
+	if receipt == "" {
+		return
+	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	hash := ""
 	if slices.ContainsFunc(out.Items, func(it CaptureItem) bool { return it.Status == "rejected" }) {
@@ -338,6 +347,18 @@ func (s *Service) storeCaptureReceipt(ctx context.Context, scope Scope, receipt 
 	}
 }
 
+// captureReceiptID: an event is captured once. A replayed turn may be re-extracted with other
+// wording, which no claim-level key can catch, so the receipt is per event ("" = none).
+func captureReceiptID(in CaptureInput) string {
+	if in.noReceipt {
+		return ""
+	}
+	return "capture-event-" + ContentHash(structuredText(struct {
+		Scope Scope  `json:"scope"`
+		Event string `json:"event"`
+	}{in.Scope, in.Event.ID}))
+}
+
 func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (CaptureResult, error) {
 	started := time.Now()
 	if err := checkCaptureClock(&in, started.UTC()); err != nil {
@@ -346,12 +367,7 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 	if err := captureInputError(in, started.UTC()); err != nil {
 		return CaptureResult{}, err
 	}
-	// An event is captured once: a replayed turn may be re-extracted with other
-	// wording, which no claim-level key can catch, so the receipt is per event.
-	receipt := "capture-event-" + ContentHash(structuredText(struct {
-		Scope Scope  `json:"scope"`
-		Event string `json:"event"`
-	}{in.Scope, in.Event.ID}))
+	receipt := captureReceiptID(in)
 	actor, authErr := s.authorize(ctx, token, "read:memory_candidates", in.Scope, "", "")
 	if authErr != nil {
 		return CaptureResult{}, authErr
@@ -863,10 +879,13 @@ func captureTags(in CaptureInput, c CaptureClaim) ([]string, bool) {
 	// The tag outlives this call, so no automatic approver can promote it later either.
 	suspect := claimLikeInstruction(c)
 	if suspect {
-		tags = append(tags, "review:instruction_like")
+		tags = append(tags, instructionLikeTag)
 	}
 	return tags, suspect
 }
+
+// instructionLikeTag marks a claim that reads like an instruction: only a person approves it.
+const instructionLikeTag = "review:instruction_like"
 
 func (s *Service) captureCandidateConflict(ctx context.Context, scope Scope, key string, item CaptureItem, err error) (CaptureItem, error) {
 	// A conflict is a concurrent duplicate only if a committed, live

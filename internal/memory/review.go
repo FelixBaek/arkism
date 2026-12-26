@@ -121,17 +121,20 @@ func decodeReviewCursor(in ReviewInput) (*reviewCursor, error) {
 // listCandidateLevels is ListCandidates over every level a person's review list shows together.
 func (s *Service) listCandidateLevels(ctx context.Context, token string, in ReviewInput) (ReviewPage, error) {
 	out := ReviewPage{Items: []Record{}, Authority: AuthorityDataOnly}
-	if _, err := s.authorize(ctx, token, reviewAction, in.Scope, "", ""); err != nil {
+	actor, err := s.authorize(ctx, token, reviewAction, in.Scope, "", "")
+	if err != nil {
 		return out, err
 	}
 	cursor := in.Cursor
 	in.Cursor = ""
-	in, _, err := normalizeReview(in)
-	if err != nil {
+	if in, _, err = normalizeReview(in); err != nil {
 		return out, err
 	}
 	levels, err := s.personLevels(ctx, in.Scope, "memory_candidates", in.Status)
 	if err != nil {
+		return out, err
+	}
+	if ctx, err = s.auditLevels(ctx, in.Scope, actor.PrincipalID, "review:list"); err != nil {
 		return out, err
 	}
 	out.NextCursor, err = pageLevels(in.Scope, levels, in.Limit, cursor, reviewBinding(in), func(level Scope, limit int, after string) (int, string, error) {
@@ -190,10 +193,7 @@ func (s *Service) ListCandidates(ctx context.Context, token string, in ReviewInp
 		// After the cursor is fixed, so reordering the page cannot skip or repeat rows.
 		s.scoreCandidates(ctx, token, in.Scope, actor, rows)
 	}
-	e = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		return audit(ctx, tx, in.Scope, actor.PrincipalID, "review:list", "")
-	})
-	if e != nil {
+	if e = s.auditList(ctx, in.Scope, actor.PrincipalID, "review:list"); e != nil {
 		return ReviewPage{}, e
 	}
 	for i := range rows {

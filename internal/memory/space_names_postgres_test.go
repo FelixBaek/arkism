@@ -284,6 +284,107 @@ func TestPostgresSpaceRenameLeavesABigSpaceToTheCommand(t *testing.T) {
 	if report, err := command.MoveSpace(testCtx, e.project, Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "big"}, false); err != nil || report.Records[colMemories] != spaceRenameOnlineRecords/spaceRenameMemoryRecords+1 {
 		t.Fatalf("preview of the command = %+v %v", report, err)
 	}
+	if _, err := command.MoveSpace(testCtx, e.project, Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "@work"}, false); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a name that a path reads as an alias: %v", err)
+	}
+}
+
+// The rows outside the memories, the index of a code repository above all, move in the same transaction and count too.
+func TestPostgresSpaceRenameCountsTheOtherTables(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	e.remember(t, e.owner, e.owner, e.project, "The team quokka board lives in the shared wiki")
+	if _, err := e.admin.q().Exec(testCtx, `INSERT INTO retrieval_traces(id,workspace_id,project_id,kind,query,estimated_tokens,latency_ms) SELECT 'trace-'||n,$1,$2,'recall','q',0,0 FROM generate_series(1,$3::int) n`,
+		e.project.WorkspaceID, e.project.ProjectID, spaceRenameOnlineRecords); err != nil {
+		t.Fatal(err)
+	}
+	for _, execute := range []bool{false, true} {
+		if code := e.refusedRename(t, "big", execute); code != "space_too_large" {
+			t.Fatalf("rename above the limit = %s", code)
+		}
+	}
+}
+
+// An import, an export or a copy goes on in the server without a lease. A rename under it would leave half of it under
+// the old name, so it waits; a job that never ended does not hold the space for ever.
+func TestPostgresSpaceRenameWaitsForAnImportOrACopy(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	e.remember(t, e.owner, e.owner, e.project, "The team quokka board lives in the shared wiki")
+	other := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "other"}
+	e.grant(t, other, "team:owner", roleHuman, e.owner, "*")
+	for _, r := range []Record{{Scope: e.project, Kind: spaceJobImport, SpaceJob: &SpaceJob{Kind: spaceJobImport}},
+		{Scope: e.project, Kind: spaceJobExport, SpaceJob: &SpaceJob{Kind: spaceJobExport}}, {Scope: other, Kind: spaceJobClone, SpaceJob: &SpaceJob{Kind: spaceJobClone, Target: &e.project}}} {
+		r.ID, r.Status, r.Revision, r.CreatedAt, r.UpdatedAt, r.SpaceJob.State = "spj_"+ID(), JobStatusDone, 1, time.Now().UTC(), time.Now().UTC(), "queued"
+		if err := e.admin.Insert(testCtx, colJobs, r); err != nil {
+			t.Fatal(err)
+		}
+		for _, execute := range []bool{false, true} {
+			if code := e.refusedRename(t, "team-renamed", execute); code != "revision_conflict" {
+				t.Fatalf("rename during %s = %s", r.Kind, code)
+			}
+		}
+		if _, err := e.admin.q().Exec(testCtx, `UPDATE memory_records SET updated_at=$2 WHERE collection='jobs' AND id=$1`, r.ID, r.UpdatedAt.Add(-spaceJobTimeout-2*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if _, code := e.renameSpace(t, e.owner, e.project, "team-renamed", false); code != 200 {
+			t.Fatalf("rename after a %s that never ended = %d", r.Kind, code)
+		}
+	}
+}
+
+// A code an assistant has not redeemed yet names the space it was given for, and must not open it any more.
+func TestPostgresSpaceEndsUnredeemedCodes(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	client := OAuthClient{ID: "client_abcdefghijklmnopqrstuv", Name: "Assistant", RedirectURIs: []string{"https://assistant.example.com/callback"}}
+	if err := e.app.RegisterOAuthClient(testCtx, client, 10); err != nil {
+		t.Fatal(err)
+	}
+	renamed := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "team-renamed"}
+	for i, end := range []func(space Scope){
+		func(space Scope) {
+			if done, code := e.renameSpace(t, e.owner, space, renamed.ProjectID, true); code != 200 || !done.Executed {
+				t.Fatalf("rename = %d %+v", code, done)
+			}
+		},
+		func(space Scope) {
+			e.want(t, 200, e.owner, "DELETE", spacePath(space, "?confirm="+space.ProjectID), nil)
+		},
+	} {
+		space := []Scope{e.project, renamed}[i]
+		e.remember(t, e.owner, e.owner, space, "The team quokka board lives in the shared wiki")
+		if _, err := e.app.IssueOAuthCode(ContextWithPostgresToken(testCtx, e.owner), OAuthCode{CodeSHA256: oauthDigest("code " + space.ProjectID), ClientID: client.ID, RedirectURI: client.RedirectURIs[0],
+			CodeChallenge: oauthS256(oauthPGVerifier), Resource: "https://arkism.example.com/mcp", Scope: space, Access: "write", TTL: oauthCodeTTL}); err != nil {
+			t.Fatal(err)
+		}
+		end(space)
+		var left int
+		if err := e.admin.pool.QueryRow(testCtx, `SELECT count(*) FROM arkism.oauth_codes`).Scan(&left); err != nil || left != 0 {
+			t.Fatalf("%d codes for %s left %v", left, space.ProjectID, err)
+		}
+	}
+}
+
+// Every write waits behind a rename that waits for its lock, so behind a long write the rename gives up.
+func TestPostgresSpaceRenameDoesNotQueueBehindALongWrite(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	e.remember(t, e.owner, e.owner, e.project, "The team quokka board lives in the shared wiki")
+	err := e.app.SessionArchiveTransaction(ContextWithPostgresToken(testCtx, e.owner), func(ctx context.Context, tx Tx) error {
+		if err := tx.Insert(ctx, colMemories, Record{ID: ID(), Scope: e.project, Kind: "semantic", Status: statusActive, Revision: 1, Text: "written meanwhile"}); err != nil {
+			return err
+		}
+		waiting, done := context.WithTimeout(ContextWithPostgresToken(testCtx, e.owner), time.Minute)
+		defer done()
+		_, err := e.svc.RenameSpace(waiting, e.owner, e.project, SpaceRenameInput{ProjectID: "team-renamed", Execute: true})
+		if code, status := errorResponse(err); err == nil || code != "revision_conflict" || status != 409 || waiting.Err() != nil {
+			t.Errorf("rename behind a long write = %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, code := e.renameSpace(t, e.owner, e.project, "team-renamed", true); code != 200 || !done.Executed {
+		t.Fatalf("rename after it = %d %+v", code, done)
+	}
 }
 
 // What the server sealed for a space, and what it finds again by an id made from the space's name, still works
@@ -291,6 +392,7 @@ func TestPostgresSpaceRenameLeavesABigSpaceToTheCommand(t *testing.T) {
 // that are finished or still wait. Without a key that sealed something, nothing is renamed.
 func TestPostgresSpaceRenameKeepsWhatIsBoundToTheName(t *testing.T) {
 	e := newInstalledScopeEnv(t)
+	e.svc.BlobDirectory = blobTestDir(t)
 	worker := testPrincipalToken("bound to the name worker")
 	e.grant(t, e.project, "arkism:worker", "service", worker, "*")
 	e.svc.SessionArchiveKey, e.svc.WebhookKey, e.svc.ConnectorKey = bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32), bytes.Repeat([]byte{3}, 32)
@@ -321,7 +423,18 @@ func TestPostgresSpaceRenameKeepsWhatIsBoundToTheName(t *testing.T) {
 	}
 	e.svc.WebhookKeyBefore, e.svc.ConnectorKeyBefore = nil, nil
 	e.wantNothingLeft(t, e.project)
+	b.checkSources(t, e, renamed)
 	b.check(t, e, renamed, worker)
+
+	// The deleted sources are gone by now, and with them what their pointers were made from.
+	for _, next := range []string{"team-again", "team-at-last"} {
+		if done, code := e.renameSpace(t, e.owner, renamed, next, true); code != 200 || !done.Executed {
+			t.Fatalf("rename to %s = %d %+v", next, code, done)
+		}
+		e.wantNothingLeft(t, renamed)
+		renamed.ProjectID = next
+		b.checkSources(t, e, renamed)
+	}
 }
 
 // boundSpace is a space with one of each thing that is bound to its name.
@@ -330,6 +443,29 @@ type boundSpace struct {
 	deleted, counted        UsageSession
 	doc                     SpaceBundleDocument
 	kept, erased, unsourced Record
+	sources                 map[string]string // what was said or uploaded: its text to its source, "" for a deleted one
+}
+
+// putSource stores a text again as what it was: a turn of a conversation, or an uploaded file with its text.
+func (b boundSpace) putSource(e *userScopeEnv, own Scope, text string) (string, error) {
+	ctx := ContextWithPostgresToken(testCtx, e.owner)
+	if strings.HasPrefix(text, "file") {
+		out, err := e.svc.IngestFile(ctx, e.owner, FileIngestInput{Source: sourceInput(CreateInput{Scope: own, Text: text}), Artifact: FileArtifactSpec{Kind: "code", MIME: "text/plain"}}, []byte("package "+text))
+		return out.Source.ID, err
+	}
+	src, err := e.svc.Create(ctx, e.owner, "sources", sourceInput(CreateInput{Scope: own, Kind: conversationSourceKind, Text: text, ConversationOrder: &ConversationOrder{Epoch: "quokka-talk", Index: len(text), Total: 40}}))
+	return src.ID, err
+}
+
+// checkSources: what is there is found again, and what was deleted does not come back.
+func (b boundSpace) checkSources(t *testing.T, e *userScopeEnv, space Scope) {
+	t.Helper()
+	for text, id := range b.sources {
+		got, err := b.putSource(e, ownersScope(space), text)
+		if id != "" && (err != nil || got != id) || id == "" && !errors.Is(err, errSourceDeleted) {
+			t.Fatalf("%q in %s is stored as %q (%v), before as %q", text, space.ProjectID, got, err, id)
+		}
+	}
 }
 
 func newBoundSpace(t *testing.T, e *userScopeEnv) boundSpace {
@@ -358,13 +494,23 @@ func newBoundSpace(t *testing.T, e *userScopeEnv) boundSpace {
 	must(err)
 	_, err = e.svc.DeleteSessions(ctx, e.owner, SessionDeleteInput{Scope: own, IDs: []string{usageSessionID(own, b.deleted)}})
 	must(err)
-	_, err = e.svc.restoreSpaceDocument(ctx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, b.doc, "")
+	_, err = e.svc.restoreSpaceDocument(ctx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, "team:owner", b.doc, "")
 	must(err)
 	b.kept = e.remember(t, e.owner, e.owner, own, "The quokka board meets on Mondays")
 	b.erased = e.remember(t, e.owner, e.owner, own, "The owner keeps the quokka budget in euros")
 	must(e.svc.Delete(ctx, e.owner, colMemories, b.erased.ID, ChangeInput{Scope: own, ExpectedRevision: b.erased.Revision}))
 	b.unsourced = e.remember(t, e.owner, e.owner, own, "The quokka build needs the long timeout")
 	must(e.svc.Delete(ctx, e.owner, "sources", b.unsourced.Sources[0].SourceID, ChangeInput{Scope: own, ExpectedRevision: 1}))
+	b.sources = map[string]string{"turn that stays": "", "file that stays": "", "turn that was deleted": "", "file that was deleted": ""}
+	for text := range b.sources {
+		id, err := b.putSource(e, own, text)
+		must(err)
+		if strings.HasSuffix(text, "stays") {
+			b.sources[text] = id
+		} else {
+			must(e.svc.Delete(ctx, e.owner, "sources", id, ChangeInput{Scope: own, ExpectedRevision: 1}))
+		}
+	}
 	return b
 }
 
@@ -402,7 +548,7 @@ func (b boundSpace) check(t *testing.T, e *userScopeEnv, space Scope, worker str
 	if saved, err := e.svc.RecordUsageSessions(ctx, e.owner, UsageSessionsInput{Scope: own, Items: []UsageSession{b.deleted, b.counted}}); err != nil || saved["saved"] != 1 || len(e.levelRows(t, colUsageSessions, space)[own]) != 1 {
 		t.Fatalf("a deleted session came back, or another is counted twice: %v %v", saved, err)
 	}
-	if got, err := e.svc.restoreSpaceDocument(ctx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, b.doc, ""); err != nil || got != docRestoreMerged {
+	if got, err := e.svc.restoreSpaceDocument(ctx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, "team:owner", b.doc, ""); err != nil || got != docRestoreMerged {
 		t.Fatalf("the same document again = %s %v", got, err)
 	}
 	if src, err := e.svc.Create(ctx, e.owner, "sources", sourceInput(CreateInput{Scope: own, Text: b.kept.Text + " (source)"})); err != nil || src.ID != b.kept.Sources[0].SourceID {

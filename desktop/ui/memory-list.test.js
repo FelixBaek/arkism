@@ -240,6 +240,12 @@ test("오래된 후보 정리 asks first, lets the server expire them and says h
   await api.expireStale(3, stale);
   assert.deepEqual(env.calls.slice(sent).map(([, o]) => { const b = JSON.parse(o.body); return [b.scope.user_id, b.limit]; }), [["me", 100], ["", 99]]);
   assert.equal(env.notices.at(-1), "후보 100개를 정리했어요.");
+  // what one level refuses is said, and what the others did stands
+  stale.disabled = false; env.log.length = 0;
+  deps.reply = (_, { body }) => { if (!JSON.parse(body).scope.user_id) throw new Error("forbidden"); return { expired: [1] }; };
+  await api.expireStale(3, stale);
+  assert.equal(env.notices.at(-1), "후보 2개를 정리했고, 나머지는 정리하지 못했어요 (알 수 없는 문제가 생겼어요).");
+  assert.ok(env.log.includes("refreshVisible"), "the expired ones leave the screen");
   state.scope = { workspace_id: "w" };
   stale.disabled = false; deps.reply = () => { throw new Error("forbidden"); };
   await api.expireStale(2, stale);
