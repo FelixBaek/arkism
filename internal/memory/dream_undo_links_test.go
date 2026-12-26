@@ -159,6 +159,30 @@ func TestRestoredRuleIsEnforcedAgain(t *testing.T) {
 	}
 }
 
+// The same for a rule whose end date passed: a later date brings the memory back, and its rule with it.
+func TestLaterEndDateEnforcesTheRuleAgain(t *testing.T) {
+	eachRuleStore(t, func(t *testing.T, f *fixture) {
+		first := approvedRule(t, f, "ev-1", "항상 커밋 전에 린트를 돌린다")
+		at := time.Now().UTC().Add(400 * time.Millisecond)
+		first, err := f.svc.SetMemoryExpiry(testCtx, f.human, first.ID, MemoryExpiryInput{Scope: scopeA, ExpectedRevision: first.Revision, ExpiresAt: &at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Until(at) + 50*time.Millisecond)
+		approvedRule(t, f, "ev-2", "항상 테스트를 먼저 쓴다") // retires the expired rule's directive
+		if got := enforcedRules(t, f); len(got) != 1 {
+			t.Fatalf("enforced rules = %v", got)
+		}
+		later := time.Now().UTC().Add(time.Hour)
+		if _, err = f.svc.SetMemoryExpiry(testCtx, f.human, first.ID, MemoryExpiryInput{Scope: scopeA, ExpectedRevision: first.Revision, ExpiresAt: &later}); err != nil {
+			t.Fatal(err)
+		}
+		if got := enforcedRules(t, f); len(got) != 2 {
+			t.Fatalf("enforced rules = %v", got)
+		}
+	})
+}
+
 func eachRuleStore(t *testing.T, check func(*testing.T, *fixture)) {
 	t.Run("fake", func(t *testing.T) { check(t, newFixture(t)) })
 	t.Run("postgres", func(t *testing.T) {
