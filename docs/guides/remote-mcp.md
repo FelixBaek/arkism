@@ -35,11 +35,58 @@ turn it on; with it off nothing above changes.
 
 The assistant's servers call Arkism from the internet, so the router needs an `https://` origin they
 can reach, such as a reverse proxy (Caddy, nginx) with a certificate or a tunnel (Cloudflare Tunnel,
-Tailscale Funnel, ngrok). Forward the whole origin to the router, not only `/mcp`: the assistant also
-reads `/.well-known/...` and `/oauth/...` there. Keep the memory server itself on loopback.
+Tailscale Funnel, ngrok). Forward three paths of it to the router; the assistant needs all of them:
+
+| Path | What it is |
+| --- | --- |
+| `/mcp` | the MCP endpoint |
+| `/.well-known/oauth-…` | what tells the assistant where to sign in |
+| `/oauth/…` | registration, the consent page and the tokens |
+
+Nothing else has to be public. Leave the app and the memory server on your private network: that is
+where you allow a connection.
 The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto` (nginx does not by default): the server
 limits sign-up requests per client address, and with [public mode](../../guide/public-mode.md) on it
 refuses `/oauth/...` requests that did not come over https.
+
+For nginx, with the router on `127.0.0.1:8787`:
+
+```nginx
+server {
+    listen 443 ssl;   # 203.0.113.10:443 when another program on this machine holds 443 on some address
+    server_name arkism.example.com;
+    ssl_certificate     /etc/letsencrypt/live/arkism.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/arkism.example.com/privkey.pem;
+    client_max_body_size 1m;
+
+    # nginx drops these for a location that sets a header of its own
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 300s;
+
+    # the remote MCP router
+    location = /mcp              { proxy_pass http://127.0.0.1:8787; }
+    location /.well-known/oauth- { proxy_pass http://127.0.0.1:8787; }
+    location /oauth/             { proxy_pass http://127.0.0.1:8787; }
+
+    # everything else
+    location / { return 404; }
+}
+```
+
+When the same host also serves the [assistant API](../../guide/assistant-api-keys.md), send the rest to
+the memory server, and only with [public mode](../../guide/public-mode.md) on:
+
+```nginx
+    location / { proxy_pass http://127.0.0.1:8091; }
+```
+
+The address must answer on port 443 from the internet. A login page, a bot check or an address filter
+in front of these three paths stops the assistant, which signs in through them itself. If a content
+delivery network stands in front, have nginx take the client's address from it (`real_ip_header`);
+otherwise every client behind one of its machines counts as the same one.
 
 ### 2. Turn OAuth on in both processes
 
@@ -51,23 +98,35 @@ export ARKISM_PUBLIC_URL=https://arkism.example.com   # the origin only; no path
 ```
 
 `ARKISM_PUBLIC_URL` must use `https` (plain `http` is accepted only on a loopback host, for tests).
+In the [Docker stack](docker.md) both lines go in `deploy/docker/.env`, which hands them to both
+containers; then run `docker compose -f deploy/docker/compose.yaml up -d`. Changing
+`ARKISM_PUBLIC_URL` later ends every connection: tokens are valid for one address only.
 Set `MEMORY_WORKER_TOKEN` on the memory server as well so a revoked or reused token is recorded in
 the audit log. The static `ARKISM_MCP_HTTP_TOKEN_FILE` token keeps working for your own agents.
 
 ### 3. Add the connector in the assistant
 
 Give the assistant `https://arkism.example.com/mcp` as the connector URL. It registers itself and
-opens Arkism's consent page, where you:
+opens Arkism's consent page, which shows a six-digit number and waits. Then:
 
-- check the assistant's name, its return address and the access it asks for;
-- paste your owner token (it is checked once and never stored or handed to the assistant);
-- choose the workspace and space it may use, and read-only or read and write.
+1. Open the Arkism app where you are signed in, on this device or another one.
+2. Go to **Settings > Connections**. Review also has a row that leads there.
+3. Compare the number and the address the answer goes to. The name is only what the assistant calls itself.
+4. Choose read only or read and write, and press **Allow**. The consent page goes on by itself.
 
-The page is in Korean or English, by the browser's language. After a mistyped token it shows the form
-again with the reason. An assistant that registers with a client secret is registered as a public
+Refuse a request you did not start, whatever its name says. The assistant gets the space that is open
+in the app; a connector URL that names a space is shown in that space only. A request ends after ten
+minutes, is answered once, and only the browser that opened it can take the answer to the assistant.
+One address can have three requests waiting and the server thirty. Waiting requests are kept in memory,
+so a restart of the memory server ends them. Allowing and refusing are both in the access records.
+
+Without the app, open **Can't use the app?** on the page and paste the owner token there. It is checked
+once and never stored or handed to the assistant.
+
+The page is in Korean or English, by the browser's language. An assistant that registers with a client secret is registered as a public
 client without one (`token_endpoint_auth_method` `none`); PKCE protects its sign-in.
 
-Nothing is approved without that page. Each approval is its own grant, limited to one space:
+Nothing is connected without your answer. Each approval is its own grant, limited to one space:
 
 - **Read only**: recall and search memories, digests, the wiki, documents, skills and work checkpoints.
 - **Read and write**: adds remembering (what you tell the assistant to remember is saved at once; what it notices itself becomes a candidate that the AI review activates or holds for you), proposals (directives,
@@ -80,10 +139,10 @@ sends `X-Arkism-Agent` and the server has knowledge files.
 Access tokens last an hour and are refreshed with rotating refresh tokens; only their SHA-256 digests
 are stored. A reused refresh token or authorization code revokes the whole grant.
 
-### 4. See and revoke connections
+### 4. See and end connections
 
-The owner lists a space's connections and revokes one with the API (the desktop app has no screen
-for this yet):
+**Settings > Connections** in the app lists the connections of the open space with the day each was last
+used, and **Disconnect** ends one. A script uses the API:
 
 ```sh
 curl -H "Authorization: Bearer $OWNER_TOKEN" \
@@ -93,6 +152,6 @@ curl -X POST -H "Authorization: Bearer $OWNER_TOKEN" -H "Content-Type: applicati
   "$ARKISM_URL/v1/oauth/grants/GRANT_ID/revoke"
 ```
 
-Revoking takes effect on the next request. Erasing or renaming a space revokes its connections, and
+Ending a connection takes effect on the next request. Erasing or renaming a space revokes its connections, and
 an assistant that calls the revocation endpoint ends its own grant. Clients register by dynamic client
 registration; client ID metadata documents are not supported yet.
