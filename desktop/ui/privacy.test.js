@@ -28,7 +28,7 @@ function setup(handler, more = {}) {
   const state = { server: "s", token: "t", scope: { workspace_id: "w" }, selected: "m1", ...more };
   const request = async (path, opts) => { calls.push({ path, opts, body: opts?.body ? JSON.parse(opts.body) : null }); return handler(path, opts, state); };
   const section = (title, aside) => { const s = h.el("section", "section"); const t = h.el("h3", "", title); if (aside) t.append(h.el("small", "", aside)); s.append(t); return s; };
-  const api = window.ArkismPrivacy({ state, el: h.el, button: h.button, request, query: (o = {}) => h.query(o), notice: (m) => notices.push(m), section, wait: async (ms) => { waits.push(ms); }, recordScope: (own, m) => (m.scope ? { ...own, ...m.scope } : own), afterChange: async () => { changed++; } });
+  const api = window.ArkismPrivacy({ state, el: h.el, button: h.button, request, query: (o = {}) => h.query({ ...state.scope, ...o }), notice: (m) => notices.push(m), section, wait: async (ms) => { waits.push(ms); }, recordScope: (own, m) => (m.scope ? { ...own, ...m.scope } : own), afterChange: async () => { changed++; } });
   return { api, calls, notices, waits, state, changed: () => changed };
 }
 const btn = (root, label) => dom.buttons(root, label)[0];
@@ -55,6 +55,8 @@ test("expiry picks post the chosen time and report each failure without locking 
   assert.equal(t.calls.length, 4);
   assert.equal(t.calls.at(-1).body.expires_at, null);
   assert.equal(t.notices.at(-1), "만료일을 지웠어요. 계속 써요.");
+  btn(t.api.memorySections({ ...memory, scope: { user_id: "bob" } })[0], "1주").click(); await dom.flush();
+  assert.deepEqual(t.calls.at(-1).body.scope, { workspace_id: "w", user_id: "bob" }, "set where the memory is kept");
   const again = fresh();
   for (const [code, want] of [["revision_conflict", /그새 바뀐/], ["access_denied", /바꿀 수 없어요/], ["boom", /만료일을 바꾸지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     fail = code; btn(again, "1주").click(); await dom.flush();
@@ -119,6 +121,9 @@ test("a memory without sources is deleted directly and errors are explained", as
   btn(danger, "영구 삭제").click(); await dom.flush();
   assert.equal(t.calls[0].opts.method, "DELETE");
   assert.equal(t.calls[0].path, "/v1/memories/m2");
+  answers = [true, true];
+  btn(t.api.memorySections({ ...m, scope: { user_id: "bob" } })[0], "영구 삭제").click(); await dom.flush();
+  assert.deepEqual(t.calls.at(-1).body.scope, { workspace_id: "w", user_id: "bob" }, "deleted where the memory is kept");
   for (const [code, want] of [["access_denied", /지울 수 없어요/], ["revision_conflict", /진행 중/], ["not_found", /이미 지워졌/], ["odd", /지우지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     fail = code; answers = [true, true];
     btn(danger, "영구 삭제").click(); await dom.flush();
