@@ -89219,7 +89219,8 @@
           "schema",
           "search",
           "write_gate",
-          "blobs"
+          "blobs",
+          "worker_access"
         ],
         "properties": {
           "database": {
@@ -89271,6 +89272,16 @@
               "unsupported",
               "disabled"
             ]
+          },
+          "worker_access": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "missing",
+              "unavailable",
+              "disabled"
+            ],
+            "description": "Whether the server's worker (the token in MEMORY_WORKER_TOKEN) may index this project: ready, missing (it has no grant here, so records are saved but never found by meaning and background jobs wait), unavailable (its token is not accepted, for example expired) or disabled (the API has no worker token to ask with)."
           },
           "server_model": {
             "type": "string",

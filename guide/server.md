@@ -114,10 +114,10 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    install -d -m 700 "$HOME/.local/share/arkism-admin"
    go run ./cmd/memory-principal --generate-token-file "$HOME/.local/share/arkism-admin/owner-token"
    go run ./cmd/memory-principal --generate-token-file "$HOME/.local/share/arkism-admin/worker-token"
-   MEMORY_PRINCIPAL_TOKEN="$(cat "$HOME/.local/share/arkism-admin/owner-token")" go run ./cmd/memory-principal \
-     --principal management:owner --role human --organization default --project default --actions '*' --users '*'
    MEMORY_PRINCIPAL_TOKEN="$(cat "$HOME/.local/share/arkism-admin/worker-token")" go run ./cmd/memory-principal \
      --principal worker --role service --organization default --project default --actions '*'
+   MEMORY_PRINCIPAL_TOKEN="$(cat "$HOME/.local/share/arkism-admin/owner-token")" go run ./cmd/memory-principal \
+     --principal management:owner --role human --organization default --project default --actions '*' --users '*'
    ```
 
    Tokens expire within 90 days, and then the API and the worker do not start.
@@ -126,6 +126,14 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    [token generation, rotation and upgrade](principal-tokens.md) for this, the
    Windows commands, a lost token and the legacy-token transition period. When a
    command fails it says what to change.
+
+   For another project, run both registrations again with its `--project`. The worker
+   reads only the projects it has a grant in: without one the project's memories are
+   saved but never found by meaning, and its background jobs, the final erasure of
+   deleted records among them, wait. `memory-principal` says so when it registers
+   somebody in a project without a worker, `GET /metrics/health` answers
+   `worker_access: missing` there, and a search names `memory_worker_not_granted` in
+   `degraded`. The jobs that waited run once the worker has its grant.
 
 4. Put the settings in an env file of your own, with `MEMORY_DATABASE_URL` set to the `arkism_app` connection, and start the API and the worker. `memoryd` does not read the file by itself.
 
@@ -943,7 +951,7 @@ The server cannot grant its own worker these actions (principals are registered 
 ```sh
 MEMORY_PRINCIPAL_TOKEN="$(cat "$HOME/.local/share/arkism-admin/worker-token")" go run ./cmd/memory-principal \
   --principal worker --role service --organization default --project default \
-  --actions 'write:observations,write:mental_models,search:memories,read:memories,context:read,external:transfer'
+  --actions 'db:read,db:write,embed:document,write:observations,write:mental_models,search:memories,read:memories,context:read,external:transfer'
 ```
 
 Parallel consolidation (`parallel` above 1) reserves each call against the daily model call limit before it starts, so a run never passes it.
@@ -1396,7 +1404,10 @@ memories it read and created.
 
 `GET /metrics/health` uses the same scope query and requires a human or service
 with `ops:metrics`. It reports fixed codes for `database`, `schema`, `search`,
-`write_gate` and `blobs`, including unavailable/paused/unsupported/disabled.
+`write_gate` and `blobs`, including unavailable/paused/unsupported/disabled, and
+`worker_access`: whether the worker (`MEMORY_WORKER_TOKEN`) may index this project.
+`missing` means that it has no grant there ([step 3](#install-by-hand)),
+`unavailable` that its token is no longer accepted, for example because it expired.
 It does not return raw errors, identifiers, connection strings or provider secrets.
 With `models=1` it also makes one minimal real call to the server model, the
 embedder and the reranker and adds `server_model`, `embedder` and `reranker`

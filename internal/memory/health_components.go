@@ -14,6 +14,9 @@ type ComponentHealth struct {
 	Search    string `json:"search"`
 	WriteGate string `json:"write_gate"`
 	Blobs     string `json:"blobs"`
+	// WorkerAccess says whether the server's worker may index this project: ready, missing (it has no
+	// grant here), unavailable (its token is not accepted) or disabled (the API holds no worker token).
+	WorkerAccess string `json:"worker_access"`
 	// The three below are set only when the request asks for models=1: each is one tiny real call.
 	ServerModel string `json:"server_model,omitempty"`
 	Embedder    string `json:"embedder,omitempty"`
@@ -71,6 +74,25 @@ func (s *Service) probeModels(ctx context.Context, scope Scope, out *ComponentHe
 
 const healthProbeOperation = "health_probe"
 
+// workerAccess asks with the worker's own token (MEMORY_WORKER_TOKEN). Row security hides the jobs of a
+// project without a grant from the worker, so they wait for good and nothing else would report it.
+func (s *Service) workerAccess(ctx context.Context, scope Scope) string {
+	if s.ReadinessToken == "" {
+		return "disabled"
+	}
+	project := Scope{WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID}
+	d, err := s.Auth.Authorize(ctx, s.ReadinessToken, Authorization{Action: indexAction, Scope: project, Context: NewContextScope(project, indexAction, "internal")})
+	if err != nil {
+		return "unavailable"
+	}
+	if !d.Allowed {
+		return workerAccessMissing
+	}
+	return "ready"
+}
+
+const workerAccessMissing = "missing"
+
 func (s *Service) serveComponentHealth(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	models := q.Get("models") == "1"
@@ -108,6 +130,7 @@ func (s *Service) serveComponentHealth(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Blobs = healthState(s.CheckBlobStorage(blobCtx))
 	}
+	out.WorkerAccess = s.workerAccess(ctx, scope)
 	if models {
 		s.probeModels(ctx, scope, &out)
 	}
