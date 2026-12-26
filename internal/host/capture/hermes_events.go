@@ -22,19 +22,27 @@ import (
 // person's words before the model runs; post_llm_call says that the turn ended.
 
 const (
-	hermesPayloadBytes = 64 << 20                                    // the payload carries the whole conversation so far
-	hermesSpareAfter   = 5 * time.Second                             // a first request slower than this gets no second one: Hermes cuts hooks at 30 s
-	hermesMarksKept    = 100                                         // conversations
-	hermesNoted        = "<system-reminder>\n%s\n</system-reminder>" // Hermes may keep our text inside the message; clean drops it there
+	hermesPayloadBytes = 64 << 20        // the payload carries the whole conversation so far
+	hermesSpareAfter   = 5 * time.Second // a first request slower than this gets no second one: Hermes cuts hooks at 30 s
+	hermesMarksKept    = 100             // conversations
+	hermesNoted        = `<system-reminder source="arkism">` + "\n%s\n</system-reminder>"
 )
+
+// hermesNotedRE finds our own text where Hermes stored it: with something attached, it becomes part of the person's
+// message. Hermes cuts a long one, and its end with it.
+var hermesNotedRE = regexp.MustCompile(`(?s)\s*<system-reminder source="arkism">.*?(?:</system-reminder>|$)`)
 
 // hermesPlatforms are the ones where the person of this computer talks. Messenger chats (other people write there
 // too), scheduled runs, subagents and rooms of agents are left alone.
 var hermesPlatforms = []string{"cli", "tui", "desktop"}
 
 // hermesRuntimeRE marks a user message that Hermes wrote itself: a background process that ended, a skill's text, a
-// summary of what was compacted.
-var hermesRuntimeRE = regexp.MustCompile(`^\[(IMPORTANT: |System: |CONTEXT |PRIOR CONTEXT|Your active task list |Message withheld: )`)
+// summary of what was compacted, a turn picked up after a crash, a heartbeat, the next step towards a goal.
+var hermesRuntimeRE = regexp.MustCompile(`^\[(IMPORTANT: |System: |System note: |Runtime note: |SYSTEM\]|SYSTEM NOTICE |CONTEXT |PRIOR CONTEXT|Your active task list |` +
+	`Message withheld: |Heartbeat — |Continuing toward |Goal set\] |Internal notification, |Background process \S+ heartbeat |ASYNC DELEGATION )`)
+
+// What Hermes puts around the person's words when results of its own arrived while they waited.
+const hermesSaidMark, hermesAddedMark = "[User message]", "[Internal notification, not user input]"
 
 type hermesEvent struct {
 	Name      string `json:"hook_event_name"`
@@ -45,6 +53,7 @@ type hermesEvent struct {
 		TurnID   string `json:"turn_id"`
 		Platform string `json:"platform"`
 		Model    string `json:"model"`
+		Kanban   any    `json:"kanban_task_id"` // set for a worker of a task board, which calls itself "cli"
 	} `json:"extra"`
 }
 
@@ -54,8 +63,12 @@ func hermesHook(stdin io.Reader, stdout, stderr io.Writer, send func(event host.
 	var in hermesEvent
 	if err != nil || len(raw) > hermesPayloadBytes || !utf8.Valid(raw) || json.Unmarshal(raw, &in) != nil ||
 		os.Getenv("ARKISM_CAPTURE_CHILD") != "" || capAgentOff("hermes") ||
-		!slices.Contains(hermesPlatforms, in.Extra.Platform) || !hermesSessionID.MatchString(in.SessionID) {
+		!slices.Contains(hermesPlatforms, in.Extra.Platform) || truthy(in.Extra.Kanban) || !hermesSessionID.MatchString(in.SessionID) {
 		return 0
+	}
+	row := hermesSession(in.SessionID)
+	if row != nil && !hermesLocal(row) {
+		return 0 // another program's run or a one-shot one, which call themselves "cli" too, or a messenger's chat
 	}
 	if _, local := winLocalConnection(); local && os.Getenv("ARKISM_HERMES_RECALL_TOKEN_FILE") != "" {
 		// The person gave Hermes a reader of its own: everything stays with that one.
@@ -64,7 +77,10 @@ func hermesHook(stdin io.Reader, stdout, stderr io.Writer, send func(event host.
 		}
 		return 0
 	}
-	turn := hermesTurn{in: in, prompt: hermesPersonText(in.Extra.Prompt), stderr: stderr, send: send, began: time.Now()}
+	turn := hermesTurn{in: in, row: row, prompt: hermesPersonText(in.Extra.Prompt), stderr: stderr, send: send, began: time.Now()}
+	if turn.prompt != "" && hermesNotice(in.SessionID, hermesText(in.Extra.Prompt)) {
+		turn.prompt = ""
+	}
 	switch in.Name {
 	case "pre_llm_call":
 		if answer := turn.begin(); answer != nil {
@@ -78,7 +94,8 @@ func hermesHook(stdin io.Reader, stdout, stderr io.Writer, send func(event host.
 
 type hermesTurn struct {
 	in     hermesEvent
-	prompt string // what the person typed, "" when Hermes wrote the message
+	row    map[string]any // the conversation as Hermes wrote it down, nil before that
+	prompt string         // what the person typed, "" when Hermes wrote the message
 	stderr io.Writer
 	send   func(event host.Obj) ([]byte, error)
 	began  time.Time
@@ -86,22 +103,37 @@ type hermesTurn struct {
 
 // hermesPersonText is the text of a user message, "" for one the person did not type.
 func hermesPersonText(content any) string {
-	text := strings.TrimSpace(hermesText(content))
+	text := hermesOwn(content)
+	if said, marked := strings.CutPrefix(text, hermesSaidMark); marked {
+		said, _, _ = strings.Cut(said, hermesAddedMark)
+		text = strings.TrimSpace(said)
+	}
 	if hermesRuntimeRE.MatchString(text) {
 		return ""
 	}
 	return text
 }
 
-// folder is where the conversation works; known is false while Hermes has not written it down yet.
+// hermesOwn is a message's text without what the hook added to it.
+func hermesOwn(content any) string {
+	return strings.TrimSpace(hermesNotedRE.ReplaceAllString(hermesText(content), ""))
+}
+
+// folder is where the conversation works; known is false while Hermes has not written it down yet. A chat that Hermes
+// wrote down without a folder stays without one: it belongs to the home folder.
 // The payload's cwd is the folder Hermes itself runs in, which is the conversation's only in the CLI.
 func (t hermesTurn) folder() (dir string, known bool) {
-	if dir = hermesSessionProject(t.in.SessionID); filepath.IsAbs(dir) {
+	stored, noted := t.row["cwd"]
+	if dir, _ = stored.(string); filepath.IsAbs(dir) && len(dir) <= 4096 {
 		return dir, true
 	}
 	if t.in.Extra.Platform == "cli" && filepath.IsAbs(t.in.CWD) {
-		dir = hermesWorkingDirectory(t.in.CWD, t.in.SessionID)
-		return dir, dir != ""
+		if dir = hermesWorkingDirectory(t.in.CWD, t.in.SessionID); dir != "" {
+			return dir, true
+		}
+	}
+	if noted && or(stored, "") == "" {
+		return host.Home, true
 	}
 	return "", false
 }
@@ -144,19 +176,17 @@ func (t hermesTurn) begin() host.Obj {
 }
 
 // end hands over what begin could not (Hermes had not written the folder down), then says that the turn is over,
-// which sends the conversation along. Hermes reads no answer here.
+// which sends the conversation along. Hermes reads no answer here, so the words are only kept: memories looked up for
+// them would count as shown and be missing from the next turn.
 func (t hermesTurn) end() {
 	_, _, command := arkParse(t.prompt)
 	dir, known := t.folder()
-	if !known && hermesWithoutFolder(t.in.SessionID) {
-		dir = host.Home
-	}
-	if dir == "" || t.skipped(dir) {
+	if !known || t.skipped(dir) {
 		return
 	}
 	mark := hermesMarkOf(t.in.SessionID)
 	if t.prompt != "" && !command && mark.Turn != t.key() {
-		if _, failed := t.hand(dir, &mark); failed {
+		if _, failed := t.hand(dir, &mark, host.KV{Key: hookCaptureOnly, Value: true}); failed {
 			hermesNote(mark)
 			return
 		}
@@ -169,8 +199,8 @@ func (t hermesTurn) end() {
 }
 
 // hand sends the prompt; one that waits in this PC's spool counts as handed over, as it is sent again from there.
-func (t hermesTurn) hand(dir string, mark *hermesMark) (out []byte, failed bool) {
-	out, err := t.send(t.event("UserPromptSubmit", dir, host.KV{Key: "prompt", Value: t.prompt}))
+func (t hermesTurn) hand(dir string, mark *hermesMark, more ...host.KV) (out []byte, failed bool) {
+	out, err := t.send(t.event("UserPromptSubmit", dir, append(more, host.KV{Key: "prompt", Value: t.prompt})...))
 	if !errors.Is(err, errPromptNotSaved) {
 		mark.Turn = t.key()
 	}
@@ -204,7 +234,8 @@ func hermesAnswer(lines [][]byte) host.Obj {
 	if len(parts) == 0 {
 		return nil
 	}
-	return host.Obj{{Key: "context", Value: fmt.Sprintf(hermesNoted, strings.Join(parts, "\n\n"))}}
+	noted := strings.ReplaceAll(strings.Join(parts, "\n\n"), "</system-reminder", "< /system-reminder") // a memory's text cannot end the block
+	return host.Obj{{Key: "context", Value: fmt.Sprintf(hermesNoted, noted)}}
 }
 
 // hermesMark is what was done for one conversation: the memories of the start were offered, and the last turn

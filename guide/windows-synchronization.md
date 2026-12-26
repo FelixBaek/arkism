@@ -62,14 +62,19 @@ connected to a server:
   once. Matching memories come with the first message and with later ones.
 - The conversation is archived with its title, read from Hermes's `state.db`,
   which is only ever read. Tool results are cut at 64 KiB each.
-- The folder is the one Hermes notes for the conversation. While it is not known
-  yet, nothing is captured before the end of the turn, and with excluded folders
-  no memories are looked up either.
+- The folder is the one Hermes notes for the conversation. A chat of the desktop
+  app without a chosen folder counts as one of the home folder. While Hermes has
+  not written the conversation down yet, nothing is captured before the end of
+  the turn, and with excluded folders no memories are looked up either.
 - Pause, excluded folders, `<private>` marks and the secret rules apply as
-  everywhere. A message with a credential is kept masked and without a link to
-  its archive.
-- Chats of the messenger gateway, where other people write too, scheduled runs,
-  subagents and rooms are never captured, archived or imported.
+  everywhere. A conversation in which a Hermes tool names a path in an excluded
+  folder is not archived. A message with a credential is kept masked and without
+  a link to its archive.
+- What Hermes writes itself in your place (notices, a turn picked up after a
+  crash, heartbeats, steps towards a goal) is not taken for your words.
+- Chats of the messenger gateway, where other people write too, scheduled and
+  one-shot runs, task board workers, other programs that call Hermes, subagents
+  and rooms are never captured, archived or imported.
 
 On a server, enable `arkism-capture@hermes.timer` as well (see
 [server.md](server.md)). Named Hermes agents have a home of their own, with their

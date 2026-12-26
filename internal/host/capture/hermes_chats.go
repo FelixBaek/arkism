@@ -56,10 +56,9 @@ func readHermes(sid string, start int64, filter *recordFilter) (readResult, erro
 		return res, err
 	}
 	defer db.Close()
-	if filter != nil {
-		if cwd := hermesSessionProject(sid); cwd != "" {
-			filter.cwd = cwd
-		}
+	cwd := hermesSessionProject(sid)
+	if filter != nil && cwd != "" {
+		filter.cwd = cwd
 	}
 	end := start // past the messages that are not part of the conversation as well
 	if err := eachRow(db, "SELECT MAX(id) FROM messages WHERE session_id=?", []any{sid}, func(_ []string, v []any) error {
@@ -74,7 +73,11 @@ func readHermes(sid string, start int64, filter *recordFilter) (readResult, erro
 		id, _ := row["id"].(int64)
 		secs, _ := num(row["timestamp"])
 		typed, text := hermesTyped(row), hermesText(row["content"])
-		record := []any{sstr(row["tool_calls"])}
+		if typed {
+			text = hermesPersonText(row["content"])
+		}
+		calls := sstr(row["tool_calls"])
+		record := []any{calls, map[string]any{"directory": hermesFolders(calls, cwd)}}
 		if row["role"] == "tool" {
 			record = append(record, text)
 		}
