@@ -3,7 +3,6 @@ package memory
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,24 +22,18 @@ func (f *fakeRepo) DecisionDailyCounts(_ context.Context, scope Scope, from time
 		}
 		key := [3]string{day.Format(time.DateOnly), r.Kind, r.Audit.ReasonCode}
 		if i, ok := at[key]; ok {
-			out[i].Count++
+			out[i].Count += max(1, r.Audit.Count)
 			continue
 		}
 		at[key] = len(out)
-		out = append(out, DecisionCount{Day: day, Kind: r.Kind, ReasonCode: r.Audit.ReasonCode, Count: 1})
+		out = append(out, DecisionCount{Day: day, Kind: r.Kind, ReasonCode: r.Audit.ReasonCode, Count: max(1, r.Audit.Count)})
 	}
 	return out, nil
 }
 
-func (f *fakeRepo) DecisionsDetailedSince(_ context.Context, scope Scope) (time.Time, error) {
-	var first time.Time
-	for _, r := range f.rows("audit_events") {
-		if r.Scope.WorkspaceID == scope.WorkspaceID && r.Scope.ProjectID == scope.ProjectID && (first.IsZero() || r.UpdatedAt.Before(first)) &&
-			(slices.Contains(detailedDecisionKinds, r.Kind) || slices.Contains(reviewDecisionKinds, r.Kind) && r.Audit.ReasonCode != "") {
-			first = r.UpdatedAt
-		}
-	}
-	return first, nil
+// The fake store has no migrations: it began to count today.
+func (f *fakeRepo) DecisionsDetailedSince(_ context.Context, _ Scope) (time.Time, error) {
+	return time.Now().UTC(), nil
 }
 
 // decisionsOf returns the audit metadata of every counted decision of one kind.

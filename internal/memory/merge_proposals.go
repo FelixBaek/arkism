@@ -606,9 +606,10 @@ func (s *Service) GetMergeProposal(ctx context.Context, token, id string, scope 
 //   - store approves the candidate (content: the person's own wording);
 //   - skip rejects the candidate as already covered (a status, never a delete);
 //   - merge approves the candidate and supersedes each target by it through
-//     the conflict path, with the proposal close in that same transaction.
+//     the conflict path.
 //
-// A record changed since the proposal makes it stale (409).
+// Each runs with the proposal close in one transaction. A record changed since
+// the proposal makes it stale (409) and leaves the candidate and the memories as they were.
 func (s *Service) DecideMergeProposal(ctx context.Context, token, id string, in MergeDecision) (Record, error) {
 	status, ok := mergeDecisions[in.Decision]
 	if !ok || !validMergeDecision(id, in) {
@@ -647,45 +648,48 @@ func (s *Service) DecideMergeProposal(ctx context.Context, token, id string, in 
 			return Record{}, err
 		}
 	}
-	mem, err := s.ReviewCandidate(ctx, token, p.Candidate.ID, mergeReview(in, p, seen.ID))
-	if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
+	// The review, the supersessions and the closing go together: a memory saved without its merge_accept would be
+	// counted nowhere, and a merge that stopped halfway could not be taken up again.
+	review := mergeReview(in, p, seen.ID)
+	var out Record
+	review.inTx = func(ctx context.Context, tx Tx, settled Record) error {
+		var memory *Ref
+		if p.Action != "skip" {
+			memory = &Ref{Collection: colMemories, ID: settled.ID, Revision: settled.Revision}
+		}
+		if p.Action == "merge" {
+			if err := supersedeTargets(ctx, tx, in.Scope, p.Targets, memory, seen.ID, d.PrincipalID); err != nil {
+				return err
+			}
+		}
+		var err error
+		out, err = closeMergeTx(ctx, tx, in.Scope, seen, status, in.Decision, d.PrincipalID, memory)
+		return err
+	}
+	_, err = s.ReviewCandidate(ctx, token, p.Candidate.ID, review)
+	if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) || errors.Is(err, errMemoryChanged) {
 		return stale()
 	}
 	if err != nil {
 		return Record{}, err
 	}
-	if p.Action == "skip" {
-		return s.closeMerge(ctx, in.Scope, seen, status, in.Decision, d.PrincipalID, nil)
-	}
-	ref := &Ref{Collection: colMemories, ID: mem.ID, Revision: mem.Revision}
-	if p.Action == "store" {
-		return s.closeMerge(ctx, in.Scope, seen, status, in.Decision, d.PrincipalID, ref)
-	}
-	var out Record
-	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		for _, t := range p.Targets {
-			keep, err := tx.Get(ctx, colMemories, in.Scope, mem.ID)
-			if err != nil {
-				return errors.Join(errMemoryChanged, err)
-			}
-			mark := ConflictInput{Scope: in.Scope, Memories: []Ref{t, {Collection: colMemories, ID: keep.ID, Revision: keep.Revision}},
-				Action: "mark", Hold: "both", Reason: "기억 병합 제안 " + seen.ID}
-			if err := supersedeInTx(ctx, tx, mark, d.PrincipalID, roleHuman); err != nil {
-				return err
-			}
+	return out, nil
+}
+
+// supersedeTargets replaces each target by the merged memory; every step moves that memory's revision, kept in memory.
+func supersedeTargets(ctx context.Context, tx Tx, scope Scope, targets []Ref, memory *Ref, proposalID, principal string) error {
+	for _, t := range targets {
+		mark := ConflictInput{Scope: scope, Memories: []Ref{t, *memory}, Action: "mark", Hold: "both", Reason: "기억 병합 제안 " + proposalID}
+		if err := supersedeInTx(ctx, tx, mark, principal, roleHuman); err != nil {
+			return err
 		}
-		keep, err := tx.Get(ctx, colMemories, in.Scope, mem.ID)
+		keep, err := tx.Get(ctx, colMemories, scope, memory.ID)
 		if err != nil {
 			return err
 		}
-		out, err = closeMergeTx(ctx, tx, in.Scope, seen, status, in.Decision, d.PrincipalID, &Ref{Collection: colMemories, ID: keep.ID, Revision: keep.Revision})
-		return err
-	})
-	if errors.Is(err, errMemoryChanged) {
-		// The candidate is approved as its own memory; the targets stay as they were.
-		return stale()
+		memory.Revision = keep.Revision
 	}
-	return out, err
+	return nil
 }
 
 func validMergeDecision(id string, in MergeDecision) bool {

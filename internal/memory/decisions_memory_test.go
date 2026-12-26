@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -17,7 +18,9 @@ func countedSoFar(f *fixture) []string {
 			if r.Audit.ReasonCode != "" {
 				kind += "/" + r.Audit.ReasonCode
 			}
-			out = append(out, kind)
+			for range max(1, r.Audit.Count) {
+				out = append(out, kind)
+			}
 		}
 	}
 	sort.Strings(out)
@@ -248,30 +251,150 @@ func TestADreamsChangesAreCountedAsAutomatic(t *testing.T) {
 	}
 }
 
+// A cleared space is one row in the audit log that carries the number; every memory counts.
 func TestClearingASpaceCountsEachMemory(t *testing.T) {
 	f := newFixture(t)
 	seedSpace(f, scopeA)
 	_, err := f.svc.ClearSpaceMemories(testCtx, f.human, scopeA, "proj-a", "")
 	fail(t, err)
 	requireCounted(t, f, nil, "memory_deleted/cleared", "memory_deleted/cleared")
+	if rows := decisionsOf(f.repo, "memory_deleted"); len(rows) != 1 || rows[0].Audit.Count != 2 {
+		t.Fatalf("want one row that counts 2: %+v", rows)
+	}
+	sum, err := f.svc.DecisionSummary(testCtx, f.human, scopeA, "day", 1)
+	if err != nil || len(sum.Rows) != 1 || sum.Rows[0].Count != 2 {
+		t.Fatalf("summary %+v %v", sum, err)
+	}
+	_, err = f.svc.ClearSpaceMemories(testCtx, f.human, scopeA, "proj-a", "") // nothing left to delete
+	fail(t, err)
+	if rows := decisionsOf(f.repo, "memory_deleted"); len(rows) != 1 {
+		t.Fatalf("an empty space was counted: %+v", rows)
+	}
 }
 
+// Clearing because a proposal asked for it is that proposal's answer, and nothing else.
+func TestAnAcceptedClearIsCountedAsTheProposalOnly(t *testing.T) {
+	f := newFixture(t)
+	seedSpace(f, scopeA)
+	p, err := f.svc.ProposeMaintenance(testCtx, f.agent, changeInput(ChangeRequest{Action: "memories_clear"}))
+	fail(t, err)
+	before := countedSoFar(f)
+	done, err := f.svc.DecideMaintenance(testCtx, f.human, p.ID, MaintenanceDecision{Scope: scopeA, ExpectedRevision: 1, Decision: "accept", Confirm: "proj-a"})
+	if err != nil || done.Status != "accepted" || spaceRows(f, scopeA)[colMemories] != 0 {
+		t.Fatalf("not carried out: %+v %v", done, err)
+	}
+	requireCounted(t, f, before, "dreaming_accept/memories_clear")
+}
+
+// The clear and the proposal's answer stand or fall together.
+func TestAClearWhoseProposalCannotCloseClearsNothing(t *testing.T) {
+	f := newFixture(t)
+	seedSpace(f, scopeA)
+	p, err := f.svc.ProposeMaintenance(testCtx, f.agent, changeInput(ChangeRequest{Action: "memories_clear"}))
+	fail(t, err)
+	before := countedSoFar(f)
+	f.repo.failAudit = true
+	if _, err = f.svc.DecideMaintenance(testCtx, f.human, p.ID, MaintenanceDecision{Scope: scopeA, ExpectedRevision: 1, Decision: "accept", Confirm: "proj-a"}); err == nil {
+		t.Fatal("accepted without its audit row")
+	}
+	f.repo.failAudit = false
+	requireCounted(t, f, before)
+	if n := spaceRows(f, scopeA)[colMemories]; n != 2 {
+		t.Fatal("memories left:", n)
+	}
+}
+
+// Without automatic saving the text a person typed waits, and the app approves it for them.
+func TestAHandWrittenMemoryIsByHandAlsoWhenItWaited(t *testing.T) {
+	t.Setenv("MEMORY_DREAM", "manual")
+	f := newFixture(t)
+	f.instantService()
+	in := orderInput("by hand", explicit("The meeting is on Tuesday at ten."))
+	in.Generator.Model = appGenerator
+	item := f.capture(f.human, in)[0]
+	c := f.get(f.human, "memory_candidates", scopeA, item.CandidateID)
+	if c.Status != "candidate" {
+		t.Fatalf("it did not wait: %+v", item)
+	}
+	before := countedSoFar(f)
+	_, err := f.svc.ReviewCandidate(testCtx, f.human, c.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: c.Revision, Action: "approve"})
+	fail(t, err)
+	requireCounted(t, f, before, "candidate_approve/by_hand")
+
+	// What an agent was told to remember, and then waited, is an approval like any other.
+	item = f.capture(f.agent, orderInput("ordered", explicit("The slides are due on Wednesday.")))[0]
+	c = f.get(f.human, "memory_candidates", scopeA, item.CandidateID)
+	before = countedSoFar(f)
+	_, err = f.svc.ReviewCandidate(testCtx, f.human, c.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: c.Revision, Action: "approve"})
+	fail(t, err)
+	requireCounted(t, f, before, "candidate_approve")
+}
+
+// A new memory chosen over an older one it conflicts with is a save; only a correction (고치기) is an edit.
+func TestANewMemoryChosenOverAnOldOneIsNotAnEdit(t *testing.T) {
+	r := Record{CreatedByType: roleHuman, Generator: &Generator{Model: appGenerator}, Tags: []string{"event:explicit_remember", "basis:explicit_user"}}
+	review := CandidateReviewInput{Action: "approve", Conflict: &CandidateReviewConflict{Resolution: "replace_old"}}
+	person := Decision{Role: roleHuman}
+	if kind, code := reviewDecision(r, review, person); kind != "candidate_approve" || code != countedByHand {
+		t.Fatal(kind, code)
+	}
+	r.Tags = []string{"event:user_corrected_fact"}
+	if kind, code := reviewDecision(r, review, person); kind != "memory_edited" || code != "text" {
+		t.Fatal(kind, code)
+	}
+}
+
+// movedMerge changes a merge's target after the checks and before the decision's transaction.
+type movedMerge struct {
+	*fakeRepo
+	move func()
+}
+
+func (r *movedMerge) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
+	if move := r.move; move != nil {
+		r.move = nil
+		move()
+	}
+	return r.fakeRepo.Transaction(ctx, fn)
+}
+
+// A merge that cannot finish saves nothing: a memory without its merge_accept would be in no count.
+func TestAMergeThatCannotFinishSavesNothing(t *testing.T) {
+	f := newMergeFixture(t)
+	out, err := f.svc.SubmitMergeVerdicts(testCtx, f.human, MergeSubmitInput{Scope: scopeA, PoolID: f.pool.ID, PoolRevision: f.pool.Revision, Generator: mergeGen,
+		Verdicts: []MergeVerdict{{CandidateID: f.c1.ID, Action: "merge", TargetIDs: []string{f.korean.ID, f.tests.ID}, ReasonCode: "same_meaning"}}})
+	fail(t, err)
+	proposal, before := out.Items[0].Record.ID, countedSoFar(f.fixture)
+	memories := len(f.repo.rows(colMemories))
+	f.svc.Repo = &movedMerge{fakeRepo: f.repo, move: func() { f.patchRecord(colMemories, scopeA, f.tests.ID, func(r *Record) { r.Revision++ }) }}
+	if _, err = f.svc.DecideMergeProposal(testCtx, f.human, proposal, MergeDecision{Scope: scopeA, ExpectedRevision: 1, Decision: "accept"}); !errors.Is(err, ErrConflict) {
+		t.Fatal("merged into a changed memory", err)
+	}
+	f.svc.Repo = f.repo
+	requireCounted(t, f.fixture, before)
+	if c := f.get(f.human, "memory_candidates", scopeA, f.c1.ID); c.Status != "candidate" || len(f.repo.rows(colMemories)) != memories {
+		t.Fatal("saved although the merge did not finish:", c.Status)
+	}
+	if first := f.get(f.human, colMemories, scopeA, f.korean.ID); first.Status != statusActive {
+		t.Fatal("the first target was replaced:", first.Status)
+	}
+	if got, _ := f.repo.Get(testCtx, colMergeProposals, scopeA, proposal); got.Status != mergeStale {
+		t.Fatal("the proposal still waits:", got.Status)
+	}
+}
+
+// The day counting began does not depend on what a person happened to do first.
 func TestDecisionSummarySaysSinceWhenItIsDetailed(t *testing.T) {
 	f := newFixture(t)
-	if sum, err := f.svc.DecisionSummary(testCtx, f.human, scopeA, "month", 7); err != nil || sum.FirstDay != "" {
+	today := time.Now().UTC().Format(time.DateOnly)
+	if sum, err := f.svc.DecisionSummary(testCtx, f.human, scopeA, "month", 7); err != nil || sum.FirstDay != "" || sum.DetailedSince != today {
 		t.Fatalf("nothing counted yet: %+v %v", sum, err)
 	}
 	fail(t, f.repo.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
 		return recordDecision(ctx, tx, scopeA, "human-1", "candidate_approve", "c0", "", "")
 	}))
 	sum, err := f.svc.DecisionSummary(testCtx, f.human, scopeA, "month", decisionSummaryMax)
-	if err != nil || len(sum.Rows) != 1 || sum.DetailedSince != "" || sum.FirstDay != time.Now().UTC().Format(time.DateOnly) {
-		t.Fatalf("before the first detailed count: %+v %v", sum, err)
-	}
-	m := f.activeMemory("the standup is at ten")
-	_, err = f.svc.Transition(testCtx, f.human, colMemories, m.ID, ChangeInput{Scope: scopeA, ExpectedRevision: m.Revision, Status: "rejected"})
-	fail(t, err)
-	if sum, err = f.svc.DecisionSummary(testCtx, f.human, scopeA, "month", 7); err != nil || sum.DetailedSince != time.Now().UTC().Format(time.DateOnly) {
-		t.Fatalf("detailed since %q %v", sum.DetailedSince, err)
+	if err != nil || len(sum.Rows) != 1 || sum.DetailedSince != today || sum.FirstDay != today {
+		t.Fatalf("after one plain approval: %+v %v", sum, err)
 	}
 }

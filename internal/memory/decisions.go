@@ -15,12 +15,14 @@ import (
 // with kind "decision:<kind>", a structured reason code and, when someone gave one, their own words.
 // The kinds memory_deleted, memory_edited, memory_restored and memory_erased are what a person did to a saved
 // memory. One act is one decision: what follows from it is not counted again (ConflictInput.within, countedProposal).
-// Migration 0005 keeps a per-day count of these rows in decision_daily_counts, so audit retention can
-// still delete the rows (and the free-text reasons in them) without losing the counts.
+// A trigger keeps a per-day count of these rows in decision_daily_counts, so audit retention can still delete the
+// rows (and the free-text reasons in them) without losing the counts. The counts are the space's, over everybody in it.
 const (
 	decisionKindPrefix = "decision:"
 	decisionReasonMax  = 500
 	decisionSummaryMax = 3660
+	// decisionCountingMigration names the migration whose day is the first with complete counts (DecisionsDetailedSince).
+	decisionCountingMigration = "decision_counting"
 )
 
 // Reason codes that say how a decision came about; no code is a person's own choice.
@@ -38,6 +40,14 @@ var decisionTokenRe = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
 // recordDecision writes one counted decision in the caller's transaction.
 func recordDecision(ctx context.Context, tx Tx, scope Scope, actor, kind, id, code, reason string) error {
+	return recordDecisions(ctx, tx, scope, actor, kind, id, code, reason, 1)
+}
+
+// recordDecisions writes one row that counts as n decisions of the same kind and code; none for n = 0.
+func recordDecisions(ctx context.Context, tx Tx, scope Scope, actor, kind, id, code, reason string, n int64) error {
+	if n == 0 {
+		return nil
+	}
 	if !decisionTokenRe.MatchString(kind) {
 		return ErrInvalid
 	}
@@ -54,8 +64,12 @@ func recordDecision(ctx context.Context, tx Tx, scope Scope, actor, kind, id, co
 	if containsSecret(structuredText(scope)) || containsSecret(actor) || containsSecret(id) || len(id) > 512 {
 		return ErrSecretDetected
 	}
+	meta := AuditMetadata{RequestID: auditRequestID(ctx), Decision: "allow", ReasonCode: code, Reason: reason}
+	if n > 1 {
+		meta.Count = n
+	}
 	now := time.Now().UTC()
-	return tx.Insert(ctx, "audit_events", Record{Audit: auditMeta(ctx, "", AuditMetadata{RequestID: auditRequestID(ctx), Decision: "allow", ReasonCode: code, Reason: reason}),
+	return tx.Insert(ctx, "audit_events", Record{Audit: auditMeta(ctx, "", meta),
 		ID: ID(), Scope: scope, Kind: decisionKindPrefix + kind, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: actor, CreatedByType: auditActorType(ctx, actor), Target: &Ref{ID: id}})
 }
 
@@ -117,10 +131,17 @@ func reviewDecision(r Record, review CandidateReviewInput, d Decision) (string, 
 	case review.Automated || d.Role != roleHuman:
 		return kind, countedAutomatic
 	case review.Conflict != nil && review.Conflict.Resolution == "replace_old" && r.CreatedByType == roleHuman &&
-		r.Generator != nil && slices.Contains(personGenerators, r.Generator.Model):
+		slices.Contains(r.Tags, "event:user_corrected_fact") && r.Generator != nil && slices.Contains(personGenerators, r.Generator.Model):
 		return "memory_edited", "text"
+	case review.Action == "approve" && handWritten(r): // it waited for this review, as on a server that saves nothing by itself
+		return kind, countedByHand
 	}
 	return kind, review.ReasonCode
+}
+
+// handWritten reports whether a person wrote this candidate in the app for the server to remember.
+func handWritten(c Record) bool {
+	return c.CreatedByType == roleHuman && c.Generator != nil && c.Generator.Model == appGenerator && orderedClaim(c)
 }
 
 // dreamDecision is the reason code of a review a dream run makes: what the user ordered to be remembered is
@@ -129,7 +150,7 @@ func dreamDecision(atCapture bool, c Record, action string) string {
 	switch {
 	case !atCapture || action == "reject" || !orderedClaim(c):
 		return countedAutomatic
-	case c.CreatedByType == roleHuman && c.Generator != nil && c.Generator.Model == appGenerator:
+	case handWritten(c):
 		return countedByHand
 	}
 	return countedOrdered
@@ -150,17 +171,10 @@ type DecisionCount struct {
 
 type decisionCounter interface {
 	DecisionDailyCounts(ctx context.Context, scope Scope, from time.Time) ([]DecisionCount, error)
-	// DecisionsDetailedSince is the first day with a row that only detailedDecision counting writes (zero when none).
+	// DecisionsDetailedSince is the first day from which the space's counts are complete: the day this server began
+	// to count every change to a saved memory, or the space's first count when that is later.
 	DecisionsDetailedSince(ctx context.Context, scope Scope) (time.Time, error)
 }
-
-// Servers before these kinds counted no change to a saved memory, and gave no candidate review a reason code,
-// a dream's own ones included. The first day with one of either tells a reader from when the counts are complete.
-var (
-	detailedDecisionKinds = []string{"decision:memory_deleted", "decision:memory_edited", "decision:memory_restored", "decision:memory_erased",
-		"decision:memory_expired", "decision:memory_archived", "decision:dreaming_undone"}
-	reviewDecisionKinds = []string{"decision:candidate_approve", "decision:candidate_edit_approve", "decision:candidate_reject"}
-)
 
 type DecisionSummaryRow struct {
 	Period     string `json:"period"` // first day of the period, YYYY-MM-DD (UTC)
@@ -173,9 +187,9 @@ type DecisionSummary struct {
 	Authority string `json:"authority"`
 	Period    string `json:"period"`
 	From      string `json:"from"`
-	// DetailedSince is the first day (YYYY-MM-DD, UTC) on which changes to saved memories were counted and
-	// automatic saves told apart; absent while there is none. Earlier days hold neither.
-	DetailedSince string `json:"detailed_since,omitempty"`
+	// DetailedSince is the first day (YYYY-MM-DD, UTC) from which changes to saved memories and skill approvals are
+	// counted and what happened by itself is told apart. Earlier days hold neither. Older servers do not send it.
+	DetailedSince string `json:"detailed_since"`
 	// FirstDay is the first day (YYYY-MM-DD, UTC) in the range that holds a count; absent while there is none.
 	// The first day of a week or month row can come before it.
 	FirstDay string               `json:"first_day,omitempty"`
@@ -229,9 +243,7 @@ func (s *Service) DecisionSummary(ctx context.Context, token string, scope Scope
 	if err != nil {
 		return out, err
 	}
-	if !since.IsZero() {
-		out.DetailedSince = since.Format(time.DateOnly)
-	}
+	out.DetailedSince = since.Format(time.DateOnly)
 	at := map[[3]string]int{}
 	for _, c := range counts {
 		if day := c.Day.Format(time.DateOnly); out.FirstDay == "" || day < out.FirstDay {
@@ -323,19 +335,16 @@ WHERE workspace_id=$1 AND project_id=$2 AND day>=$3::date ORDER BY day,kind,reas
 	return out, nil
 }
 
-// DecisionsDetailedSince reads the first day with a kind or reason code that older servers did not write.
+// DecisionsDetailedSince reads the day the counting migration was applied, or the space's first count when later.
 func (p *Postgres) DecisionsDetailedSince(ctx context.Context, scope Scope) (time.Time, error) {
 	if !validScope(scope) {
 		return time.Time{}, ErrInvalid
 	}
-	var day *time.Time
-	err := p.q().QueryRow(ctx, `SELECT min(day) FROM decision_daily_counts
-WHERE workspace_id=$1 AND project_id=$2 AND (kind=ANY($3) OR kind=ANY($4) AND reason_code<>'')`, scope.WorkspaceID, scope.ProjectID, detailedDecisionKinds, reviewDecisionKinds).Scan(&day)
-	if err != nil {
+	var day time.Time
+	if err := p.q().QueryRow(ctx, `SELECT GREATEST((applied_at AT TIME ZONE 'UTC')::date,
+ (SELECT min(day) FROM decision_daily_counts WHERE workspace_id=$1 AND project_id=$2))
+FROM schema_migrations WHERE name=$3`, scope.WorkspaceID, scope.ProjectID, decisionCountingMigration).Scan(&day); err != nil {
 		return time.Time{}, ErrUnavailable
 	}
-	if day == nil {
-		return time.Time{}, nil
-	}
-	return *day, nil
+	return day, nil
 }

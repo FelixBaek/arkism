@@ -93,6 +93,12 @@ write grants otherwise, so both were refused on every install. An import can ask
 bundle have no access to the space. Deleting or renaming a space now also deletes its unredeemed OAuth
 codes. No row is rewritten.
 
+Version twenty-seven (`0027_decision_counting`) lets one audit row stand for several decisions, so that
+clearing a space writes one row with the number of memories instead of one row for each. It replaces one
+function: no table is read, locked or rewritten, whatever its size. The day it was applied is also the day
+from which `GET /v1/decisions/summary` holds every change to a saved memory and every skill approval
+(`detailed_since`); the counts of earlier days stay as they are.
+
 ## Upgrade
 
 1. Keep a tested backup and its matching binary. Stop the API, worker, timers and
