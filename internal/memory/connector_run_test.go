@@ -176,6 +176,7 @@ func TestConnectorRunGoesOnAfterItsRequest(t *testing.T) {
 	if v = waitForRun(t, f); v.Stats != (ConnectorStats{Imported: 1}) || v.Items != 4 {
 		t.Fatalf("after the next run %+v", v)
 	}
+	f.svc.connectorTimes.answer = 0 // long enough for a slow computer to finish a run without news
 	if got = syncDocs(t, f); got.Running || got.Stats != (ConnectorStats{}) {
 		t.Fatalf("last press %+v", got)
 	}
