@@ -23,13 +23,22 @@ func (r *graphTestRepo) PutKnowledgeRelation(_ context.Context, e KnowledgeRelat
 	return nil
 }
 func (r *graphTestRepo) KnowledgeRelations(_ context.Context, s Scope, n GraphEntity, limit int) ([]KnowledgeRelation, error) {
-	out := []KnowledgeRelation{}
-	for _, e := range r.edges {
-		if e.Scope == s && e.Source == n && len(out) < limit {
-			out = append(out, e)
+	return relationsAt(r.edges, s, n, limit), nil
+}
+
+// relationsAt is what a store's KnowledgeRelations answers: the node's own relations, then those that point to it.
+func relationsAt(edges []KnowledgeRelation, s Scope, n GraphEntity, limit int) []KnowledgeRelation {
+	from, to := []KnowledgeRelation{}, []KnowledgeRelation{}
+	for _, e := range edges {
+		switch {
+		case e.Scope == s && e.Source == n:
+			from = append(from, e)
+		case e.Scope == s && e.Target == n:
+			to = append(to, e)
 		}
 	}
-	return out, nil
+	from = append(from, to...)
+	return from[:min(len(from), limit)]
 }
 func (t graphTestTx) PutKnowledgeRelation(ctx context.Context, e KnowledgeRelation) error {
 	return t.owner.PutKnowledgeRelation(ctx, e)
@@ -213,15 +222,28 @@ func TestKnowledgeGraphCannotTraverseDeniedEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	expand := func(start string) KnowledgeGraphResult {
+		t.Helper()
+		out, err := f.svc.ExpandKnowledgeGraph(testCtx, f.agent, KnowledgeGraphInput{Scope: scopeA, Start: GraphEntity{"task", start}, MaxDepth: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
 	f.svc.Auth = graphDenyEvidenceAuth{f.auth, first.ID}
-	out, err := f.svc.ExpandKnowledgeGraph(testCtx, f.agent, KnowledgeGraphInput{Scope: scopeA, Start: GraphEntity{"task", "a"}, MaxDepth: 3})
-	if err != nil || len(out.Items) != 0 {
-		t.Fatal("traversed denied evidence", out, err)
+	if out := expand("a"); len(out.Items) != 0 {
+		t.Fatal("traversed denied evidence", out)
 	}
 	// The accessible second edge still exists, proving it was skipped because
 	// the bridge was denied rather than because all memory reads were denied.
-	out, err = f.svc.ExpandKnowledgeGraph(testCtx, f.agent, KnowledgeGraphInput{Scope: scopeA, Start: GraphEntity{"task", "b"}, MaxDepth: 3})
-	if err != nil || len(out.Items) != 1 {
-		t.Fatal("accessible edge missing", out, err)
+	for _, start := range []string{"b", "c"} {
+		if out := expand(start); len(out.Items) != 1 || out.Items[0].Source.ID != "b" {
+			t.Fatal("accessible edge missing", out)
+		}
+	}
+	// Neither is a denied edge a bridge against its direction.
+	f.svc.Auth = graphDenyEvidenceAuth{f.auth, second.ID}
+	if out := expand("c"); len(out.Items) != 0 {
+		t.Fatal("traversed denied evidence backwards", out)
 	}
 }

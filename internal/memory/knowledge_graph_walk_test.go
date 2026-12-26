@@ -2,6 +2,7 @@ package memory
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -104,4 +105,74 @@ func TestKnowledgeGraphWalkScanBound(t *testing.T) {
 	if err != nil || truncated || len(edges) != 150 {
 		t.Fatal("one hop", len(edges), truncated, err)
 	}
+}
+
+// followsBothEnds checks that an entity's graph also has the relations that point to it: what uses
+// Stripe is as near as what Orbit uses. Each relation comes once and keeps its direction.
+func followsBothEnds(t *testing.T, f *fixture, repo knowledgeGraphStore, r Record) {
+	t.Helper()
+	node := func(id string) GraphEntity { return GraphEntity{"service", id} }
+	relate := func(source, relation, target string) {
+		t.Helper()
+		in := KnowledgeRelationInput{Scope: scopeA, Source: node(source), Target: node(target), Relation: relation, Evidence: Ref{Collection: colMemories, ID: r.ID, Revision: r.Revision}}
+		if _, err := f.svc.PutKnowledgeRelation(testCtx, f.human, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expand := func(id string, depth, limit int) (string, bool) {
+		t.Helper()
+		out, err := f.svc.ExpandKnowledgeGraph(testCtx, f.agent, KnowledgeGraphInput{Scope: scopeA, Start: node(id), MaxDepth: depth, Limit: limit})
+		if err != nil {
+			t.Fatal(id, err)
+		}
+		edges := []string{}
+		for _, e := range out.Items {
+			edges = append(edges, e.Source.ID+" "+e.Relation+" "+e.Target.ID)
+		}
+		return strings.Join(edges, ", "), out.Truncated
+	}
+	relate("Orbit", "uses", "Stripe")
+	relate("Orbit", "depends_on", "PostgreSQL")
+	relate("Mina", "owns", "Orbit")
+	const own = "Orbit depends_on PostgreSQL, Orbit uses Stripe"
+	for _, tt := range []struct {
+		start        string
+		depth, limit int
+		want         string
+		truncated    bool
+	}{
+		{"Stripe", 1, 50, "Orbit uses Stripe", false},
+		{"Stripe", 2, 50, "Orbit uses Stripe, Orbit depends_on PostgreSQL, Mina owns Orbit", false},
+		{"Orbit", 1, 50, own + ", Mina owns Orbit", false},
+		{"Orbit", 3, 50, own + ", Mina owns Orbit", false},
+		{"Orbit", 3, 2, own, true}, // its own relations come first
+		{"Mina", 1, 50, "Mina owns Orbit", false},
+	} {
+		if got, truncated := expand(tt.start, tt.depth, tt.limit); got != tt.want || truncated != tt.truncated {
+			t.Errorf("%s, %d steps, at most %d: %s (cut %v), want %s", tt.start, tt.depth, tt.limit, got, truncated, tt.want)
+		}
+	}
+	// a cycle ends, and the relation that closes it comes once
+	relate("Stripe", "pays", "Mina")
+	if got, truncated := expand("Orbit", 3, 50); got != own+", Mina owns Orbit, Stripe pays Mina" || truncated {
+		t.Errorf("cycle: %s (cut %v)", got, truncated)
+	}
+	// a star read from one of its points: every relation once, and nothing is reported as cut
+	for i := range 120 {
+		star := KnowledgeRelationInput{Scope: scopeA, Source: node(fmt.Sprintf("n%d", i)), Target: node("hub"), Relation: "uses", Evidence: Ref{Collection: colMemories, ID: r.ID, Revision: r.Revision}}
+		if err := repo.PutKnowledgeRelation(testCtx, KnowledgeRelation{KnowledgeRelationInput: star, AssertedBy: "human-1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edges, truncated, err := knowledgeSubgraph(testCtx, repo, KnowledgeGraphInput{Scope: scopeA, Start: node("n0"), MaxDepth: 3}, time.Now())
+	if err != nil || truncated || len(edges) != 120 {
+		t.Errorf("star: %d relations (cut %v) %v", len(edges), truncated, err)
+	}
+}
+
+func TestKnowledgeGraphFollowsBothEnds(t *testing.T) {
+	f := newFixture(t)
+	repo := &graphTestRepo{Repository: f.repo}
+	f.svc.Repo = repo
+	followsBothEnds(t, f, repo, graphMemory(t, f, repo, "basis"))
 }

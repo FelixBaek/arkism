@@ -35,8 +35,8 @@ func TestPostgresKnowledgeGraphEvidenceLifecycle(t *testing.T) {
 	}
 	leaf := query
 	leaf.Start = in.Target
-	if out, err := f.svc.ExpandKnowledgeGraph(testCtx, f.agent, leaf); err != nil || len(out.Items) != 0 {
-		t.Fatal("a node nothing starts from", out, err)
+	if out, err := f.svc.ExpandKnowledgeGraph(testCtx, f.agent, leaf); err != nil || len(out.Items) != 1 || out.Items[0].Source != in.Source {
+		t.Fatal("from the node the relation points to", out, err)
 	}
 	assertEmpty := func() {
 		t.Helper()
@@ -73,6 +73,13 @@ func TestPostgresKnowledgeGraphEvidenceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertEmpty()
+}
+
+func TestPostgresKnowledgeGraphFollowsBothEnds(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := newFixture(t)
+	f.svc.Repo = p
+	followsBothEnds(t, f, p, graphMemory(t, f, p, "basis"))
 }
 
 func TestPostgresExpandKnowledgeGraphJoinsStoredNames(t *testing.T) {

@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// namedGraph is a graph of three named entities where 한강동물병원 (alias 한강병원) works with 서울.
+// namedGraph is a graph of named entities where 한강동물병원 (alias 한강병원) works with 서울, and 부산 has no relation.
 func namedGraph(t *testing.T) (*fixture, *kgTestRepo, Record) {
 	t.Helper()
 	f, repo := kgFixture(t)
 	r := graphMemory(t, f, repo, "basis")
-	repo.nameEntities(map[string]string{"ent-clinic": "한강동물병원", "ent-city": "서울", "ent-draft": "초안 이름"}, map[string][]string{r.ID: {"ent-clinic", "ent-city"}})
+	repo.nameEntities(map[string]string{"ent-clinic": "한강동물병원", "ent-city": "서울", "ent-far": "부산", "ent-draft": "초안 이름"}, map[string][]string{r.ID: {"ent-clinic", "ent-city", "ent-far"}})
 	for id, change := range map[string]func(*NamedEntity){
 		"ent-clinic": func(e *NamedEntity) { e.Aliases = []string{"한강병원"} },
 		"ent-draft":  func(e *NamedEntity) { e.Proposed = true },
@@ -65,13 +65,13 @@ func TestExpandKnowledgeGraphFindsTheStart(t *testing.T) {
 	expand := func(token, kind, id string) (KnowledgeGraphResult, error) {
 		return f.svc.ExpandKnowledgeGraph(testCtx, token, KnowledgeGraphInput{Scope: scopeA, Start: GraphEntity{kind, id}})
 	}
-	for _, id := range []string{"ent-clinic", "한강동물병원", " 한강병원 "} {
+	for _, id := range []string{"ent-clinic", "한강동물병원", " 한강병원 ", "서울"} {
 		if out, err := expand(f.agent, namedEntityKind, id); err != nil || len(out.Items) != 1 || out.Items[0].Source.ID != "ent-clinic" {
 			t.Errorf("%q: %+v %v", id, out, err)
 		}
 	}
-	if out, err := expand(f.agent, namedEntityKind, "서울"); err != nil || len(out.Items) != 0 {
-		t.Error("an entity nothing starts from is no mistake", out, err)
+	if out, err := expand(f.agent, namedEntityKind, "부산"); err != nil || len(out.Items) != 0 {
+		t.Error("an entity without relations is no mistake", out, err)
 	}
 	// A memory id, an unknown name and a name still waiting for a person get one and the same answer.
 	answers := map[string]bool{}
@@ -93,7 +93,7 @@ func TestExpandKnowledgeGraphFindsTheStart(t *testing.T) {
 	}
 	// A caller that may not read names can still use an id, as before, but not a name.
 	f.auth.actors[f.agent].verbs["!read:entities"] = true
-	if out, err := expand(f.agent, namedEntityKind, "ent-city"); err != nil || len(out.Items) != 0 {
+	if out, err := expand(f.agent, namedEntityKind, "ent-city"); err != nil || len(out.Items) != 1 {
 		t.Error("id without the right to read names", out, err)
 	}
 	if _, err := expand(f.agent, namedEntityKind, "서울"); !errors.Is(err, ErrDenied) {
@@ -128,11 +128,12 @@ func joinsStoredNames(t *testing.T, f *fixture, repo knowledgeGraphStore, r Reco
 		}
 		return strings.Join(edges, ", ")
 	}
-	const postgres = "ent-pg feeds ent-kafka, ent-pg replaces ent-redis"
+	const own = "ent-pg feeds ent-kafka, ent-pg replaces ent-redis"
+	const postgres = own + ", ent-cache works_with ent-pg, Zookeeper guards ent-kafka"
 	for start, want := range map[string]string{
 		"Postgres": postgres, "postgres": postgres, "PG": postgres, "ent-pg": postgres,
-		"Memcached": "ent-cache works_with ent-pg, " + postgres, "ent-cache": "ent-cache works_with ent-pg, " + postgres,
-		"Zookeeper": "Zookeeper guards ent-kafka", // no entity has this name: the relation stays readable by it
+		"Memcached": "ent-cache works_with ent-pg, " + own, "ent-cache": "ent-cache works_with ent-pg, " + own,
+		"Zookeeper": "Zookeeper guards ent-kafka, ent-pg feeds ent-kafka", // no entity has this name: the relation stays readable by it
 	} {
 		if got := expand(start); got != want {
 			t.Errorf("%s: %s, want %s", start, got, want)
@@ -140,7 +141,7 @@ func joinsStoredNames(t *testing.T, f *fixture, repo knowledgeGraphStore, r Reco
 	}
 	// A caller that may not read names gets the relations as they are stored.
 	f.auth.actors[f.agent].verbs["!read:entities"] = true
-	if got := expand("Postgres"); got != "Postgres feeds Kafka" {
+	if got := expand("Postgres"); got != "Postgres feeds Kafka, Memcached works_with Postgres, Zookeeper guards Kafka" {
 		t.Error("without the right to read names", got)
 	}
 }

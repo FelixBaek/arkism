@@ -94,13 +94,7 @@ func (r *kgTestRepo) DeleteAutoKnowledgeRelation(_ context.Context, s Scope, key
 	return nil
 }
 func (r *kgTestRepo) KnowledgeRelations(_ context.Context, s Scope, n GraphEntity, limit int) ([]KnowledgeRelation, error) {
-	out := []KnowledgeRelation{}
-	for _, e := range r.edges {
-		if e.Scope == s && e.Source == n && len(out) < limit {
-			out = append(out, e)
-		}
-	}
-	return out, nil
+	return relationsAt(r.edges, s, n, limit), nil
 }
 func (r *kgTestRepo) StoredGraphNames(_ context.Context, s Scope) ([]string, error) {
 	out := []string{}

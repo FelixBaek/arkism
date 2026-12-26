@@ -1719,7 +1719,7 @@
             }
           }
         },
-        "description": "Bounded directed traversal with current evidence checks, at most 3 hops, 50 returned edges and 200 inspected edges. Requires read:memory_relations.",
+        "description": "Bounded traversal with current evidence checks, at most 3 hops, 50 returned edges and 200 inspected edges. Relations are followed from either end; source and target keep the direction. Requires read:memory_relations.",
         "operationId": "expandKnowledgeGraph"
       }
     },

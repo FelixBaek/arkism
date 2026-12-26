@@ -47,7 +47,7 @@ them from paid model executions and from operation of the deployed service.
 | MCP `resume_work` | Read the saved result with current evidence and access checks |
 | MCP `recent_sessions`, HTTP `/v1/work-checkpoints/recent` | Recent distinct sessions in the exact repository and authorized scope |
 | MCP `recall_for_role`, HTTP `/v1/memory/role-search` | Researcher, implementer and reviewer relevance profiles |
-| MCP `expand_knowledge_graph`, HTTP `/v1/knowledge-graph/expand` | Evidence-backed directed traversal from a `named_entity`, given by its id from `browse_memory` `entities` or by its exact name |
+| MCP `expand_knowledge_graph`, HTTP `/v1/knowledge-graph/expand` | Evidence-backed relations around a `named_entity`, followed from either end, given by its id from `browse_memory` `entities` or by its exact name |
 | MCP `recall` (`explain`, `timezone`, `locale`, `expand_causal`), HTTP `/v1/search` | Default search lanes plus time words and the relations graph when enabled; `explain` returns lane ranks; `expand_causal` adds memories one approved cause/effect link from the top hits |
 | MCP `reflect`, HTTP `/v1/reflect` | Server-model answer from approved memories under directives, with cited memory ids; not stored. `about` names the entity the question is about (its memories are read first); `created_by` (with `created_from`/`created_to` over HTTP) answers from what one recorder wrote |
 | MCP `browse_memory`, HTTP `GET /v1/directives`, `/v1/observations`, `/v1/mental-models`, `/v1/entities`, `/v1/causal-links`, `/v1/files/memories/jobs/{id}` | Read-only pages; active observations, approved causal links and approved mental-model text only; no create, propose, review or approve |
