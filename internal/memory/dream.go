@@ -309,6 +309,8 @@ type dreamer struct {
 	// role decides and the review is the caller's own; a dream run is the worker's (service).
 	role      string
 	reconcile bool
+	// ordered: the user ordered the one claim this run settles to be remembered (activateInstantly).
+	ordered bool
 }
 
 // dream checks the worker's grants, stores the run report and applies what it may. Each stage (pair
@@ -744,7 +746,8 @@ func leftForPerson(c Record, j candidateJudgement) candidateJudgement {
 		}
 	default:
 		// What reads like an order to an AI waits for a person, whoever is said to have stated it: the capture sets the basis, not proof.
-		if !slices.Contains(c.Tags, "review:instruction_like") {
+		// So does what an order to remember is held for (orderHeld): its answer told the user that they decide.
+		if !readsLikeInstruction(c) && !needsPerson(c) && (!statedByUser(c) || orderHeld(c) == "") {
 			return j
 		}
 	}
@@ -839,7 +842,7 @@ var errReplaceRefused = errors.New("dream: replaced memory changed")
 
 // review decides c and, in the same transaction, supersedes olds with the approved memory and logs the change.
 func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, olds []*Record, rows []dreamRow) error {
-	in := CandidateReviewInput{Automated: d.role != roleHuman, reconcile: d.reconcile, counted: dreamDecision(d.reconcile, c, j.action), Conflict: j.conflict, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
+	in := CandidateReviewInput{Automated: d.role != roleHuman, reconcile: d.reconcile, ordered: d.ordered, counted: dreamDecision(d.reconcile, c, j.action), Conflict: j.conflict, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
 	switch j.action {
 	case "reject":
 		in.Reason = "dream: " + j.reason

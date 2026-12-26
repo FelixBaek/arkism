@@ -500,6 +500,9 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 	}
 	ctx, scope := s.captureScope(ctx, in, c)
 	c, key, legacyKey := captureClaimKeys(in, c, scope)
+	if c.Rule != "" && !s.mayDirect(ctx, token, scope) {
+		c.labels = append(slices.Clone(c.labels), needsPersonTag)
+	}
 	item := CaptureItem{DedupeKey: key}
 	if _, err := s.authorize(ctx, token, "read:memory_candidates", scope, "", ""); err != nil {
 		return item, err
@@ -516,7 +519,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 	item.DedupeKey = key
 	var stale *Record
 	if err == nil && existing.Kind == "capture_pointer" {
-		if out, done, e := s.captureFromPointer(ctx, token, in, c, scope, existing, item); done {
+		if out, done, e := s.captureFromPointer(ctx, token, in, &c, scope, existing, item); done {
 			return out, e
 		}
 		// The earlier memory was deleted, rejected or expired, or its candidate never got past the daily
@@ -724,10 +727,10 @@ func (s *Service) captureExistingPointer(ctx context.Context, c CaptureClaim, sc
 
 // captureFromPointer settles a claim an existing pointer already answers;
 // done is false when the pointer is stale and the claim must be captured anew.
-func (s *Service) captureFromPointer(ctx context.Context, token string, in CaptureInput, c CaptureClaim, scope Scope, existing Record, item CaptureItem) (CaptureItem, bool, error) {
+func (s *Service) captureFromPointer(ctx context.Context, token string, in CaptureInput, c *CaptureClaim, scope Scope, existing Record, item CaptureItem) (CaptureItem, bool, error) {
 	if existing.Target != nil && existing.Status == "correction_pending" && c.Supersedes != nil {
 		item.CandidateID = existing.Target.ID
-		out, err := s.finishCaptureCorrection(ctx, token, in, c, scope, existing, item)
+		out, err := s.finishCaptureCorrection(ctx, token, in, *c, scope, existing, item)
 		return out, true, err
 	}
 	if existing.Target != nil {
@@ -736,8 +739,7 @@ func (s *Service) captureFromPointer(ctx context.Context, token string, in Captu
 			return item, true, e
 		}
 		if standing != "" {
-			out, ok := s.standingClaim(ctx, token, in, c, scope, standing, "duplicate_claim", item)
-			return out, ok, nil
+			return s.standingClaim(ctx, token, in, c, scope, standing, "duplicate_claim", item)
 		}
 	}
 	return item, false, nil
@@ -863,11 +865,11 @@ func (s *Service) captureConcurrentDone(ctx context.Context, token string, in Ca
 // concurrentClaim answers a claim that another request stored meanwhile. A rule that one could not take
 // over makes the client send the claim again; it then finds the pointer (captureFromPointer).
 func (s *Service) concurrentClaim(ctx context.Context, token string, in CaptureInput, c CaptureClaim, scope Scope, standing string, item CaptureItem) (CaptureItem, error) {
-	out, ok := s.standingClaim(ctx, token, in, c, scope, standing, "concurrent_duplicate", item)
-	if !ok {
+	out, done, err := s.standingClaim(ctx, token, in, &c, scope, standing, "concurrent_duplicate", item)
+	if !done {
 		return item, ErrConflict
 	}
-	return out, nil
+	return out, err
 }
 
 func captureTags(in CaptureInput, c CaptureClaim) ([]string, bool) {

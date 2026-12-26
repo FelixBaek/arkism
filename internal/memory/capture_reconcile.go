@@ -9,7 +9,8 @@ package memory
 //	UPDATE     it is a newer version of active memories: it is approved and supersedes them
 //	INVALIDATE it makes active memories wrong: it is approved and supersedes them
 //
-// Without the dream model only an exact or near-exact duplicate is decided (NOOP); everything else is
+// Without the dream model only an exact or near-exact duplicate is decided (NOOP), for what the user
+// ordered to be remembered only the very same statement (sameStatement); everything else is
 // ADD, and nothing is ever invalidated. A change is applied through the dream's own review path
 // (dreamer.settle): the same supersession, audit, history links and a stored dream run with trigger
 // "sync" that a person can undo like any dream run. Anything the reconcile cannot or may not decide
@@ -121,7 +122,7 @@ func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInp
 	held := ""
 	if ordered {
 		var ok bool
-		if ok, held = s.activateInstantly(ctx, token, scope, cand, orderRefusal); ok {
+		if ok, held = s.activateInstantly(ctx, token, scope, cand, true); ok {
 			item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", cand.ID
 			return item
 		}
@@ -131,16 +132,13 @@ func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInp
 		return item
 	}
 	if in.activation == activationInstant {
-		if ok, _ := s.activateInstantly(ctx, token, scope, cand, instantRefusal); ok {
+		if ok, _ := s.activateInstantly(ctx, token, scope, cand, false); ok {
 			item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", cand.ID
 			return item
 		}
 	}
 	// Authorship describes evidence, not consent to store the extracted wording.
-	item.Status, item.Reason = "candidate", "review_required"
-	if held == orderHeldCredential || held == orderHeldOneTime { // the agent can tell the user why
-		item.Reason += ":" + held
-	}
+	item.Status, item.Reason = "candidate", heldReason(held) // the agent can tell the user why an order waits
 	return item
 }
 
@@ -166,13 +164,17 @@ type reconciler struct {
 	ordered bool
 }
 
+// reconcileRunID is the run of a claim's write-time reconcile: one per claim, found again by the id of the
+// memory it became (UndoActivation).
+func reconcileRunID(candidateID string) string { return "dream-run-sync-" + candidateID }
+
 // reconcileCandidate decides cand against its scope's active memories and applies the decision. The
 // decision ends at MEMORY_RECONCILE_TIMEOUT, and never after until (the capture request's gate budget),
 // so a request with many claims stays bounded too.
 func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Scope, cand Record, until time.Time, implied, ordered bool) ReconcileResult {
 	actor, ok := ctx.Value(requestActorKey{}).(Decision)
-	if !ok || s.Repo == nil || cand.Status != "candidate" || cand.Kind == "lesson" || cand.ConflictID != "" {
-		return reconcileAdded("not_eligible")
+	if !ok || s.Repo == nil || cand.Status != "candidate" || cand.Kind == "lesson" || cand.ConflictID != "" || orderHeld(cand) != "" {
+		return reconcileAdded("not_eligible") // what a person has to look at is not approved as a new version either
 	}
 	now := time.Now().UTC()
 	deadline := now.Add(reconcileTimeout())
@@ -185,7 +187,7 @@ func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Sc
 	run := &DreamRun{Trigger: reconcileSync, StartedAt: now, Outcome: "running", Changes: []DreamChange{}, Skipped: []DreamSkip{}, seen: map[string]int64{}}
 	set := dreamConfig()
 	set.items = 1
-	d := &dreamer{s: s, token: token, scope: scope, set: set, run: run, known: map[string]int64{}, runID: "dream-run-" + ID(),
+	d := &dreamer{s: s, token: token, scope: scope, set: set, run: run, known: map[string]int64{}, runID: reconcileRunID(cand.ID),
 		deadline: deadline, principal: actor.PrincipalID, role: actor.Role, reconcile: true}
 	r := &reconciler{d: d, actor: actor, cand: cand, implied: implied, ordered: ordered}
 	decideCtx, cancel := context.WithDeadline(ctx, d.deadline)
@@ -205,7 +207,11 @@ func (r *reconciler) decide(ctx context.Context) (ReconcileResult, float64) {
 		return reconcileAdded(timeoutOr(ctx, "search_unavailable")), 0
 	}
 	similar = slices.DeleteFunc(similar, func(m Record) bool { return m.ID == r.cand.ID || m.Status != statusActive || m.ConflictID != "" })
-	if id, confidence := duplicateOf(r.cand, similar); id != "" {
+	same := duplicateOf
+	if orderedByUser(r.cand) {
+		same = sameStatement
+	}
+	if id, confidence := same(r.cand, similar); id != "" {
 		return ReconcileResult{Action: reconcileNoop, TargetIDs: []string{id}, Reason: "duplicate"}, confidence
 	}
 	if r.d.modelReady() && slices.ContainsFunc(similar, func(m Record) bool { return comparableVector(m, vec, space) }) {
@@ -284,15 +290,31 @@ func duplicateOf(cand Record, similar []Record) (string, float64) {
 	return best, 0.9
 }
 
-// wordRuns are the lower-cased letter and digit runs of text, in order.
-func wordRuns(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+// sameStatement is the memory that says exactly what cand says: the same words in the same order with the
+// same numbers, whatever the case, the spaces and the punctuation around a word. An order may differ from a
+// saved memory in one word or number only to correct it, so nearly the same is not a duplicate of it.
+func sameStatement(cand Record, near []Record) (string, float64) {
+	text := statementOf(cand.Text)
+	for _, m := range near {
+		if text != "" && statementOf(m.Text) == text {
+			return m.ID, 1
+		}
+	}
+	return "", 0
 }
 
-// reconcileWords are the wordRuns of text, as a set.
+func statementOf(text string) string {
+	words := strings.Fields(strings.ToLower(text))
+	for i, w := range words {
+		words[i] = strings.TrimRight(strings.TrimLeft(w, `"'“‘(`), `"'”’).,!?;:…。`)
+	}
+	return strings.Join(strings.Fields(strings.Join(words, " ")), " ")
+}
+
+// reconcileWords are the lower-cased letter and digit runs of text, as a set.
 func reconcileWords(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range wordRuns(text) {
+	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
 		out[w] = true
 	}
 	return out

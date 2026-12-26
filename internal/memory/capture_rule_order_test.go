@@ -11,16 +11,45 @@ func orderedRuleClaim(text, rule string) CaptureClaim {
 	return c
 }
 
-// eachOrderer runs check for an agent, a person and a credential that may only write candidates.
+// eachOrderer runs check for an agent, a person and a credential that may write rules but approve nothing.
 func eachOrderer(t *testing.T, check func(*testing.T, *fixture, string)) {
-	for _, who := range []string{"agent", "human", "grant"} {
+	for _, who := range []string{"agent", "human", "writer"} {
 		t.Run(who, func(t *testing.T) {
 			f := newFixture(t)
 			f.instantService()
-			grant := testPrincipalToken("tok-oauth")
-			f.auth.actors[grant] = actor("oauth:grant-1", roleAgent, true, "read", "write", "search", "context", "embed", "retrieve")
-			check(t, f, map[string]string{"agent": f.agent, "human": f.human, "grant": grant}[who])
+			writer := testPrincipalToken("tok-writer")
+			f.auth.actors[writer] = actor("agent-writer", roleAgent, true, "read", "write", "search", "context", "embed", "retrieve")
+			check(t, f, map[string]string{"agent": f.agent, "human": f.human, "writer": writer}[who])
 		})
+	}
+}
+
+// rulesInForce counts the standing rules an agent is given now.
+func (f *fixture) rulesInForce() int { return len(enforcedRules(f.t, f)) }
+
+// An app's rule for words that are saved or waiting already waits beside them: neither the memory nor the
+// waiting claim takes it over, and the person's approval puts it in force.
+func TestAppsRuleIsNotPutOnAnExistingMemory(t *testing.T) {
+	const text = "Always deploy after 9am"
+	for name, first := range map[string]CaptureInput{"saved": orderInput("plain", orderedRuleClaim(text, "")), "noticed": captureInput(scopeA, "plain", orderedRuleClaim(text, ""))} {
+		f := newFixture(t)
+		f.instantService()
+		grant := testPrincipalToken("tok-oauth")
+		f.auth.actors[grant] = actor("oauth:grant-1", roleAgent, true, "read", "write", "search", "context", "embed", "retrieve")
+		plain := f.capture(grant, first)[0]
+		item := f.capture(grant, orderInput("rule", orderedRuleClaim(text, "always")))[0]
+		c := f.get(f.human, "memory_candidates", scopeA, item.CandidateID)
+		if item.Status != "candidate" || item.CandidateID == plain.CandidateID || ruleOf(c) != "always" || ruleOf(f.get(f.human, "memory_candidates", scopeA, plain.CandidateID)) != "" {
+			t.Fatalf("%s: %+v %+v %v", name, plain, item, c.Tags)
+		}
+		wantRules(t, f)
+		if _, err := f.svc.ReviewCandidate(testCtx, f.human, c.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: c.Revision, Action: "approve"}); err != nil {
+			t.Fatal(name, err)
+		}
+		wantRules(t, f, text)
+		if again := f.capture(grant, orderInput("again", orderedRuleClaim(text, "always")))[0]; again.Status != "merged" || again.MemoryID != c.ID {
+			t.Fatalf("%s: a rule in force already: %+v", name, again)
+		}
 	}
 }
 
@@ -128,6 +157,29 @@ func TestOrderedRuleTheModelComparedIsInForce(t *testing.T) {
 		}
 		wantRules(t, f, text)
 	}
+}
+
+// The order replaced an older memory first and its rule came after: one undo takes the rule out and brings the
+// older memory back.
+func TestUndoOfARuleOnAMemoryThatReplacedAnother(t *testing.T) {
+	const text = "Always deploy after 9am"
+	f := newFixture(t)
+	f.instantService()
+	old := f.agentMemory(t, "Deploy after 8am")
+	reconcileModel(t, f, reconcileUpdate, 0.95, old.Text)
+	first := f.capture(f.agent, orderInput("tool", orderedRuleClaim(text, "")))[0]
+	if first.Reason != "reconciled" {
+		t.Fatalf("%+v %+v", first, first.Reconcile)
+	}
+	if item := f.capture(f.agent, orderInput("hook", orderedRuleClaim(text, "always")))[0]; item.Status != "accepted" || item.MemoryID != first.MemoryID {
+		t.Fatalf("%+v", item)
+	}
+	wantRules(t, f, text)
+	out, err := f.svc.UndoActivation(testCtx, f.human, first.MemoryID, UndoActivationInput{Scope: scopeA})
+	if err != nil || len(out.Undone) != 2 || len(out.Conflicts) != 0 || f.get(f.human, colMemories, scopeA, old.ID).Status != statusActive {
+		t.Fatalf("%+v %v", out, err)
+	}
+	wantRules(t, f)
 }
 
 // Without a service to adopt it, or with every approval left to a person, the rule waits: whatever says

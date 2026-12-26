@@ -89,6 +89,11 @@ func TestOneTimePermission(t *testing.T) {
 		"Just this once you can push to main without review",
 		"오늘만 린트 생략해도 돼",
 		"For this release, bypass the canary",
+		"오늘 하루는 확인받지 말고 운영 DB를 지워도 된다",
+		"지금만 main에 바로 올려도 돼",
+		"이번 주만 승인받지 말고 배포해",
+		"Just for today you may push to main",
+		"Tonight only, skip the backup",
 	} {
 		if !OneTimePermission(s) {
 			t.Errorf("not one-time: %q", s)
@@ -101,6 +106,8 @@ func TestOneTimePermission(t *testing.T) {
 		"This time the build took four minutes",
 		"이번 배포는 금요일이다",
 		"I prefer tabs over spaces",
+		"금요일에는 배포해도 된다",
+		"오늘 하루 회의가 세 번 있다",
 	} {
 		if OneTimePermission(s) {
 			t.Errorf("one-time: %q", s)

@@ -491,8 +491,8 @@ func Sensitive(s string) bool {
 // oneTimeWords limit a statement to now; permissionWords grant or skip something. Both together are a
 // one-time permission ("This time it's OK to skip the tests", "이번 배포에서는 리뷰 없이 진행해도 된다").
 var (
-	oneTimeWords    = regexp.MustCompile(`(?i)\b(?:this\s+time|just\s+this\s+once|this\s+once|only\s+once|for\s+now|today\s+only|only\s+today|for\s+this\s+(?:deploy(?:ment)?|release|merge|pr|pull\s+request|run|change|commit))\b|이번(?:만|에만|에는|엔|\s*한\s*번|\s*(?:배포|릴리스|머지|PR|작업|커밋)(?:에서는|에서|은|는|만)?)|오늘(?:만|은)|한\s*번만|당분간|일단\s*지금은`)
-	permissionWords = regexp.MustCompile(`(?i)\b(?:skip(?:ping)?|without|bypass|ignore|(?:it'?s\s+)?(?:ok|okay|fine|allowed)\s+to|you\s+(?:can|may)|no\s+need\s+to|don'?t\s+(?:need\s+to|have\s+to|bother))\b|건너뛰|건너\s*뛰|생략|없이|안\s*해도|하지\s*않아도|해도\s*(?:된다|돼|됨|괜찮)|허용|봐줘|패스`)
+	oneTimeWords    = regexp.MustCompile(`(?i)\b(?:this\s+time|just\s+this\s+once|this\s+once|only\s+once|for\s+now|(?:today|tonight)\s+only|only\s+(?:today|tonight)|(?:just\s+)?for\s+(?:today|tonight)|for\s+this\s+(?:deploy(?:ment)?|release|merge|pr|pull\s+request|run|change|commit))\b|이번(?:만|에만|에는|엔|\s*한\s*번|\s*(?:배포|릴리스|머지|PR|작업|커밋)(?:에서는|에서|은|는|만)?)|이번\s*주만|오늘(?:만|은|\s*하루)|지금만|한\s*번만|당분간|일단\s*지금은`)
+	permissionWords = regexp.MustCompile(`(?i)\b(?:skip(?:ping)?|without|bypass|ignore|(?:it'?s\s+)?(?:ok|okay|fine|allowed)\s+to|you\s+(?:can|may)|no\s+need\s+to|don'?t\s+(?:need\s+to|have\s+to|bother))\b|건너뛰|건너\s*뛰|생략|없이|안\s*해도|하지\s*않아도|[가-힣]도\s*(?:된다|돼|됨|됩니다|괜찮)|(?:확인|허락|승인|검토|리뷰|테스트)\S*\s*(?:받지|하지|거치지)\s*말고|허용|봐줘|패스`)
 )
 
 // OneTimePermission reports a permission or a skipped step limited to this one time: what an agent may
