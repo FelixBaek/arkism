@@ -1615,6 +1615,18 @@ Memories come from what you type there. The agent's answers are left out, becaus
 
 Gemini CLI, Grok and DeepSeek have no hooks, only the MCP server. Their conversations come from their own chat logs: as the user who runs the agent, enable `arkism-logs@gemini.timer` (or `grok`, `deepseek`). The first run reads the last three hours. On a PC only **이 PC** mode collects them; a PC that uses a server keeps those logs to itself, so their conversations do not reach the server.
 
+#### When the server does not answer an agent in time
+
+A write an agent makes (`remember`, `save_work`, `record_memory_usage`, `record_skill_usage`) waits up to 40 seconds for the server, a read 15. When no answer comes, or the server says that it is busy (HTTP 502, 503 or 504), the write goes into a queue on the computer the agent's MCP server runs on. The agent is told that it is not confirmed as saved. The queued request is the same one that was sent, so a memory the server had stored after all is not stored twice. A refusal, such as 400, 403 or 409, is an answer and is never queued.
+
+The queue sends itself while an agent is running: after 15 and 30 seconds, 1 and 2 minutes, then every 5 minutes, at once when another call works, and when an agent starts. Several agents share it, and one of them sends at a time.
+
+- `router_status` tells an agent how many writes wait (`queued_writes`) and how many the server refused (`rejected_writes`).
+- `arkism doctor` warns about both, with the age of the oldest and never the text. On a PC that uses a server it repeats what the server found.
+- `arkism sync` sends the queue now, also what an agent queued under settings of its own such as `ARKISM_AGENT`, and shows why something was refused. `arkism sync --clear-rejected` forgets the refused ones.
+
+On a server, `arkism doctor` counts an agent as connected when its settings name the server's program: `/srv/arkism/bin/arkism`, or the script beside `arkism.bin` that started doctor, or the path in `ARKISM_SERVER_BIN`. An agent whose settings never named Arkism is only a note, and `--fix` changes no agent setting there.
+
 ### Code graph
 
 `arkism codegraph index PATH` reads a repository on the computer where it lies and gives the server a map of it: its functions, methods and types with their signature and the first line of their comment, and what calls, uses, implements or imports what. The source text stays on that computer. Connected agents ask the map with `code_search_symbols`, `code_callers`, `code_callees` and `code_impact`.
