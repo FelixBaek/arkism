@@ -64,7 +64,24 @@ window.ArkismModels = (ctx) => {
   const isCustom = (pid) => pid.startsWith("custom-");
   const customPid = (keyId) => `custom-${keyId.replace(/^key_/, "").slice(0, 12).toLowerCase()}`;
   const enabled = (pid, model) => !(doc().disabled || []).includes(`${pid}/${model}`) && (!isCustom(pid) || extraOf(pid).includes(model));
-  const modelsOf = (p) => [...new Set([...(p.models || []), ...extraOf(p.id)])];
+  const modelsOf = (p) => [...new Set([...(p.models || []), ...extraOf(p.id)])].filter((m) => !p.runs || p.runs(m));
+  // Google's models run through two programs, and the screens show each as a provider of its own: Antigravity runs the
+  // antigravity-* ones, on its own sign-in and never on a key; Gemini CLI or a key runs the rest.
+  const AGY = "antigravity-";
+  const bare = (m) => (m.startsWith(AGY) ? m.slice(AGY.length) : m); // the name people read
+  function programs(p) {
+    if (p.id !== "google") return [p];
+    return ["gemini", "agy"].map((cli) => {
+      const agy = cli === "agy", runs = (m) => m.startsWith(AGY) === agy, accounts = (p.accounts || []).filter((a) => (a.cli === "agy") === agy);
+      return { ...p, cli, runs, accounts, kind: accounts.length ? "subscription" : "api", models: (p.models || []).filter(runs), ...(agy ? { name: "Antigravity", keys: [] } : {}) };
+    });
+  }
+  const rowKey = (p) => (p.cli ? `${p.id}:${p.cli}` : p.id);
+  // Signed in, and the company lets this computer use the models. Google keeps Gemini from some places (blocked: "region").
+  const works = (a) => a.status === "connected" && !a.blocked;
+  const REGION = "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요.";
+  const PERSONAL = "개인 Google 계정은 이제 Gemini CLI 대신 Antigravity에 로그인해요."; // where a person is sent to Gemini CLI's sign-in
+  const refused = (p) => (p.accounts || []).some((a) => a.blocked === "region") && !usable(p);
   // Models workflow AI nodes may pick: every listed model that is on.
   const enabledModels = () => providers().flatMap((p) => modelsOf(p).filter((m) => enabled(p.id, m)));
   // The same, per provider ({name, models}), for pickers that show where a model comes from.
@@ -73,17 +90,17 @@ window.ArkismModels = (ctx) => {
   // so the pick decides which one pays. Workflow pickers save a plain model name and keep enabledByProvider().
   const pickerGroups = () => enabledByProvider().flatMap(byBilling);
   function byBilling(g) {
-    const p = providers().find((x) => x.id === g.id);
+    const p = providers().flatMap(programs).find((x) => rowKey(x) === rowKey(g));
     if (!p || !Object.values(AGENT_SOURCE).some(([pid]) => pid === p.id)) return [g]; // only an agent's CLI runs on a login or a key
-    const sub = (p.accounts || []).some((a) => a.status === "connected"), api = (p.keys || []).length > 0;
+    const sub = (p.accounts || []).some(works), api = (p.keys || []).length > 0;
     if (!sub && !api) return [g];
-    const tiers = [...new Set((p.accounts || []).filter((a) => a.status === "connected").map((a) => subscriptionLabel(a.plan)))];
+    const tiers = [...new Set((p.accounts || []).filter(works).map((a) => subscriptionLabel(a.plan)))];
     const subs = tiers.length > 1 ? tiers.filter((t) => t !== "구독") : tiers; // a known tier says it all
     return [...(sub ? [{ ...g, billing: "subscription", badges: subs }] : []), ...(api ? [{ ...g, billing: "api", badges: ["API"] }] : [])];
   }
-  const enabledByProvider = () => providers().map((p) => ({ id: p.id, name: p.name || p.id, keys: p.keys, badges: viaBadges(p), usable: usable(p), models: modelsOf(p).filter((m) => enabled(p.id, m)) })).filter((p) => p.models.length);
+  const enabledByProvider = () => providers().flatMap(programs).map((p) => ({ id: p.id, cli: p.cli, name: p.name || p.id, keys: p.keys, badges: viaBadges(p), usable: usable(p), why: refused(p) ? REGION : "", models: modelsOf(p).filter((m) => enabled(p.id, m)) })).filter((p) => p.models.length);
   // Signed in, a key stored, or added by hand: its models can run. model-pick.js keeps the others behind 「연결 안 된 모델도 보기」.
-  const usable = (p) => !!(p.custom || isCustom(p.id) || (p.keys || []).length || (p.accounts || []).some((a) => a.status === "connected"));
+  const usable = (p) => !!(p.custom || isCustom(p.id) || (p.keys || []).length || (p.accounts || []).some(works));
   // 연결하러 가기 in a picker: 설정 › 에이전트, where a provider signs in or takes a key.
   const toAgents = () => window.dispatchEvent(new CustomEvent("arkism:open-settings", { detail: { tab: "agents" } }));
 
@@ -112,6 +129,7 @@ window.ArkismModels = (ctx) => {
       const rec = await request("/v1/providers/test", { method: "POST", body: JSON.stringify({ scope: state.scope, provider: pid, model }) });
       publish(rec.providers);
       render(false);
+      model = bare(model);
       notice(`${model}에 시험 문장을 보냈어요. 길면 1분쯤 걸려요.`);
       const q = await waitFor(last(rec).id, 120000);
       if (!q) notice(state.mode === "local" ? "아직 답이 없어요. 잠시 뒤 다시 확인해 주세요." : "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 확인해 주세요.");
@@ -127,7 +145,7 @@ window.ArkismModels = (ctx) => {
   // 계정 추가: on this PC the app opens the CLI's own sign-in (agent_login: a terminal window that opens the browser)
   // and waits for it; on a server the login happens there, so the window shows the command to run.
   const LOGIN = { codex: "codex login", claude: "claude auth login", gemini: "gemini  →  로그인 선택",
-    grok: "grok  →  /login", agy: "agy  →  로그인", copilot: "arkism oauth login copilot", nous: "arkism oauth login nous",
+    grok: "grok  →  /login", agy: "agy login", copilot: "arkism oauth login copilot", nous: "arkism oauth login nous",
     xai: "arkism oauth login xai", cursor: "cursor-agent login" };
   // Account logins (not an agent CLI): signing out is a command too, and the provider's terms may forbid other apps.
   const LOGOUT = { copilot: "arkism oauth logout copilot", nous: "arkism oauth logout nous", xai: "arkism oauth logout xai", cursor: "cursor-agent logout" };
@@ -136,16 +154,19 @@ window.ArkismModels = (ctx) => {
   const LOGIN_ERR = { login_timeout: "10분 안에 로그인이 끝나지 않았어요. 다시 눌러 주세요.", login_terminal_missing: "로그인 창을 열지 못했어요. 터미널에서 아래 명령을 실행해 주세요.",
     account_register_failed: "로그인은 됐지만 계정을 넣지 못했어요. 다시 눌러 주세요." };
   const canAppLogin = (cli) => state.mode === "local" && !!window.__TAURI__?.core && APP_LOGIN.includes(cli);
+  // On a server nobody sits in front of a browser: agy then prints an address and waits for the code from it.
+  const loginCommand = (cli) => (cli === "agy" && state.mode !== "local" ? `${LOGIN.agy} --no-browser` : LOGIN[cli] || `${cli} login`);
   function openAccountHelp(p) {
-    const clis = [...new Set([...(p.accounts || []).map((a) => a.cli), { openai: "codex", anthropic: "claude", google: "gemini" }[p.id]].filter(Boolean))];
+    const clis = [...new Set([...(p.accounts || []).map((a) => a.cli), { openai: "codex", anthropic: "claude", google: "agy" }[p.id]].filter(Boolean))];
     const local = state.mode === "local";
     const dlg = el("dialog", "crew-dialog");
     const form = el("form");
     form.method = "dialog";
     const head = el("div", "dialog-head");
     const t = el("div", "");
-    t.append(el("h2", "", `${p.name} 계정 추가`), el("p", "", local ? "로그인 버튼을 누르면 로그인 창이 열려요. 브라우저에서 로그인을 마치면 여기 바로 보여요."
-      : "구독 로그인은 서버에서 한 번 해 두면 돼요. 로그인하면 1분 안에 여기 보여요."));
+    t.append(el("h2", "", `${p.name} 계정 추가`), el("p", "", !local ? "구독 로그인은 서버에서 한 번 해 두면 돼요. 로그인하면 1분 안에 여기 보여요."
+      : clis.length && !clis.some(canAppLogin) ? "터미널에서 아래 명령으로 로그인하세요. 로그인한 뒤 새로고침을 누르면 여기 보여요." // Antigravity: only its own program can look at its sign-in
+        : "로그인 버튼을 누르면 로그인 창이 열려요. 브라우저에서 로그인을 마치면 여기 바로 보여요."));
     const close = el("button", "icon-btn plain");
     close.value = "cancel";
     close.setAttribute("aria-label", "닫기");
@@ -198,7 +219,7 @@ window.ArkismModels = (ctx) => {
           logins.push(b);
           row.append(b);
         }
-      } else row.append(el("strong", "", /CLI$/.test(name) || LOGOUT[c] ? name : `${name} CLI`), el("code", "", LOGIN[c] || `${c} login`));
+      } else row.append(el("strong", "", /CLI$/.test(name) || LOGOUT[c] ? name : `${name} CLI`), el("code", "", loginCommand(c)));
       body.append(row);
       if (LOGOUT[c] && (p.accounts || []).some((a) => a.cli === c && a.status !== "missing")) {
         const out = el("div", "login-row");
@@ -206,16 +227,18 @@ window.ArkismModels = (ctx) => {
         body.append(out);
       }
     }
+    if (clis.includes("gemini")) body.append(el("p", "pg-hint", PERSONAL));
     if (clis.some((c) => LOGOUT[c])) body.append(el("p", "pg-hint", "로그인하기 전에는 아무것도 켜지지 않아요. 회사 약관이 다른 프로그램에서 쓰는 것을 막을 수 있으니 먼저 확인해 주세요."));
     body.append(status);
-    if (!local) body.append(el("p", "pg-hint", "여러 계정을 번갈아 쓰려면 계정마다 따로 로그인한 홈 폴더를 쓰세요. API로 쓰려면 '키 넣기'를 눌러요."));
+    const keyed = p.cli !== "agy"; // Antigravity runs on its own sign-in only
+    if (!local && keyed) body.append(el("p", "pg-hint", "여러 계정을 번갈아 쓰려면 계정마다 따로 로그인한 홈 폴더를 쓰세요. API로 쓰려면 '키 넣기'를 눌러요."));
     const foot = el("div", "dialog-foot");
     const key = button("키 넣기", clis.length ? "ghost" : "primary", null, () => { dlg.close(); openKeyDialog(p); });
     key.type = "button";
     key.title = "구독 대신 API 키로 연결해요";
     const ok = button("닫기", clis.length && !logins.length ? "primary" : "");
     ok.type = "submit";
-    foot.append(key, el("span", "grow"), ok);
+    foot.append(...(keyed ? [key] : []), el("span", "grow"), ok);
     form.append(head, body, foot);
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());
@@ -267,11 +290,11 @@ window.ArkismModels = (ctx) => {
   }
   // 07b: one head per logged-in CLI (name, status, refresh, 계정 추가) over a grey card with its limits,
   // then keys (API providers, or any provider holding one), then the model list.
-  const CLI_NAMES = { claude: "Claude Code", codex: "Codex", glm: "ZCode", gemini: "Gemini CLI", grok: "Grok", agy: "antigravity",
+  const CLI_NAMES = { claude: "Claude Code", codex: "Codex", glm: "ZCode", gemini: "Gemini CLI", grok: "Grok", agy: "Antigravity",
     copilot: "GitHub Copilot", nous: "Nous Portal", xai: "xAI", cursor: "Cursor CLI" };
   // 연필: the owner's own names for accounts and models; an empty answer goes back to the default name.
   const labelOf = (kind, pid, id) => doc().labels?.[`${kind}:${pid}/${id}`] || "";
-  const modelName = (pid, m) => labelOf("model", pid, m) || m.replace(/^antigravity-/, "");
+  const modelName = (pid, m) => labelOf("model", pid, m) || bare(m);
   async function rename(kind, pid, id, current) {
     const name = await askText(kind === "account" ? "이 계정을 뭐라고 부를까요? (비우면 기본 이름)" : "이 모델을 뭐라고 부를까요? (비우면 모델 이름 그대로)", current);
     if (name === null) return;
@@ -404,7 +427,9 @@ window.ArkismModels = (ctx) => {
         : local ? `이 PC에서 ${cli} 로그인을 다시 해 주세요.` : `서버에서 ${cli} 로그인을 다시 해 주세요.`;
       box.append(el("div", "mp-warn", hint));
       if (canAppLogin(a.cli)) { const again = el("div", "mp-actions"); again.append(button("다시 로그인", "primary", null, () => openAccountHelp(p))); box.append(again); }
-    }
+      if (a.cli === "agy") box.append(el("code", "", loginCommand("agy")));
+      if (a.cli === "gemini") box.append(el("p", "pg-hint", PERSONAL));
+    } else if (a.blocked === "region") box.append(el("div", "mp-warn", REGION));
     let windows = [];
     if (a.quotas?.length) windows = a.quotas;
     else if (a.quota) windows = [a.quota];
@@ -412,7 +437,7 @@ window.ArkismModels = (ctx) => {
       const qs = el("div", "quota-row");
       for (const q of windows) qs.append(quotaCard(windowName(q.window), q));
       box.append(qs);
-    } else if (a.status === "connected") box.append(el("small", "dim", "이 계정은 사용 한도를 알려 주지 않아요."));
+    } else if (works(a)) box.append(el("small", "dim", "이 계정은 사용 한도를 알려 주지 않아요."));
     const cli = cliLine(p, a);
     if (cli) box.append(cli);
     const acts = el("div", "mp-actions");
@@ -423,7 +448,7 @@ window.ArkismModels = (ctx) => {
     const firstOn = modelsOf(p).find((m) => enabled(p.id, m));
     if (firstOn && a.status === "connected") {
       const plug = button("연결 시험", "", null, () => testModel(p.id, firstOn, plug));
-      plug.title = `${firstOn}로 연결 시험`;
+      plug.title = `${bare(firstOn)}로 연결 시험`;
       acts.append(plug);
     }
     if (first && !p.custom) acts.append(button("계정 추가", "", null, () => openAccountHelp(p)));
@@ -433,7 +458,7 @@ window.ArkismModels = (ctx) => {
   function accountsCard(p) {
     const accounts = p.accounts || [];
     const clis = [...new Set(accounts.map((a) => CLI_NAMES[a.cli] || a.label))].join("·");
-    const kindText = p.kind === "subscription" ? (clis ? `${p.name} · ${clis} 구독 계정이에요.` : `${p.name} · 구독 계정이에요.`) : `${p.name} · API 키로 연결해요.`;
+    const kindText = p.kind === "subscription" ? (clis && clis !== p.name ? `${p.name} · ${clis} 구독 계정이에요.` : `${p.name} · 구독 계정이에요.`) : `${p.name} · API 키로 연결해요.`;
     const c = card("계정", kindText);
     accounts.forEach((a, i) => c.append(accountBlock(p, a, i === 0)));
     if (!accounts.length) {
@@ -477,25 +502,25 @@ window.ArkismModels = (ctx) => {
     const c = compact ? el("section", "mp-card ag-models") : card("모델", "켠 모델을 AI 도구에서 골라 쓸 수 있어요.");
     // A 직접 추가 provider may list hundreds: the ones turned on come first.
     const all = isCustom(p.id) ? modelsOf(p).sort((a, b) => Number(enabled(p.id, b)) - Number(enabled(p.id, a))) : modelsOf(p);
-    const extra = extraOf(p.id);
+    const extra = extraOf(p.id), key = rowKey(p);
     // The filter's text and focus survive the screen redrawing.
-    const q = () => (filters[p.id] || "").trim().toLowerCase();
+    const q = () => (filters[key] || "").trim().toLowerCase();
     const tools = el("div", "mp-model-tools");
     const f = el("input", "mp-model-filter");
     f.type = "search";
-    f.value = filters[p.id] || "";
+    f.value = filters[key] || "";
     f.placeholder = all.length > 20 ? `모델 ${all.length}개에서 찾기` : "모델 검색";
     f.setAttribute("aria-label", "모델 찾기");
-    f.addEventListener("focus", () => { typing = p.id; });
+    f.addEventListener("focus", () => { typing = key; });
     f.addEventListener("blur", (ev) => { if (ev.relatedTarget) typing = null; });
-    if (typing === p.id) requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } });
+    if (typing === key) requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } });
     const re = button(compact ? "목록 새로고침" : "새로고침", compact ? "" : "ghost", null, () => reload(re));
     tools.append(f, re);
     c.append(tools);
     // No login and no key yet: the models are listed but cannot answer, so say what turns them on.
-    if (!usable(p) && all.length) { c.classList.add("mp-unusable"); c.append(el("p", "callout-line", "로그인하거나 API 키를 넣으면 이 모델들을 쓸 수 있어요.")); }
+    if (!usable(p) && all.length) { c.classList.add("mp-unusable"); c.append(el("p", "callout-line", refused(p) ? REGION : p.cli === "agy" ? "로그인하면 이 모델들을 쓸 수 있어요." : "로그인하거나 API 키를 넣으면 이 모델들을 쓸 수 있어요.")); }
     const ml = el("div", "mp-models");
-    f.addEventListener("input", () => { filters[p.id] = f.value; ml.querySelectorAll(".mp-model-row").forEach((r) => { r.hidden = !!q() && !r.dataset.model.toLowerCase().includes(q()); }); });
+    f.addEventListener("input", () => { filters[key] = f.value; ml.querySelectorAll(".mp-model-row").forEach((r) => { r.hidden = !!q() && !r.dataset.model.toLowerCase().includes(q()); }); });
     if (!all.length) ml.append(el("p", "mp-empty", state.mode === "local" ? "아직 받은 모델이 없어요. '목록 새로고침'으로 다시 받아 보세요." : "서버 실행기가 알려 준 모델이 없어요. '목록 새로고침'으로 다시 받아 보세요."));
     let onCount = 0;
     for (const m of all) {
@@ -505,28 +530,28 @@ window.ArkismModels = (ctx) => {
       r.dataset.model = m;
       r.hidden = !!q() && !m.toLowerCase().includes(q());
       const t = el("div", "mp-model");
-      const shown = modelName(p.id, m);
+      const shown = modelName(p.id, m), name = bare(m);
       t.append(el("code", "", shown));
-      if (shown !== m) t.append(el("small", "dim mono", m));
+      if (shown !== name) t.append(el("small", "dim mono", name));
       if (extra.includes(m) && !(p.models || []).includes(m)) t.append(el("span", "tag", "직접 추가"));
       const acts = el("div", "mp-model-actions");
       const tag = testTag(p.id, m);
       if (tag) acts.append(tag);
-      acts.append(pencil("model", p.id, m, shown, m));
+      acts.append(pencil("model", p.id, m, shown, name));
       const plug = button("", "icon-btn plain", "plug", () => testModel(p.id, m, plug));
       plug.title = "연결 시험";
-      plug.setAttribute("aria-label", `${m} 연결 시험`);
+      plug.setAttribute("aria-label", `${name} 연결 시험`);
       acts.append(plug);
       if (extra.includes(m) && !(p.models || []).includes(m)) {
-        const del = button("", "icon-btn plain", "trash", async () => { if (await ask(`${m}를 목록에서 뺄까요?`)) void switchModel(p.id, m, true, { remove: true }); });
-        del.setAttribute("aria-label", `${m} 빼기`);
+        const del = button("", "icon-btn plain", "trash", async () => { if (await ask(`${name}를 목록에서 뺄까요?`)) void switchModel(p.id, m, true, { remove: true }); });
+        del.setAttribute("aria-label", `${name} 빼기`);
         acts.append(del);
       }
       const s = el("button", "switch");
       s.type = "button";
       s.setAttribute("role", "switch");
       s.setAttribute("aria-checked", String(on));
-      s.setAttribute("aria-label", `${m} 켜기`);
+      s.setAttribute("aria-label", `${name} 켜기`);
       s.append(el("i"));
       // 직접 추가: on means listed in extra, so turning on adds and turning off removes it
       let change = {};
@@ -542,7 +567,7 @@ window.ArkismModels = (ctx) => {
   }
   // ---------------------------------------------------------------- 설정 › 에이전트 (Figma 1300:5254)
   // Which provider and CLI an agent runs on, so its row and detail read the same providers report.
-  const AGENT_SOURCE = { claude_code: ["anthropic", "claude"], codex: ["openai", "codex"], gemini: ["google", "gemini"], zcode: ["zai", "glm"], grok: ["xai", "grok"] };
+  const AGENT_SOURCE = { claude_code: ["anthropic", "claude"], codex: ["openai", "codex"], gemini: ["google", "gemini"], antigravity: ["google", "agy"], zcode: ["zai", "glm"], grok: ["xai", "grok"] };
   // The tier a CLI's own login reports (the server reads its sign-in file: Claude's subscriptionType, Codex's plan), as a name;
   // "" for a tier this app does not know, so nothing made up is shown. One reading for 설정 › 에이전트 and every picker.
   const PLAN_TIERS = { free: "Free", pro: "Pro", plus: "Plus", max: "Max", ultra: "Ultra", team: "Team", business: "Business", enterprise: "Enterprise", supergrok: "SuperGrok" };
@@ -554,15 +579,15 @@ window.ArkismModels = (ctx) => {
   // A subscription as pickers and 설정 › 에이전트 name it: its tier alone (Max, Ultra…), or plain 구독 when the tier is unknown.
   const subscriptionLabel = (plan) => planName(plan) || "구독";
   // How a provider is connected, as its 설정 › 에이전트 rows say it: each signed-in subscription's tier (Max, Pro…), then API when a key is stored.
-  const viaBadges = (p) => [...new Set((p.accounts || []).filter((a) => a.status === "connected").map((a) => planName(a.plan)).filter(Boolean)), ...((p.keys || []).length ? ["API"] : [])];
+  const viaBadges = (p) => [...new Set((p.accounts || []).filter(works).map((a) => planName(a.plan)).filter(Boolean)), ...((p.keys || []).length ? ["API"] : [])];
   // An agent's report: its provider, its CLI's accounts (the default first) and whether a key is stored.
   function agentSource(agentId) {
     const [pid, cli] = AGENT_SOURCE[agentId] || [];
     if (!pid || state.data.providers == null) return null;
-    const p = providers().find((x) => x.id === pid);
+    const p = providers().flatMap(programs).find((x) => x.id === pid && (!x.cli || x.cli === cli));
     if (!p) return null;
     const accounts = (p.accounts || []).filter((a) => !a.cli || a.cli === cli).sort((a, b) => Number(!!b.default) - Number(!!a.default));
-    const main = accounts.find((a) => a.status === "connected") || accounts[0] || null;
+    const main = accounts.find(works) || accounts[0] || null;
     return { p, cli, accounts, main, info: accounts.find((a) => a.cli_info?.version)?.cli_info || null, keys: p.keys || [] };
   }
   // The row's CLI version and, when a newer one exists, a button that installs it (POST /v1/providers/cli_update).
@@ -596,13 +621,13 @@ window.ArkismModels = (ctx) => {
   // 계정: every login of this agent's CLI. 사용 중 = the default one, 다음 차례 = another signed-in one, 안 씀 = signed out.
   function agentAccounts(src, title) {
     const c = el("section", "ag-card");
-    const live = src.accounts.filter((a) => a.status === "connected").length;
+    const live = src.accounts.filter(works).length;
     const head = el("div", "ag-card-head");
     head.append(el("strong", "", "계정"), el("small", "", src.accounts.length ? `${src.accounts.length}개 중 ${live}개 사용` : ""));
     c.append(head);
     const list = el("div", "ag-accounts");
     for (const a of src.accounts) {
-      const on = a.status === "connected";
+      const on = works(a);
       const row = el("div", `ag-account${on ? "" : " off"}`);
       const mark = el("span", `ag-check${on ? " on" : ""}`);
       if (on) mark.append(icon("check"));
@@ -614,7 +639,7 @@ window.ArkismModels = (ctx) => {
       name.append(top);
       const windows = a.quotas?.length ? a.quotas : a.quota ? [a.quota] : [];
       if (on && windows.length) { const qs = el("div", "ag-quotas"); windows.slice(0, 2).forEach((q) => qs.append(quotaMini(q))); name.append(qs); }
-      else if (!on) name.append(el("small", "ag-account-warn", a.status === "expired" ? "다시 로그인해 주세요" : "로그인 필요"));
+      else if (!on) name.append(el("small", "ag-account-warn", a.status === "expired" ? "다시 로그인해 주세요" : a.status === "connected" ? REGION : "로그인 필요"));
       const inUse = on && a === src.main; // the default login, else the first signed-in one
       let pillText = "안 씀";
       if (on) pillText = inUse ? "사용 중" : "다음 차례";
@@ -671,7 +696,7 @@ window.ArkismModels = (ctx) => {
     const tr = (x) => (window.ArkismI18n ? window.ArkismI18n.translate(x) : x);
     const g = el("optgroup"); g.label = p.name; g.logo = logo(p); g.dataset.badges = p.badges.join(",");
     for (const m of p.models) {
-      const o = Object.assign(el("option", "", m), { value: valueOf(m) });
+      const o = Object.assign(el("option", "", bare(m)), { value: valueOf(m) });
       o.dataset.hint = p.name;
       o.dataset.badges = g.dataset.badges;
       o.dataset.tag = tr(window.ArkismBrand?.kindLabel(m) || "");
@@ -690,20 +715,20 @@ window.ArkismModels = (ctx) => {
     globalThis.ArkismModelPick.fill(sel, groups, { current, group: modelGroup, onConnect: toAgents });
     sel.addEventListener("change", async () => {
       const { provider, model, via } = parsePick(sel.value, groups);
-      const from = groups.find((p) => p.id === provider)?.name;
+      const from = groups.find((p) => p.id === provider && p.models.includes(model))?.name, name = bare(model);
       sel.disabled = true;
       try {
         publish((await request("/v1/providers/assist_model", { method: "POST", body: JSON.stringify({ scope: state.scope, model, ...(provider ? { provider } : {}), ...(via ? { via } : {}) }) })).providers);
-        notice(!model ? "AI 도움은 서버 기본 모델로 답해요." : from ? `AI 도움은 이제 ${from}의 ${model}로 답해요.` : `AI 도움은 이제 ${model}로 답해요.`);
+        notice(!model ? "AI 도움은 서버 기본 모델로 답해요." : from ? `AI 도움은 이제 ${from}의 ${name}로 답해요.` : `AI 도움은 이제 ${name}로 답해요.`);
         render(false);
       } catch (e) { notice(errText(e)); sel.value = current; } finally { sel.disabled = false; }
     });
     return sel;
   }
   // Providers no agent runs on (직접 추가 ones, or a reported provider whose agent is not listed): 설정 › 에이전트 shows them as their own rows.
-  const looseProviders = (covered) => providers().filter((p) => !covered.has(p.id) && (isCustom(p.id) || p.custom || (p.accounts || []).length || (p.keys || []).length || (p.models || []).length));
+  const looseProviders = (covered) => providers().flatMap(programs).filter((p) => !covered.has(rowKey(p)) && (isCustom(p.id) || p.custom || (p.accounts || []).length || (p.keys || []).length || (p.models || []).length));
   // Such a provider's detail: its accounts (names, limits, CLI), keys and the full model list with 모델 추가.
-  const providerDetail = (p) => [accountsCard(p), keysSection(p), modelsCard(p)];
+  const providerDetail = (p) => [accountsCard(p), ...(p.cli === "agy" ? [] : [keysSection(p)]), modelsCard(p)];
   // Above 설정 › 에이전트: an older server without the providers report, or a runner that has not reported yet.
   function notices() {
     if (state.data.providers === null) return [el("p", "pg-hint", "이 서버는 아직 계정·모델 정보를 보내지 않아요. 서버를 새 버전으로 바꾸면 보여요.")];
@@ -994,5 +1019,5 @@ window.ArkismModels = (ctx) => {
     (p.custom ? base : key).focus();
   }
 
-  return { openAccountHelp, canAppLogin, load, publish, providers, usable, toAgents, looseProviders, providerDetail, notices, addProvider, enabledModels, enabledByProvider, pickerGroups, modelGroup, assistPicker, openKeyDialog, agentSource, cliBadge, planName, subscriptionLabel, agentAccounts, agentKeys, modelsCard, logo };
+  return { REGION, rowKey, openAccountHelp, canAppLogin, load, publish, providers, usable, toAgents, looseProviders, providerDetail, notices, addProvider, enabledModels, enabledByProvider, pickerGroups, modelGroup, assistPicker, openKeyDialog, agentSource, cliBadge, planName, subscriptionLabel, agentAccounts, agentKeys, modelsCard, logo };
 };

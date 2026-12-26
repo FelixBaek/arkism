@@ -3,13 +3,13 @@
 // 기억을 뽑을 모델이 안 될 때 홈 맨 위와 상태 카드에 뜨는 쉬운 말 한 장.
 (function (root) {
   "use strict";
-  const CLI_NAME = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" };
+  const CLI_NAME = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", agy: "Antigravity" };
   const cliName = (cli) => CLI_NAME[cli] || cli || "에이전트";
 
   // The extractor failures extractorIssue explains, as analysis_run.error/reason or extractor.state carries them;
   // action is the one button: login (로그인하기), model (다른 모델 고르기), retry (다시 시도) or server (자세히: an API
   // model's address, protocol and name come from the server's client.env; its key never does, client.go refuses it there).
-  const EXTRACTOR_CODES = ["extractor_missing", "login_needed", "extractor_exit_", "extractor_no_json", "extractor_no_key", "TimeoutExpired",
+  const EXTRACTOR_CODES = ["extractor_missing", "login_needed", "extractor_region", "extractor_exit_", "extractor_no_json", "extractor_no_key", "TimeoutExpired",
     "review_api_not_configured", "review_api_bad_base_url", "review_api_bad_protocol", "review_api_unreachable", "review_api_no_json", "review_api_http_"];
   /** @returns {[string, string, string]} */
   function apiIssue(why) {
@@ -34,6 +34,8 @@
     const code = String(run?.error || run?.reason || "");
     const name = cliName(x?.cli);
     const fix = (title, text, short, action) => ({ title, text, short, action, code });
+    if (code.startsWith("extractor_region")) // first: the state is then that of the model which answers instead, and it cannot either
+      return fix("이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요", "다른 회사의 모델을 고르면 대화에서 기억 후보를 다시 뽑아요.", "이 지역에서 못 씀", "model");
     if (x?.state === "missing" || code.startsWith("extractor_missing"))
       return fix("기억을 뽑을 프로그램이 없어요", `${name}를 찾지 못해 대화에서 기억 후보를 뽑지 못해요. Claude Code나 Codex를 설치하고 로그인하거나, 다른 모델을 고르세요.`, "프로그램 없음", "login");
     if (x?.state === "login_needed")
@@ -53,7 +55,7 @@
 
   // install-arkism's record (agents-setup.json): the ids of the agents that are linked now (connected), where the backup
   // of the changed files is, and the settings files it could not edit (skipped).
-  const AGENT_NAME = { claude_code: "Claude Code", claude_desktop: "Claude Desktop", codex: "Codex", gemini: "Gemini CLI", grok: "Grok", zcode: "ZCode", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent", deepseek: "DeepSeek" };
+  const AGENT_NAME = { claude_code: "Claude Code", claude_desktop: "Claude Desktop", codex: "Codex", gemini: "Gemini CLI", antigravity: "Antigravity", grok: "Grok", zcode: "ZCode", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent", deepseek: "DeepSeek" };
   function inventoryStatus(state, now = Date.now()) {
     const stamp = Date.parse(state.data.tools?.collected_at);
     if (state.loadError || !Number.isFinite(stamp) || stamp > now + 60000) {

@@ -122,7 +122,7 @@ export function startApp() {
   };
   // Runtimes the skill router knows. Logos come from the agent logo set in the design file.
   const AGENTS = [["claude_code", "Claude Code", "img:claude.svg"], ["codex", "Codex", "sym:a-codex"], ["zcode", "ZCode", "sym:a-zcode"],
-    ["gemini", "Gemini CLI", "sym:a-gemini"], ["grok", "Grok", "sym:a-grok"], ["opencode", "OpenCode", "sym:a-opencode"], ["cursor", "Cursor", "sym:a-cursor"], ["hermes", "Hermes Agent", "sym:a-hermes"]];
+    ["gemini", "Gemini CLI", "sym:a-gemini"], ["antigravity", "Antigravity", "sym:a-gemini"], ["grok", "Grok", "sym:a-grok"], ["opencode", "OpenCode", "sym:a-opencode"], ["cursor", "Cursor", "sym:a-cursor"], ["hermes", "Hermes Agent", "sym:a-hermes"]];
   function agentLogo(spec, name) {
     const tile = el("span", "agent-tile");
     tile.title = name;
@@ -156,7 +156,7 @@ export function startApp() {
   }
   const skillAgents = () => [...shownAgents(), ...WEB_AGENTS.filter(([k]) => webSeen.keys.has(k))];
   // An agent the minute report says is not installed: nothing to fix, so 홈 and the status card leave it out.
-  const missingAgent = (key) => (state.data.tools?.agents || []).some((a) => a.id === key && a.found === false);
+  const missingAgent = (key) => pages.missingAgent(key);
   const presentAgents = () => shownAgents().filter(([k]) => !missingAgent(k));
   const extractorIssue = () => window.ArkismHomeStart.extractorIssue(state.data.tools); // 기억 뽑을 모델 (home-start.js)
   const agentName = (key) => (AGENTS.find(([k]) => k === key) || [key, key])[1];
@@ -177,7 +177,7 @@ export function startApp() {
       }
     }
   }
-  const ORIGINS = { "claude-code": "Claude Code", claude_code: "Claude Code", codex: "Codex", zcode: "ZCode", gemini: "Gemini CLI", grok: "Grok", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent", muse: "Meta Muse", deepseek: "DeepSeek",
+  const ORIGINS = { "claude-code": "Claude Code", claude_code: "Claude Code", codex: "Codex", zcode: "ZCode", gemini: "Gemini CLI", antigravity: "Antigravity", "antigravity-cli": "Antigravity", grok: "Grok", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent", muse: "Meta Muse", deepseek: "DeepSeek",
     pickle: "Pickle", openclaw: "OpenClaw", openhands: "OpenHands", copilot: "GitHub Copilot", windsurf: "Windsurf", cline: "Cline", roocode: "Roo Code", kilocode: "Kilo Code",
     amp: "Amp", goose: "Goose", devin: "Devin", manus: "Manus", kiro: "Kiro", junie: "Junie", trae: "Trae", qoder: "Qoder", perplexity: "Perplexity", grokbot: "Grok Bot" };
 
