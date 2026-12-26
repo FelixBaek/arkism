@@ -69,6 +69,7 @@ type daemonWorkerStep struct {
 	nextConnectorSync        time.Time
 	nextBackupExpiry         time.Time
 	nextFileCleanup          time.Time
+	nextArchiveKeep          time.Time
 	cleanedFiles             string // where the file cleanup goes on
 }
 
@@ -134,6 +135,7 @@ func (w *daemonWorkerStep) run(ctx context.Context) {
 	}
 	w.connectorPass(op)
 	w.fileCleanup(op)
+	w.archiveKeep(op)
 	w.backupExpiry(op)
 	slog.Debug("memory worker iteration")
 	drainWorkerJobs(op, workerDrainBudget, func(ctx context.Context) error { return w.service.WorkOnce(ctx, w.token) })
@@ -204,6 +206,17 @@ func (w *daemonWorkerStep) fileCleanup(op context.Context) {
 	if w.cleanedFiles = next; next == "" {
 		w.nextFileCleanup = time.Now().Add(time.Hour)
 	}
+}
+
+// archiveKeep keeps, at start and hourly, the conversations that active memories come from.
+func (w *daemonWorkerStep) archiveKeep(op context.Context) {
+	if w.recovery || time.Now().Before(w.nextArchiveKeep) {
+		return
+	}
+	if _, err := w.service.KeepCitedArchives(op); err != nil {
+		slog.Warn("conversations of memories not all kept; retried next hour")
+	}
+	w.nextArchiveKeep = time.Now().Add(time.Hour)
 }
 
 // backupExpiry completes, at start and hourly, the deletions that wait until no backup holds the deleted

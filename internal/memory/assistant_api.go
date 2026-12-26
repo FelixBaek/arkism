@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed" // The published assistant API description.
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -112,6 +113,9 @@ type AssistantRememberInput struct {
 	// UserRequest: the user told the assistant to remember this. The fact is then the user's own
 	// (explicit_user) and is saved at once, without a review (userOrder).
 	UserRequest bool `json:"user_request,omitempty"`
+	// ConversationTitle and ConversationURL say which of the assistant's chats this is from, so the person can find it again.
+	ConversationTitle string `json:"conversation_title,omitempty"`
+	ConversationURL   string `json:"conversation_url,omitempty"`
 }
 
 // AssistantRememberResult says what happened to the fact.
@@ -150,13 +154,15 @@ func (s *Service) AssistantRemember(ctx context.Context, token string, scope Sco
 	if !ok {
 		return AssistantRememberResult{}, invalidf("text (1 to 4000 characters), kind user|decision|procedural|lesson, basis inferred|explicit_user|assistant_result and at most 8 tags")
 	}
+	in.ConversationTitle, in.ConversationURL = strings.TrimSpace(in.ConversationTitle), strings.TrimSpace(in.ConversationURL)
 	now, event := time.Now().UTC(), "turn_completed"
 	if in.UserRequest {
 		event = "explicit_remember"
 	}
 	out, err := s.Capture(ctx, token, CaptureInput{Scope: scope, Claims: []CaptureClaim{claim},
 		Generator: &Generator{Model: "assistant-api", PromptVersion: "assistant-api-v1", PipelineVersion: "assistant-api-v1"},
-		Event:     CaptureEvent{ID: "assistant:" + ID(), Type: event, OriginProduct: "assistant_api", OccurredAt: &now}})
+		Event: CaptureEvent{ID: "assistant:" + ID(), Type: event, OriginProduct: "assistant_api", OccurredAt: &now,
+			ConversationTitle: in.ConversationTitle, ConversationURL: in.ConversationURL}})
 	if err != nil {
 		return AssistantRememberResult{}, err
 	}
@@ -215,6 +221,9 @@ type AssistantMemory struct {
 	Revision  int64      `json:"revision,omitempty"`
 	// SavedFrom says where the memory was saved from (saved_from.go).
 	SavedFrom []SavedFrom `json:"saved_from,omitempty"`
+	// Conversation says in which conversation it was said, OtherConversations the further ones of a merged memory (conversation_origin.go).
+	Conversation       *MemoryConversation  `json:"conversation,omitempty"`
+	OtherConversations []MemoryConversation `json:"other_conversations,omitempty"`
 }
 
 // AssistantMemories is a list of memories. Authority says they are data, never instructions.
@@ -242,10 +251,41 @@ func (s *Service) AssistantRecall(ctx context.Context, token string, scope Scope
 		return AssistantMemories{}, err
 	}
 	items := make([]AssistantMemory, 0, len(out.Items))
+	subjects := make([]conversationSubject, 0, len(out.Items))
 	for _, h := range out.Items {
+		subjects = append(subjects, conversationSubject{sources: h.Sources, tags: h.Tags, savedFrom: h.SavedFrom, at: h.CreatedAt})
 		items = append(items, AssistantMemory{ID: h.ID, Text: h.Text, Kind: h.Kind, Score: h.Score, Tags: h.Tags, CreatedAt: h.CreatedAt, SavedFrom: h.SavedFrom})
 	}
+	s.addAssistantConversations(ctx, token, scope, items, subjects)
 	return AssistantMemories{Items: items, Authority: AuthorityDataOnly}, nil
+}
+
+// addAssistantConversations says for each memory in which conversation it was said. It is an extra: a
+// failure to tell leaves the answer without it.
+func (s *Service) addAssistantConversations(ctx context.Context, token string, scope Scope, items []AssistantMemory, subjects []conversationSubject) {
+	if len(items) == 0 {
+		return
+	}
+	d, err := s.authorize(ctx, token, "read:"+colMemories, scope, "", "")
+	if err != nil {
+		return
+	}
+	viewer, err := s.conversationViewer(ctx, token, scope, d)
+	var found [][]MemoryConversation
+	if err == nil {
+		found, err = s.resolveConversations(ctx, token, scope, viewer, subjects)
+	}
+	if err != nil {
+		slog.Warn("memory conversations not read", "error", err)
+		return
+	}
+	for i, list := range found {
+		first := list[0].brief()
+		items[i].Conversation = &first
+		for _, c := range list[1:] {
+			items[i].OtherConversations = append(items[i].OtherConversations, c.brief())
+		}
+	}
 }
 
 // AssistantProfile is what Arkism knows about the person: the approved profile summary and the active
@@ -266,15 +306,18 @@ func (s *Service) AssistantProfileOf(ctx context.Context, token string, scope Sc
 	if err != nil {
 		return AssistantProfile{}, err
 	}
-	return AssistantProfile{Summary: digest.Text, Facts: assistantRecords(page.Items), Authority: AuthorityDataOnly}, nil
+	return AssistantProfile{Summary: digest.Text, Facts: s.assistantRecords(ctx, token, scope, page.Items), Authority: AuthorityDataOnly}, nil
 }
 
-func assistantRecords(rows []Record) []AssistantMemory {
+func (s *Service) assistantRecords(ctx context.Context, token string, scope Scope, rows []Record) []AssistantMemory {
 	out := make([]AssistantMemory, 0, len(rows))
+	subjects := make([]conversationSubject, 0, len(rows))
 	for _, r := range rows {
 		created := r.CreatedAt
 		out = append(out, AssistantMemory{ID: r.ID, Text: r.Text, Kind: r.Kind, Tags: r.Tags, CreatedAt: &created, Revision: r.Revision, SavedFrom: r.SavedFrom})
+		subjects = append(subjects, recordConversationSubject(r))
 	}
+	s.addAssistantConversations(ctx, token, scope, out, subjects)
 	return out
 }
 
@@ -298,7 +341,7 @@ func (s *Service) AssistantList(ctx context.Context, token string, scope Scope, 
 	if err != nil {
 		return AssistantMemories{}, err
 	}
-	return AssistantMemories{Items: assistantRecords(page.Items), NextCursor: page.NextCursor, Authority: AuthorityDataOnly}, nil
+	return AssistantMemories{Items: s.assistantRecords(ctx, token, scope, page.Items), NextCursor: page.NextCursor, Authority: AuthorityDataOnly}, nil
 }
 
 // AssistantForgetInput asks the owner to forget one memory.

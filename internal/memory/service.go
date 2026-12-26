@@ -218,6 +218,8 @@ type CreateInput struct {
 	derivedFrom []string
 	// savedFrom: server-owned, the saved-from label a capture or dream run claims (savedFromFor decides).
 	savedFrom []SavedFrom
+	// conversation: server-owned, the conversation a capture says it comes from; sources only.
+	conversation *SourceConversation
 	// anySourceRef reuses a live source with the same text whatever document it was stored for.
 	anySourceRef bool
 
@@ -705,7 +707,7 @@ func (s *Service) create(ctx context.Context, token, col string, in CreateInput,
 	clean.capture = in.capture
 	clean.entityRelations = in.entityRelations // names were defended with the claim; a redacted end stops matching its entity
 	clean.derivedFrom = in.derivedFrom
-	clean.savedFrom = in.savedFrom
+	clean.savedFrom, clean.conversation = in.savedFrom, in.conversation
 	clean.anySourceRef = in.anySourceRef
 	in = clean
 	d, e := s.authorizeCreate(ctx, token, col, in, file)
@@ -731,6 +733,7 @@ func (s *Service) create(ctx context.Context, token, col string, in CreateInput,
 		return Record{}, e
 	}
 	if col == "sources" {
+		r.Conversation = in.conversation
 		r.TrustLevel = sourceTrustLevel(in.TrustLevel)
 		r.Sources = []SourceRef{sourceReference(r, "original")}
 		if file != nil {

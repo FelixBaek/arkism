@@ -17,11 +17,16 @@ var sessionArchiveDayChoices = []int{7, 30, 90}
 
 type SessionArchiveSettings struct {
 	Days int `json:"days" bson:"days"`
+	// KeepForMemories keeps a conversation past its days while a memory comes from it; on unless a person turned it off.
+	KeepForMemories bool `json:"keep_for_memories" bson:"-"`
+	NoKeep          bool `json:"-" bson:"no_keep,omitempty"`
 }
 
 type SessionArchiveSettingsInput struct {
 	Scope Scope `json:"scope"`
 	Days  int   `json:"days"`
+	// KeepForMemories left out keeps the present choice, as an app that does not know it does.
+	KeepForMemories *bool `json:"keep_for_memories,omitempty"`
 }
 
 // The choice covers the workspace and project, whichever user or agent saved the original.
@@ -30,17 +35,25 @@ func sessionArchiveSettingsKey(scope Scope) (Scope, string) {
 	return ws, "session-archive-settings:" + ContentHash(structuredText(ws))[:16]
 }
 
-// sessionArchiveTTL is the workspace's chosen window, or SessionArchiveTTL when none was saved.
-func sessionArchiveTTL(ctx context.Context, tx Tx, scope Scope) (time.Duration, error) {
+// sessionArchiveSettings is the workspace's choice, or the default when none was saved.
+func sessionArchiveSettings(ctx context.Context, tx Tx, scope Scope) (SessionArchiveSettings, error) {
 	ws, id := sessionArchiveSettingsKey(scope)
 	r, err := tx.Get(ctx, colSessionArchiveSettings, ws, id)
 	if errors.Is(err, ErrNotFound) || err == nil && r.SessionArchiveSettings == nil {
-		return SessionArchiveTTL, nil
+		return SessionArchiveSettings{Days: int(SessionArchiveTTL / (24 * time.Hour)), KeepForMemories: true}, nil
 	}
 	if err != nil {
-		return 0, err
+		return SessionArchiveSettings{}, err
 	}
-	return time.Duration(r.SessionArchiveSettings.Days) * 24 * time.Hour, nil
+	out := *r.SessionArchiveSettings
+	out.KeepForMemories = !out.NoKeep
+	return out, nil
+}
+
+// sessionArchiveTTL is how long the workspace keeps a conversation.
+func sessionArchiveTTL(ctx context.Context, tx Tx, scope Scope) (time.Duration, error) {
+	settings, err := sessionArchiveSettings(ctx, tx, scope)
+	return time.Duration(settings.Days) * 24 * time.Hour, err
 }
 
 func (s *Service) SessionArchiveSettings(ctx context.Context, token string, scope Scope) (SessionArchiveSettings, error) {
@@ -53,13 +66,13 @@ func (s *Service) SessionArchiveSettings(ctx context.Context, token string, scop
 	if _, err := s.authorize(ctx, token, "read:"+colSessionArchives, scope, "", ""); err != nil {
 		return SessionArchiveSettings{}, err
 	}
-	var ttl time.Duration
+	var out SessionArchiveSettings
 	err := s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
 		var e error
-		ttl, e = sessionArchiveTTL(ctx, tx, scope)
+		out, e = sessionArchiveSettings(ctx, tx, scope)
 		return e
 	})
-	return SessionArchiveSettings{Days: int(ttl / (24 * time.Hour))}, err
+	return out, err
 }
 
 // SetSessionArchiveSettings saves the retention window. Only a person may change it:
@@ -80,9 +93,17 @@ func (s *Service) SetSessionArchiveSettings(ctx context.Context, token string, i
 		return SessionArchiveSettings{}, ErrDenied
 	}
 	ws, id := sessionArchiveSettingsKey(in.Scope)
+	var settings SessionArchiveSettings
 	err = s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
 		now := time.Now().UTC().Truncate(time.Millisecond)
-		settings := SessionArchiveSettings{Days: in.Days}
+		var err error
+		if settings, err = sessionArchiveSettings(ctx, tx, in.Scope); err != nil {
+			return err
+		}
+		settings.Days = in.Days
+		if in.KeepForMemories != nil {
+			settings.KeepForMemories, settings.NoKeep = *in.KeepForMemories, !*in.KeepForMemories
+		}
 		r, err := tx.Get(ctx, colSessionArchiveSettings, ws, id)
 		if errors.Is(err, ErrNotFound) {
 			r = Record{ID: id, Scope: ws, Kind: "settings", Status: statusActive, Revision: 1, Text: "settings", SessionArchiveSettings: &settings,
@@ -101,7 +122,7 @@ func (s *Service) SetSessionArchiveSettings(ctx context.Context, token string, i
 	if err != nil {
 		return SessionArchiveSettings{}, err
 	}
-	return SessionArchiveSettings{Days: in.Days}, nil
+	return settings, nil
 }
 
 func sessionArchiveSettingsRoutes(mux routeRegistrar, s *Service) {

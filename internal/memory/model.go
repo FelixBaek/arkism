@@ -170,6 +170,8 @@ type Record struct {
 	ComparisonPlan           *SkillComparisonPlan `json:"comparison_plan,omitempty" bson:"comparison_plan,omitempty"`
 	MemoryTimeline           []MemoryState        `json:"-" bson:"memory_timeline,omitempty"`
 	ArchiveMessages          []ArchiveMessageRef  `json:"archive_messages,omitempty" bson:"archive_messages,omitempty"`
+	// Conversation is where a source was said (conversation_origin.go). JSON-silent: it is read only as a memory's conversation.
+	Conversation *SourceConversation `json:"-" bson:"source_conversation,omitempty"`
 
 	// Entities are the names the caller stated for a candidate (entity_labels.go EntityInput).
 	Entities []EntityInput `json:"entities,omitempty" bson:"entities,omitempty"`
