@@ -26,48 +26,80 @@ export function createConversationOrigin(deps) {
     const text = c.deleted ? "사람이 지운 대화라 원문이 없어요" : "대화 원문은 지워졌어요", at = day(c.expired_at);
     return at ? `${text} · ${at}` : `${text}.`;
   }
-  // The link an assistant gave to its own chat: opened outside, https only.
+  // The link an assistant gave to its own chat: opened outside, https only. The button names the site it goes to.
   function outside(c) {
-    if (!/^https:\/\//i.test(c.url || "")) return null;
-    const a = el("a", "btn ghost small", "원래 대화 열기"); a.href = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    if (!/^https:\/\//i.test(c.url || "") || !URL.canParse(c.url)) return null;
+    const a = el("a", "btn ghost small cv-link", "원래 대화 열기"); a.href = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.append(raw(el("span", "cv-host", new URL(c.url).hostname)));
     return a;
   }
   // One line for each conversation. view: {page: the box whose content gives way to the conversation, hide: a box out of the way meanwhile, back: where ← goes}
   function lines(list, view) {
     const box = el("div", "cv-list");
-    for (const c of list) {
-      const row = el("div", "cv-row"), where = el("div", "cv-where"), acts = el("div", "cv-acts"), say = note(c), link = outside(c);
-      const said = typed(c) && !c.known ? [] : [who(c), c.title || c.project].filter(Boolean), at = day(c.at), line = raw(el("p", "cv-line", said.join(" · ")));
-      if (at) line.append(said.length ? " · " : "", el("span", "cv-day", at));
-      if (said.length || at) where.append(line);
-      if (say) where.append(el("p", "cv-note", say));
-      if (link) acts.append(link);
-      if (c.full_text === "available" && c.archive_id) {
-        const open = button("대화 보기", "small", null, () => show(c, view, open));
-        acts.append(open);
-      }
-      row.append(where, ...(acts.childNodes.length ? [acts] : [])); box.append(row);
-    }
+    box.append(...list.map((c) => line(c, view)));
     return box;
+  }
+  function line(c, view) {
+    const row = el("div", "cv-row"), where = el("div", "cv-where"), acts = el("div", "cv-acts"), say = note(c), link = outside(c);
+    const said = typed(c) && !c.known ? [] : [who(c), c.title || c.project].filter(Boolean), at = day(c.at), text = raw(el("p", "cv-line", said.join(" · ")));
+    if (at) text.append(said.length ? " · " : "", el("span", "cv-day", at));
+    if (said.length || at) where.append(text);
+    if (say) where.append(el("p", "cv-note", say));
+    if (link) acts.append(link);
+    if (c.full_text === "available" && c.archive_id) {
+      const open = button("대화 보기", "small", null, () => show(c, view, open, row));
+      acts.append(open);
+    }
+    row.append(where, ...(acts.childNodes.length ? [acts] : []));
+    return row;
   }
 
   // The same nodes come back on ←, where they were: open 자세히, typed text and scroll stay.
-  function show(c, { page, hide, back }, trigger) {
+  function show(c, view, trigger, row) {
+    const { page, hide, back } = view;
     const kept = [...page.childNodes], tops = [];
     for (let n = page; n; n = n.parentElement) if (n.scrollTop) tops.push([n, n.scrollTop]);
     const root = el("section", "cv-read"), title = raw(el("h2", "cv-title", c.title || c.project || who(c) || day(c.at)));
     root.dataset.syncDirty = ""; // the ten-second refresh leaves the page alone while someone reads
-    const bar = el("div", "cv-bar"), link = outside(c);
-    bar.append(button(back, "ghost small", "arrow-left", () => {
+    const bar = el("div", "cv-bar"), acts = el("div", "cv-acts"), link = outside(c);
+    const leave = (to) => {
       page.replaceChildren(...kept); if (hide) hide.hidden = false;
       for (const [n, top] of tops) n.scrollTop = top;
-      trigger.focus({ preventScroll: true });
-    }), ...(link ? [link] : []));
-    root.append(bar, title, raw(el("p", "meta", [c.title || c.project ? who(c) : "", c.title && c.project, day(c.at)].filter(Boolean).join(" · "))));
+      to.focus({ preventScroll: true });
+    };
+    const erase = button("대화 지우기", "ghost small", "trash", () => { ask.hidden = false; erase.hidden = true; no.focus(); });
+    const { ask, no } = eraser(c, () => { ask.hidden = true; erase.hidden = false; erase.focus(); }, () => {
+      const gone = line(c, view); gone.tabIndex = -1;
+      row.replaceWith(gone); leave(gone);
+    });
+    acts.append(...(link ? [link] : []), erase);
+    bar.append(button(back, "ghost small", "arrow-left", () => leave(trigger)), acts);
+    root.append(bar, ask, title, raw(el("p", "meta", [c.title || c.project ? who(c) : "", c.title && c.project, day(c.at)].filter(Boolean).join(" · "))));
     if (hide) hide.hidden = true;
     page.replaceChildren(root);
     title.tabIndex = -1; title.focus({ preventScroll: true }); root.scrollIntoView?.({ block: "nearest" });
     reader(root, c);
+  }
+
+  // The question before a conversation is deleted, in the page itself. The server deletes every log of the session.
+  function eraser(c, cancel, done) {
+    const ask = el("div", "cv-ask"), failed = el("p", "cv-note"), acts = el("div", "cv-acts"), no = button("취소", "ghost small", null, cancel);
+    failed.setAttribute("role", "status");
+    const yes = button("지우기", "danger small", null, async () => {
+      no.disabled = yes.disabled = true; failed.textContent = "지우는 중…";
+      try {
+        const r = await post("/v1/usage/sessions/delete", { archive_ids: [c.archive_id] });
+        if (!r?.deleted?.includes(c.archive_id)) throw new Error("invalid_response");
+        Object.assign(c, { full_text: "expired", deleted: true, expired_at: new Date().toISOString(), title: "", project: "", archive_id: undefined, message: undefined });
+        if (ask.isConnected) done();
+      } catch (e) {
+        failed.textContent = /access_denied/.test(e?.message || "") ? "지울 권한이 없어요." : `지우지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
+        no.disabled = yes.disabled = false;
+      }
+    });
+    acts.append(no, yes); ask.hidden = true;
+    ask.append(el("strong", "", "이 대화를 지울까요?"), el("p", "cv-note", "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요."), failed, acts);
+    return { ask, no };
   }
 
   // 30 messages a page. "message" starts at the one the memory came from, "start" at the first, "more" goes on.

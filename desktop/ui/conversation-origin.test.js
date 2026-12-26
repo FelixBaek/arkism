@@ -61,7 +61,10 @@ test("one line says who, title or project, and the day, or what is missing", asy
 test("an assistant's own link opens outside, https only, and a title is never markup", async () => {
   const { api } = await setup(() => null), link = (url) => api.lines([{ ...said, url }], {}).querySelector("a");
   const a = link("https://assistant.example/chats/42");
-  assert.deepEqual([a.href, a.target, a.rel, a.textContent], ["https://assistant.example/chats/42", "_blank", "noopener noreferrer", "원래 대화 열기"]);
+  assert.deepEqual([a.href, a.target, a.rel, a.textContent], ["https://assistant.example/chats/42", "_blank", "noopener noreferrer", "원래 대화 열기assistant.example"]);
+  assert.equal(link("https://claude.ai@evil.example/chats/42").querySelector(".cv-host").textContent, "evil.example", "the site the link goes to, whatever stands before it");
+  const shown = await open(() => ({ authority: A, state: "active", items: [msg("user", "첫 줄", 1)] }), { ...said, url: "https://assistant.example/chats/42" });
+  assert.equal(shown.page.querySelector(".cv-bar .cv-host").textContent, "assistant.example");
   for (const url of ["http://assistant.example/", "javascript:alert(1)", "data:text/html,x", " https://x.example", ""]) assert.ok(!link(url), url);
   const marked = api.lines([{ ...said, title: "<img src=x onerror=alert(1)>" }], {});
   assert.ok(!marked.querySelector("img")); assert.match(marked.textContent, /<img src=x onerror=alert\(1\)>/);
@@ -99,6 +102,32 @@ test("대화 보기 opens at the message in the same place; from the start, furt
   assert.deepEqual(t.page.childNodes, [t.lines, t.kept], "the same nodes come back");
   assert.equal(t.hide.hidden, false); assert.equal(t.page.scrollTop, 40);
   assert.equal(document.activeElement, btn(t.page, "대화 보기"));
+});
+
+test("대화 지우기 asks in the page, deletes by the archive, and goes back to a line without a conversation", async () => {
+  let fails = new Error("access_denied");
+  const c = { ...said }, t = await open((path, body) => {
+    if (!path.endsWith("/delete")) return { authority: A, state: "active", items: [msg("user", "첫 줄", 1)], at_message: true };
+    if (fails) throw fails;
+    return { deleted: body.archive_ids, missing: [], archives: 1 };
+  }, c);
+  const ask = t.page.querySelector(".cv-ask"), deletes = () => t.calls.filter(([path]) => path.endsWith("/delete"));
+  assert.equal(ask.hidden, true);
+  btn(t.page, "대화 지우기").click();
+  assert.equal(ask.hidden, false); assert.equal(document.activeElement, btn(ask, "취소")); assert.equal(document.querySelectorAll("dialog").length, 0);
+  btn(ask, "취소").click();
+  assert.equal(ask.hidden, true); assert.equal(document.activeElement, btn(t.page, "대화 지우기")); assert.equal(deletes().length, 0);
+  btn(t.page, "대화 지우기").click(); btn(ask, "지우기").click(); await dom.flush();
+  assert.match(ask.textContent, /지울 권한이 없어요/); assert.equal(btn(ask, "지우기").disabled, false); assert.equal(c.full_text, "available");
+  fails = Object.assign(new Error("boom"), { status: 500 });
+  btn(ask, "지우기").click(); await dom.flush();
+  assert.match(ask.textContent, /지우지 못했어요 \(/);
+  fails = null; btn(ask, "지우기").click(); await dom.flush();
+  assert.deepEqual(deletes().at(-1), ["/v1/usage/sessions/delete", { scope: { workspace_id: "w" }, archive_ids: ["a1"] }]);
+  assert.deepEqual(t.page.childNodes, [t.lines, t.kept]); assert.equal(t.hide.hidden, false);
+  assert.match(t.lines.textContent, /^Claude Code · 3월 5일사람이 지운 대화라 원문이 없어요/);
+  assert.equal(btn(t.page, "대화 보기"), undefined);
+  assert.equal(document.activeElement, t.lines.querySelector(".cv-row"));
 });
 
 test("a message that is not found starts at the beginning and says so; one never named just starts there", async () => {

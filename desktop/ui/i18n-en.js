@@ -8203,3 +8203,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "기억이 있는 동안 그 대화를 지우지 않아요.": "A conversation now stays as long as its memory exists.",
   "이제 기억이 나온 대화도 기간이 지나면 지워요.": "Conversations that memories came from are now deleted after the period too.",
   "설정을 저장하지 못했어요.": "Couldn't save the setting." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "대화 지우기": "Delete conversation",
+  "이 대화를 지울까요?": "Delete this conversation?",
+  "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "The kept transcript is deleted and can't be restored. The agent's own files and what the memories say stay." });

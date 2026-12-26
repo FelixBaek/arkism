@@ -6514,7 +6514,10 @@
  "기간이 지나도 그 기억이 있는 동안은 지우지 않아요.": "Sie bleiben auch nach Ablauf erhalten, solange es die Erinnerung gibt.",
  "기억이 있는 동안 그 대화를 지우지 않아요.": "Ein Gespräch bleibt jetzt erhalten, solange es seine Erinnerung gibt.",
  "이제 기억이 나온 대화도 기간이 지나면 지워요.": "Auch Gespräche, aus denen Erinnerungen stammen, werden jetzt nach Ablauf gelöscht.",
- "설정을 저장하지 못했어요.": "Die Einstellung konnte nicht gespeichert werden."
+ "설정을 저장하지 못했어요.": "Die Einstellung konnte nicht gespeichert werden.",
+ "대화 지우기": "Gespräch löschen",
+ "이 대화를 지울까요?": "Dieses Gespräch löschen?",
+ "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Das gespeicherte Gespräch wird gelöscht und lässt sich nicht wiederherstellen. Die Originaldateien des Agents und der Inhalt der Erinnerungen bleiben."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

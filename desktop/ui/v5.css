@@ -284,6 +284,11 @@
 .cv-day { white-space: nowrap; }
 .cv-note { font: 400 calc(13px * var(--fs, 1))/1.6 var(--sans); color: var(--nc-muted); }
 .cv-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.cv-link { height: auto; min-height: 30px; flex-wrap: wrap; white-space: normal; }
+.cv-host { min-width: 0; overflow-wrap: anywhere; font-weight: 400; color: var(--nc-muted); } /* the whole name: a cut one could hide where the link goes */
+.cv-ask { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--nc-line); border-radius: 12px; }
+.cv-ask .cv-note:empty { display: none; }
+.cv-ask p { margin: 0; }
 .cv-kept:empty { display: none; }
 .cv-list + .cv-kept { margin-top: 8px; }
 .cv-read { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }

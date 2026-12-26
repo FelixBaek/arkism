@@ -6514,7 +6514,10 @@
  "기간이 지나도 그 기억이 있는 동안은 지우지 않아요.": "Vẫn được giữ sau thời hạn, chừng nào ký ức còn tồn tại.",
  "기억이 있는 동안 그 대화를 지우지 않아요.": "Giờ cuộc trò chuyện được giữ chừng nào ký ức còn tồn tại.",
  "이제 기억이 나온 대화도 기간이 지나면 지워요.": "Giờ các cuộc trò chuyện tạo ra ký ức cũng bị xóa khi hết thời hạn.",
- "설정을 저장하지 못했어요.": "Không lưu được cài đặt."
+ "설정을 저장하지 못했어요.": "Không lưu được cài đặt.",
+ "대화 지우기": "Xóa cuộc trò chuyện",
+ "이 대화를 지울까요?": "Xóa cuộc trò chuyện này?",
+ "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Cuộc trò chuyện đã lưu sẽ bị xóa và không thể khôi phục. Tệp gốc của tác nhân và nội dung ký ức vẫn còn."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

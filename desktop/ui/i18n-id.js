@@ -6514,7 +6514,10 @@
  "기간이 지나도 그 기억이 있는 동안은 지우지 않아요.": "Tetap disimpan setelah jangka waktunya selama memorinya masih ada.",
  "기억이 있는 동안 그 대화를 지우지 않아요.": "Percakapan kini disimpan selama memorinya masih ada.",
  "이제 기억이 나온 대화도 기간이 지나면 지워요.": "Percakapan asal memori kini juga dihapus setelah jangka waktunya.",
- "설정을 저장하지 못했어요.": "Tidak bisa menyimpan pengaturan."
+ "설정을 저장하지 못했어요.": "Tidak bisa menyimpan pengaturan.",
+ "대화 지우기": "Hapus percakapan",
+ "이 대화를 지울까요?": "Hapus percakapan ini?",
+ "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Percakapan yang disimpan akan dihapus dan tidak bisa dikembalikan. File asli agen dan isi memori tetap ada."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
