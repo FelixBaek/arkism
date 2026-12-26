@@ -35,10 +35,12 @@ import (
 //
 //	start, schedule, webhook  pass the trigger input through.
 //	ai         An agent CLI working with its tools: model (default the workflow's, then the engine's), fallback_model
-//	           (default the workflow's; does the step when the model fails, if the step only reads), effort
+//	           (default the workflow's; does the step when the model fails), effort
 //	           (default medium), persona (persona record id), instructions, goal (template, default "{{input}}"),
 //	           fence, done, cwd (template), timeout (default 20m), retries (0-3), access (read: look only;
 //	           write, the default: edit files inside cwd, which it then needs; full: the CLI's no-limits mode).
+//	           A step that may write is not started again, by retries or on the fallback model, once its tool has
+//	           started: it fails with effect_unknown.
 //	           Runs RUNNER run-node --json with {model, effort, instructions, task, cwd, access, timeout_s, once, skills} on stdin and reads {ok, output,
 //	           model, effort, cli, duration_ms, error}; ok=false fails the node. Output {output, model, effort,
 //	           cli, duration_ms}. With two or more port names on its outgoing edges (back edges too) the
@@ -68,7 +70,8 @@ import (
 //	loop       path (to a list in the input; empty means the input itself), concurrency (1-16, default 1).
 //	           Runs the one node directly after it once per item (ai, ai_once, code, http, github, notify or
 //	           only); that node and the loop both output the list of results. Only the
-//	           immediate next node repeats.
+//	           immediate next node repeats. An expert's money limit is checked before each item: the run then
+//	           waits with the results so far, and goes on with the other items after a yes.
 //	wait       duration (Go duration, ≤ 30 days). The run waits (kind wait) and resumes after resume_at,
 //	           also across engine restarts; output is the input.
 //	notify     channel (telegram|slack|email), to (destination name in notify.json, default "default"),
@@ -644,6 +647,10 @@ func (e *Engine) callAIOnce(ctx context.Context, s aiSpec, limit time.Duration) 
 		if err == nil {
 			err = failf("ai_output", "실행기가 JSON으로 답하지 않았어요")
 		}
+		var ne *nodeError
+		if !s.Once && s.Access != "read" && errors.As(err, &ne) && ne.code != "exec" {
+			return aiAnswer{Stopped: "effect_unknown"}, effectUnknown(errText(err))
+		}
 		return res, err
 	}
 	res.Backend = runTrace(res.Backend)
@@ -658,9 +665,18 @@ func (e *Engine) callAIOnce(ctx context.Context, s aiSpec, limit time.Duration) 
 		}
 	}
 	if !res.OK {
+		if res.Stopped == "effect_unknown" || res.Routed != nil && res.Routed.Stopped == "effect_unknown" {
+			return res, effectUnknown(res.Error)
+		}
 		return res, failf("ai_failed", "%s", clip(res.Error, 300))
 	}
 	return res, nil
+}
+
+// effectUnknown is the end of a step whose tool had started and gave no answer: nobody can tell what it changed, and
+// it may even be at work still.
+func effectUnknown(reason string) error {
+	return failf("effect_unknown", "이 단계가 답 없이 끝났어요. 이미 바꾼 것이 있을 수 있어 다시 하지 않았어요. 확인한 뒤 다시 실행해 주세요 (%s)", clip(reason, 300))
 }
 
 func intIn(s string, lo, hi, def int) int {
@@ -1152,37 +1168,82 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 	}
 	conc, _ := strconv.Atoi(n.Config["concurrency"])
 	conc = max(1, min(conc, 16))
-	if wait := x.askBudget(ctx, body, aiSpec{}); wait != nil {
-		return result{wait: wait}, nil
-	}
-	ctx = context.WithValue(ctx, budgetAskedKey{}, true)
 	round := x.state(n.ID).Runs
+	results, tokens := x.finishedItems(n.ID, len(items))
 	done := make([]result, len(items))
 	errs := make([]error, len(items))
 	sem := make(chan struct{}, conc)
+	var asked atomic.Pointer[Waiting]
 	var wg sync.WaitGroup
 	for i, item := range items {
-		wg.Add(1)
+		if results[i] != nil {
+			continue
+		}
 		sem <- struct{}{}
+		if asked.Load() != nil {
+			break
+		}
+		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
 			ctx := context.WithValue(ctx, loopItemKey{}, fmt.Sprintf("/%d/item%d", round, i))
 			done[i], errs[i] = e.execute(withCallLabel(ctx, fmt.Sprintf("item%d", i)), x, body, item)
+			x.pay(done[i].cost) // before the next item asks whether it may start
+			if done[i].wait != nil {
+				asked.Store(done[i].wait)
+			}
 		}()
 	}
 	wg.Wait()
-	results := make([]any, len(items))
-	res := result{out: results, also: map[string]any{body.ID: results}}
+	for i, r := range done {
+		if r.out != nil {
+			results[i] = r.out
+		}
+		tokens += r.tokens
+	}
+	res := result{out: results, tokens: tokens, also: map[string]any{body.ID: results}}
 	for i, err := range errs {
-		results[i], res.tokens, res.cost = done[i].out, res.tokens+done[i].tokens, res.cost+done[i].cost
-		if err != nil {
-			if flowCallControl(err) {
-				return result{}, err
-			}
-			return result{}, failf("loop_item", "item %d: %s", i, errText(err))
+		if flowCallControl(err) {
+			return result{}, err
+		} else if err != nil {
+			return res, failf("loop_item", "item %d: %s", i, errText(err))
 		}
 	}
+	if w := asked.Load(); w != nil {
+		return pausedLoop(res, w, results)
+	}
+	return res, nil
+}
+
+// finishedItems are the results a loop has already, with their tokens: those from before a person let it go over a
+// money limit. An item still to do is nil.
+func (x *runExec) finishedItems(id string, n int) ([]any, int64) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	st := x.state(id)
+	if items, ok := decodeStored(st.Output).([]any); ok && len(items) == n {
+		return items, st.Tokens
+	}
+	return make([]any, n), 0
+}
+
+// pausedLoop is a loop whose next item needs a person's yes. It waits with the results of the finished items. When
+// those are too long to be stored as a list, a yes could only pay for them again, so the loop stops here.
+func pausedLoop(res result, w *Waiting, results []any) (result, error) {
+	left := 0
+	for _, r := range results {
+		if r == nil {
+			left++
+		}
+	}
+	if left == len(results) {
+		return result{wait: w}, nil
+	}
+	if kept, ok := decodeStored(encodeStored(results)).([]any); !ok || len(kept) != len(results) {
+		return res, failf("budget", "돈 한도에 닿아 항목 %d개 중 %d개까지 하고 멈췄어요. 결과가 길어서 중간부터 이어서 할 수 없어요", len(results), len(results)-left)
+	}
+	res.wait, res.also = w, nil
 	return res, nil
 }
 

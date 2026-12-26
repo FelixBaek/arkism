@@ -81,15 +81,17 @@ func (x *runExec) calledExpert() string {
 	return ""
 }
 
-type budgetAskedKey struct{}
+// pay adds the cost of a finished loop item to what the run spent.
+func (x *runExec) pay(cost float64) {
+	x.mu.Lock()
+	x.spent += cost
+	x.mu.Unlock()
+}
 
-// askBudget is the question a person answers before a step may go over a money limit of its expert, of a worker or of
-// the expert the run answers for; nil when it may start. s is the step's call, whose instructions and task are the
-// least it costs. One yes covers the rest of the run, as in a meeting. A loop asks once, before its first item.
+// askBudget is the question a person answers before a step or a loop's next item may go over a money limit of its
+// expert, of a worker or of the expert the run answers for; nil when it may start. s is the call, whose instructions
+// and task are the least it costs. One yes covers the rest of the run, as in a meeting.
 func (x *runExec) askBudget(ctx context.Context, n Node, s aiSpec) *Waiting {
-	if ctx.Value(budgetAskedKey{}) != nil {
-		return nil
-	}
 	x.mu.Lock()
 	agreed, spent := x.budgetOK, x.spent
 	x.mu.Unlock()
@@ -157,8 +159,16 @@ func (x *runExec) loadBudget() {
 			continue
 		}
 		out := decodeStored(st.Output)
-		m, _ := out.(map[string]any)
-		model, _ := m["model"].(string)
+		model := ""
+		items, loop := out.([]any)
+		if !loop {
+			items = []any{out}
+		}
+		for _, item := range items {
+			m, _ := item.(map[string]any)
+			said, _ := m["model"].(string)
+			model = cmp.Or(model, said)
+		}
 		written := min(st.Tokens, prices.EstimateTokens(summaryOf(out)))
 		cost, _ := prices.Cost(cmp.Or(model, x.nodes[id].Config["model"], x.item.Crew.Model, x.e.DefaultModel), st.Tokens-written, written)
 		x.spent += cost * float64(max(1, st.Runs))
