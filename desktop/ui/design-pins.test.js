@@ -100,3 +100,8 @@ test("a skill keeps its badge and its use count on a phone", () => {
   const phone = css("v5.css").split("@media (max-width: 760px) {").slice(1).join("");
   assert.match(rule(phone, ".row.v4s-row:not(.v4k-row) > :is(.v4s-badge, .v4s-uses)"), /display: inline-flex/);
 });
+
+test("a tool's row on a phone starts at the left and keeps its switch at the right: its icon is not shown", () => {
+  assert.match(rule(css("v5.css"), ".cn-row-icon"), /display: none/);
+  assert.doesNotMatch(css("v4-connect.css"), /:has\(> \.cn-row-icon\)/, "room for an icon that is not there");
+});
