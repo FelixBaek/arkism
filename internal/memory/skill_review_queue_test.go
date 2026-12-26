@@ -1,12 +1,50 @@
 package memory
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+type skillReadCounter struct {
+	*fakeRepo
+	reads int
+}
+
+func (r *skillReadCounter) Get(ctx context.Context, col string, scope Scope, id string) (Record, error) {
+	if col == colSkills {
+		r.reads++
+	}
+	return r.fakeRepo.Get(ctx, col, scope, id)
+}
+
+// The app asks for the queue every few seconds, so the reads do not grow with the number of skills in it. A version
+// whose skill is gone is still listed, as one that can no longer be applied.
+func TestSkillDraftsReadTheirSkillsTogether(t *testing.T) {
+	c := canarySkillFixture(t)
+	repo := &skillReadCounter{fakeRepo: c.f.repo}
+	c.f.svc.Repo = repo
+	gone := c.proposed.Record
+	gone.ID, gone.SkillID = "gone-v1", "gone"
+	if err := c.f.repo.Insert(testCtx, colSkillVersions, gone); err != nil {
+		t.Fatal(err)
+	}
+	drafts, err := c.f.svc.ListSkillDrafts(testCtx, c.f.human, scopeA)
+	if err != nil || len(drafts.Items) != 2 {
+		t.Fatal(drafts, err)
+	}
+	for _, d := range drafts.Items {
+		if d.Stale != (d.SkillID == "gone") {
+			t.Fatalf("%+v", d)
+		}
+	}
+	if repo.reads != 0 {
+		t.Fatal("skills read one by one:", repo.reads)
+	}
+}
 
 // The review queue lists the candidate versions waiting for a person and then the live canary,
 // to people only.

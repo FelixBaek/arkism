@@ -3,7 +3,6 @@ package memory
 import (
 	"cmp"
 	"context"
-	"errors"
 	"net/http"
 	"sort"
 	"time"
@@ -112,15 +111,12 @@ func (s *Service) ListSkillDrafts(ctx context.Context, token string, scope Scope
 		return out, err
 	}
 	out.Truncated = len(rows) >= skillQueueScanMax
-	skills := map[string]Record{} // one read per skill, however many versions of it wait
+	skills, err := s.skillsOf(ctx, scope, rows)
+	if err != nil {
+		return out, err
+	}
 	for _, r := range rows {
-		skill, read := skills[r.SkillID]
-		if !read {
-			if skill, err = s.Repo.Get(ctx, colSkills, scope, r.SkillID); err != nil && !errors.Is(err, ErrNotFound) {
-				return out, err
-			}
-			skills[r.SkillID] = skill
-		}
+		skill := skills[r.SkillID]
 		item := SkillDraftItem{ID: r.ID, SkillID: r.SkillID, Revision: r.Revision, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, CreatedByType: r.CreatedByType,
 			Name: r.SkillID, Stale: !live(skill) || skill.ActiveVersion != r.BaseVersion}
 		if r.Analysis != nil {
@@ -130,6 +126,17 @@ func (s *Service) ListSkillDrafts(ctx context.Context, token string, scope Scope
 	}
 	sort.SliceStable(out.Items, func(i, j int) bool { return out.Items[i].CreatedAt.After(out.Items[j].CreatedAt) })
 	return out, nil
+}
+
+// skillsOf reads the skills these versions belong to, by id. The app asks for the queue every few seconds, so it reads
+// the skills of the space in pages, never one after the other.
+func (s *Service) skillsOf(ctx context.Context, scope Scope, versions []Record) (map[string]Record, error) {
+	skills := map[string]Record{}
+	if len(versions) == 0 {
+		return skills, nil
+	}
+	err := eachCatalogRecord(ctx, s.Repo, scope, colSkills, func(r Record) error { skills[r.ID] = r; return nil })
+	return skills, err
 }
 
 func skillReviewQueueRoutes(mux routeRegistrar, s *Service) {

@@ -17,9 +17,11 @@ import (
 
 const (
 	// Version changes with the rules, so a stored result of older rules is not taken for a new one.
-	Version      = "3"
+	Version      = "4"
 	MaxFileBytes = 1 << 20
 	MaxFiles     = 400
+	maxPiece     = 8192 // a longer line is read in pieces of at most this many bytes
+	pieceOverlap = 1024 // what a piece repeats of the one before, for a command that lies across the cut
 
 	Safe         = "SAFE"
 	Caution      = "CAUTION"
@@ -179,11 +181,8 @@ func Scan(rels []string, read func(string) []byte) []Finding {
 		}
 		isSkillMD := rel == "SKILL.md"
 		for i, line := range strings.Split(string(raw), "\n") {
-			if len(line) > 8192 {
-				line = line[:8192]
-			}
 			for _, r := range rules {
-				if !matches(r, line, isSkillMD) {
+				if !slices.ContainsFunc(pieces(line), func(p string) bool { return matches(r, p, isSkillMD) }) {
 					continue
 				}
 				f := Finding{r.category, r.pattern, r.severity, rel, i + 1}
@@ -196,6 +195,24 @@ func Scan(rels []string, read func(string) []byte) []Finding {
 	}
 	sort.SliceStable(out, func(a, b int) bool { return SeverityRank[out[a].Severity] < SeverityRank[out[b].Severity] })
 	return out
+}
+
+// pieces cuts a long line, at spaces where there are any: the end of a piece counts as the end of a command, and
+// "rm -rf ~/build" must not be read as "rm -rf ~/". A rule needs its words within one piece, as in a line of that length.
+func pieces(line string) []string {
+	var out []string
+	for len(line) > maxPiece {
+		end := maxPiece
+		if at := strings.LastIndexByte(line[maxPiece/2:maxPiece], ' '); at >= 0 {
+			end = maxPiece/2 + at
+		}
+		next := end - pieceOverlap
+		if at := strings.LastIndexByte(line[next-pieceOverlap:next], ' '); at >= 0 {
+			next += at - pieceOverlap
+		}
+		out, line = append(out, line[:end]), line[next:]
+	}
+	return append(out, line)
 }
 
 // matches reports whether rule r fires on line of a file (SKILL.md or not).

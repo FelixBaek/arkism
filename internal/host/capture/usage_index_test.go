@@ -2,6 +2,7 @@ package capture
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -90,6 +91,37 @@ func TestUsageClaudeCountsOneMessageOnceAcrossBlocksAndResumedFiles(t *testing.T
 	}
 	if usageFind(rows, "server|claude_code|s2") != nil { // nothing of its own to count
 		t.Fatal("s2 counted")
+	}
+}
+
+// A skill called by typing /name counts like one the agent called: the library offers unused skills for the trash.
+// The program's own commands, and a command that waits for its text at the end of the log, do not.
+func TestUsageClaudeCountsTypedSkills(t *testing.T) {
+	d := t.TempDir()
+	at := 0
+	user := func(meta bool, content any) map[string]any {
+		at++
+		return map[string]any{"type": "user", "isMeta": meta, "sessionId": "s1", "timestamp": fmt.Sprintf("2026-10-09T01:00:%02dZ", at), "message": map[string]any{"content": content}}
+	}
+	typed := func(name string) map[string]any {
+		return user(false, "<command-message>"+name+"</command-message>\n<command-name>/"+name+"</command-name>\n<command-args>now</command-args>")
+	}
+	body := []any{map[string]any{"type": "text", "text": "Base directory for this skill: /x\n\n# Notes"}}
+	caveat := user(true, "<local-command-caveat>Caveat: The messages below</local-command-caveat>")
+	usageWriteRows(t, filepath.Join(d, "a.jsonl"),
+		typed("meeting-notes"), user(true, body),
+		caveat, typed("clear"), user(false, "<local-command-stdout></local-command-stdout>"),
+		typed("exit"), caveat,
+		typed("office:notes"), user(true, body), user(true, "a second meta line"),
+		typed("meeting-notes"), user(true, body),
+		user(false, "/tmp/file is not a command"), user(true, body),
+		map[string]any{"type": "assistant", "sessionId": "s1", "timestamp": "2026-10-09T01:01:00Z", "message": map[string]any{"id": "m1", "model": "claude-opus-5-5",
+			"usage": map[string]any{"input_tokens": 10, "output_tokens": 5}, "content": []any{}}},
+		typed("cut-off"))
+	usageFake(t, []archiveRoot{{"claude_code", "server", d, "*.jsonl"}}, usageCodexIndex)
+	rows, _ := usageCollect(host.Obj{}, false, map[string]*usageFile{})
+	if got := canon(usageGet(usageFind(rows, "server|claude_code|s1"), "skills")); got != `{"meeting-notes":2,"office:notes":1}` {
+		t.Fatal(got)
 	}
 }
 
@@ -249,7 +281,7 @@ func TestUsageMainPlansAndWritesTheJSONCache(t *testing.T) {
 	if code := usageMain(nil, nil, &out, &errb); code != 0 || out.String() != `{"sessions": 0, "changed": 0, "sent": 0, "failed": 0}`+"\n" {
 		t.Fatal(code, out.String(), errb.String())
 	}
-	if _, err := os.Stat(filepath.Join(d, "state", "files-v3.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(d, "state", "files-v4.json")); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()

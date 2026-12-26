@@ -913,11 +913,8 @@ func providersRound(report bool) (int, error) {
 	return len(results), nil
 }
 
-// providersWatch runs forever: requests every interval, the inventory every reportEvery, old installs every minute.
-func providersWatch(interval, reportEvery time.Duration, stderr io.Writer) {
-	providersWatchUntil(interval, reportEvery, stderr, nil)
-}
-
+// providersWatchUntil runs until stop closes: requests every interval, the inventory every reportEvery, old installs
+// every minute.
 func providersWatchUntil(interval, reportEvery time.Duration, stderr io.Writer, stop <-chan struct{}) {
 	if !exists(host.RunnerTokenFile) && os.Getenv("ARKISM_CREW_ASSIST_TOKEN_FILE") == "" {
 		// The server takes answers from a service or an agent only: with the owner's token every one is lost.
