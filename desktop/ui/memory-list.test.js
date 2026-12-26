@@ -295,10 +295,19 @@ test("decide reviews once per item with an operation id and reports conflicts", 
   const body = JSON.parse(opts.body);
   assert.equal(body.action, "approve"); assert.equal(body.expected_revision, 3); assert.ok(body.operation_id);
   assert.equal(env.notices.at(-1), "기억으로 저장했어요.");
-  env.deps.reply = () => ({});
-  await api.decide({ id: "c2", revision: 1 }, "reject", "틀림");
-  assert.equal(JSON.parse(env.calls.at(-1)[1].body).reason, "틀림");
-  assert.equal(env.notices.at(-1), "버렸어요.");
+  // 버리기 is only prepared here (reviewInbox.mjs sends it): nothing goes out before send(), and it says what went wrong
+  const said = env.notices.length, before = env.calls.length, pinned = [];
+  let answer = async () => ({});
+  env.deps.pinned = () => (...a) => { pinned.push(a); return answer(); };
+  const send = api.dropper({ id: "c/2", revision: 1 }, "틀림");
+  env.state.scope = { workspace_id: "other" };
+  assert.deepEqual([pinned.length, env.calls.length], [0, before]);
+  assert.equal(await send(), "");
+  const dropped = JSON.parse(pinned[0][1].body);
+  assert.deepEqual([pinned[0][0], dropped.action, dropped.reason, dropped.expected_revision, dropped.scope], ["/v1/memory_candidates/c%2F2/review", "reject", "틀림", 1, { workspace_id: "w" }]);
+  answer = async () => { throw new Error("revision_conflict"); }; assert.match(await send(), /이미 처리됐거나/);
+  answer = async () => { throw new Error("boom"); }; assert.match(await send(), /^처리하지 못했어요 \(/);
+  assert.equal(env.notices.length, said);
   env.deps.reply = () => { throw new Error("revision_conflict"); };
   await api.decide({ id: "c3" }, "approve");
   assert.match(env.notices.at(-1), /이미 처리됐거나/);
@@ -349,7 +358,7 @@ test("a choice that got no answer is sent once more as the same operation; one o
   const { request } = createAppApi({ state: env.state, trimSlash: (x) => x, readJSON: (x) => { try { return JSON.parse(x); } catch { return null; } },
     tauri: { invoke: async (_, a) => { if (a.method === "GET") return { status: 200, body: JSON.stringify(rel) }; sent.push([a.base, JSON.parse(a.body)]); return review(); } } });
   env.deps.request = request;
-  const c = { id: "c1", conflict_id: "k1", revision: 4 }, lost = () => { throw "server_unreachable: connection closed"; }; // eslint-disable-line no-throw-literal
+  const c = { id: "c1", conflict_id: "k1", revision: 4 }, lost = () => { throw "server_unreachable: connection closed"; };
   const answers = (...list) => { sent = []; review = () => list.shift()(); }, ok = () => ({ status: 200, body: "{}" });
   answers(lost, ok);
   assert.equal(await api.resolveConflict(c, "new"), true);

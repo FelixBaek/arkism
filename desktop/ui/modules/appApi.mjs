@@ -68,6 +68,12 @@ export function createAppApi(deps) {
     return options.raw ? text : body; // raw: a file body (NDJSON download) the caller saves as is
   }
 
+  // The same request, tied to the server, account and space of now: for what is sent a little later, when another may be open.
+  function pinned() {
+    const state = { ...deps.state, connection: { ...deps.state.connection } }, open = () => deps.state.server === state.server && deps.state.token === state.token;
+    return createAppApi({ ...deps, state, heard: (...a) => { if (open()) deps.heard?.(...a); } }).request;
+  }
+
   // A model-backed call that outlived its request answers 202 with an operation to read: wait for it
   // here, so callers get the same result or the same coded error as a call that answered in time.
   async function later(location) {
@@ -84,6 +90,7 @@ export function createAppApi(deps) {
   }
 
   return {
+    get pinned() { return pinned; },
     get query() { return query; },
     get request() { return request; }
   };

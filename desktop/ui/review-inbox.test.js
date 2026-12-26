@@ -71,6 +71,8 @@ const press = async (root, label, ms = 60) => { later(); const b = btn(root, lab
 const chips = () => [...app.$$(".rv-chip")].map(text);
 const tab = async (label) => { [...app.$$(".rv-chip")].find((c) => text(c).startsWith(label)).click(); await app.settle(30); };
 const notice = () => text(app.$("#notice"));
+const undo = () => btn(app.$("#notice"), "되돌리기");
+const over = () => app.settle(6100); // the time of 되돌리기 after 버리기 runs out
 const posted = (path) => app.apiCalls.filter(([m, p]) => m === "POST" && p === path).map(([, , b]) => JSON.parse(String(b)));
 const last = (path) => posted(path).at(-1);
 const unfold = async (id) => { const d = card(id).querySelector(".rv-fold"); d.open = true; app.dom.fire(d, "toggle"); await app.settle(60); return card(id).querySelector(".rv-fold"); };
@@ -142,7 +144,7 @@ test("the slower things: a server that needs a sign-in counts once, and a counti
   off();
 });
 
-test("저장 and 버리기 are one press, the card leaves at once, and a refused decision brings it back with the reason", async () => {
+test("저장 is one press, the card leaves at once, and a refused decision brings it back with the reason", async () => {
   await show({ candidates: [cand("b1", { revision: 4 }), cand("b2"), cand("b3")] });
   const review = (id) => `/v1/memory_candidates/${id}/review`;
   let off = route("POST", review("b1"), () => fail(500, "boom"));
@@ -169,12 +171,103 @@ test("저장 and 버리기 are one press, the card leaves at once, and a refused
   off();
   assert.match(notice(), /이미 처리됐거나 다른 곳에서 바뀌었어요/);
   assert.deepEqual(ids(), ["b3"]);
-  off = takes("candidates", "POST", review("b3"));
-  await press(card("b3"), "버리기");
+});
+
+test("버리기 is one press that can be taken back for a while; only then is the server told, once", async () => {
+  await show({ candidates: [cand("n1", { revision: 4 }), cand("n2"), cand("n3")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, sent = (id) => posted(review(id)).length, count = () => [chips()[0], text(app.$('.nav-item[data-menu="home"] .nav-count'))];
+  const off = ["n1", "n2", "n3"].map((id) => takes("candidates", "POST", review(id)));
+  btn(card("n1"), "버리기").focus(); await press(card("n1"), "버리기");
+  assert.match(notice(), /^버렸어요\./); assert.ok(undo());
+  assert.deepEqual(ids(), ["n2", "n3"]); assert.equal(focused(), card("n2")); assert.deepEqual(count(), ["새 기억2", "2"]);
+  await refresh(); await app.settle(3000); // the server still has it, and it stays away all the same
+  assert.deepEqual([ids(), count(), sent("n1")], [["n2", "n3"], ["새 기억2", "2"], 0]);
+  undo().click(); await app.settle(60);
+  assert.deepEqual([ids(), count(), notice()], [["n1", "n2", "n3"], ["새 기억3", "3"], ""]);
+  assert.equal(focused(), card("n1"), "back where it was, with the focus");
+  await over(); await over();
+  assert.equal(sent("n1"), 0, "taken back is not sent at all");
+  // left alone: sent when the time is over
+  await press(card("n1"), "버리기"); await over();
+  assert.equal(notice(), ""); assert.equal(sent("n1"), 1);
+  assert.deepEqual([last(review("n1")).action, last(review("n1")).reason, last(review("n1")).expected_revision], ["reject", "Arkism 앱 검토에서 버림", 4]);
+  assert.deepEqual([ids(), count()], [["n2", "n3"], ["새 기억2", "2"]]);
+  await over(); assert.equal(sent("n1"), 1);
+  // the next decision ends it, and so does ×
+  await press(card("n2"), "버리기"); assert.equal(sent("n2"), 0);
+  await press(card("n3"), "버리기"); assert.deepEqual([sent("n2"), sent("n3")], [1, 0]);
+  assert.equal(cards().length, 0); assert.ok(undo(), "of the last one");
+  app.$("#notice .notice-close").click(); await app.settle(60); assert.equal(sent("n3"), 1);
+  await over(); assert.deepEqual([sent("n1"), sent("n2"), sent("n3")], [1, 1, 1]);
+  for (const o of off) o();
+});
+
+test("되돌리기 waits for whoever is on it, answers to Ctrl+Z, and is over when the person leaves the screen or the page", async () => {
+  await show({ candidates: ["o1", "o2", "o3", "o4", "o5"].map((id) => cand(id)), conflicted: [clash("o9", "r1")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, sent = (id) => posted(review(id)).length;
+  const off = [route("POST", /\/review$/, (a) => { drop("candidates", a.path.split("/")[3]); return ok({}); })];
+  await press(card("o1"), "버리기"); undo().focus(); await over();
+  assert.equal(sent("o1"), 0); assert.equal(focused(), undo());
+  undo().blur(); await app.settle(1100); assert.equal(sent("o1"), 1);
+  const key = (o) => app.document.dispatchEvent(new app.window.Event("keydown", { bubbles: true, cancelable: true, key: "z", ctrlKey: true, ...o }));
+  assert.ok(key(), "nothing to take back: the key is left alone");
+  await press(card("o2"), "버리기"); assert.match(undo().getAttribute("aria-keyshortcuts"), /Control\+Z/);
+  await tab("서로 다른 기억"); assert.ok(!key()); await app.settle(60);
+  assert.deepEqual([ids()[0], focused() === card("o2"), sent("o2")], ["o2", true, 0], "its own tab opens again");
+  await press(card("o3"), "고치기"); await press(card("o2"), "버리기"); card("o3").querySelector("textarea").focus();
+  assert.ok(key(), "in a text box it belongs to the text"); assert.ok(!card("o2"));
+  // another screen
+  home.go("skills"); await app.settle(80); assert.equal(sent("o2"), 1); assert.equal(notice(), "");
+  home.go("todo"); await app.settle(120);
+  // the page is hidden or closed
+  await press(card("o4"), "버리기"); app.dom.fire(app.window, "pagehide"); await app.dom.flush(10); assert.equal(sent("o4"), 1);
+  await app.settle(60); await press(card("o5"), "버리기");
+  Object.defineProperty(app.document, "hidden", { configurable: true, value: true }); app.dom.fire(app.document, "visibilitychange"); await app.settle(60); delete app.document.hidden;
+  assert.equal(sent("o5"), 1);
+  await over(); assert.deepEqual(["o1", "o2", "o4", "o5"].map(sent), [1, 1, 1, 1]);
+  for (const o of off) o();
+});
+
+test("a 버리기 that does not go through brings the memory back with the reason, also while the next one can be taken back", async () => {
+  await show({ candidates: [cand("p1"), cand("p2"), cand("p3")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`;
+  let off = route("POST", review("p1"), () => fail(503, "dependency_unavailable"));
+  await press(card("p1"), "버리기"); await over();
+  assert.match(notice(), /처리하지 못했어요 \(/); assert.deepEqual(ids(), ["p1", "p2", "p3"]); assert.equal(chips()[0], "새 기억3");
+  assert.match(text(card("p1").querySelector(".rv-warn")), /처리하지 못했어요 \(/);
+  assert.equal(posted(review("p1")).length, 1);
+  // refused while the next one is waiting: its 되돌리기 stays, the reason is told afterwards
+  await press(card("p1"), "버리기"); await press(card("p2"), "버리기", 120);
+  assert.ok(undo()); assert.deepEqual(ids(), ["p1", "p3"]); assert.match(text(card("p1")), /처리하지 못했어요/);
+  undo().click(); await app.settle(60);
+  assert.match(notice(), /처리하지 못했어요/); assert.deepEqual(ids(), ["p1", "p2", "p3"]); assert.equal(posted(review("p2")).length, 0);
   off();
-  assert.deepEqual([last(review("b3")).action, last(review("b3")).reason], ["reject", "Arkism 앱 검토에서 버림"]);
-  assert.equal(notice(), "버렸어요.");
-  assert.equal(cards().length, 0);
+  // no answer at all, and the person is on another screen by then: it is back when they return
+  off = route("POST", review("p1"), () => { throw new Error("server_unreachable: connection closed"); });
+  await press(card("p1"), "버리기"); assert.ok(!card("p1")); home.go("skills"); await app.settle(120);
+  assert.match(notice(), /처리하지 못했어요/); assert.equal(text(app.$('.nav-item[data-menu="home"] .nav-count')), "3");
+  home.go("todo"); await app.settle(120); assert.ok(card("p1")); off();
+  // changed elsewhere meanwhile: the new text was read by nobody, so it stays and is asked about
+  off = route("POST", review("p1"), (a) => { assert.equal(JSON.parse(a.body).expected_revision, 1); return fail(409, "revision_conflict"); });
+  await press(card("p1"), "버리기"); waits.candidates = [cand("p1", { revision: 2, text: "새로 바뀐 글" }), cand("p2")]; await over(); off();
+  assert.match(text(card("p1")), /다른 곳에서 바뀌었어요.*새로 바뀐 글/); assert.deepEqual(ids(), ["p1", "p2"]);
+  off = takes("candidates", "POST", review("p1")); await press(card("p1"), "저장", 120); off();
+  assert.ok(!card("p1"));
+});
+
+test("버리기 goes to the server, account and space it was pressed in, or nowhere", async () => {
+  await show({ candidates: [cand("z1"), cand("z2")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, sent = (id) => app.calls.filter(([cmd, a]) => cmd === "api" && a.path === review(id)).map(([, a]) => [a.token, JSON.parse(a.body).scope.project_id]);
+  const { token, scope } = home.state, off = route("POST", /\/review$/, () => fail(500, "boom"));
+  await press(card("z1"), "버리기");
+  home.state.token = "another"; home.state.scope = { ...scope, project_id: "elsewhere" }; // another account signs in; the app draws anew
+  home.render(false); await app.settle(120);
+  assert.deepEqual(sent("z1"), [[token, scope.project_id]]);
+  assert.equal(notice(), "", "its failure is no news of this account");
+  home.state.token = token; home.state.scope = scope; await over();
+  assert.equal(sent("z1").length, 1);
+  await show({ candidates: [cand("z1"), cand("z2")] }); assert.deepEqual(ids(), ["z1", "z2"], "still waiting where it was");
+  off();
 });
 
 test("고치기 turns the text into a box that keeps what was typed; unchanged text is saved as it is", async () => {
@@ -274,24 +367,22 @@ test("a memory changed elsewhere while it is being fixed shows its text of now b
   assert.equal(text(card("t2").querySelector(".rv-text")), "새로 들어온 글");
 });
 
-test("저장 취소 takes a saved memory back; a dropped one offers no way back, because the server has none", async () => {
-  await show({ candidates: [cand("u1"), cand("u2"), cand("u3")] });
-  const review = (id) => `/v1/memory_candidates/${id}/review`, undo = () => btn(app.$("#notice"), "저장 취소");
+test("저장 취소 takes a saved memory back", async () => {
+  await show({ candidates: [cand("u1"), cand("u2")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, unsave = () => btn(app.$("#notice"), "저장 취소");
   const saves = (id) => route("POST", review(id), () => { drop("candidates", id); return ok({ id, revision: 3, status: "active" }); });
-  const off = ["u1", "u2", "u3"].map(saves);
+  const off = ["u1", "u2"].map(saves);
   off.push(route("POST", "/v1/memories/u1/transition", () => ok({})), route("POST", "/v1/memories/u2/transition", () => fail(409, "revision_conflict")));
   await press(card("u1"), "저장", 120);
   assert.match(notice(), /^기억으로 저장했어요\./);
-  undo().click(); await app.settle(120);
+  unsave().click(); await app.settle(120);
   const back = last("/v1/memories/u1/transition");
   assert.deepEqual([back.status, back.expected_revision, back.scope], ["rejected", 3, home.state.scope]);
   assert.equal(notice(), "저장을 취소했어요. 「지운 기억」에서 되살릴 수 있어요.");
   await press(card("u2"), "고치기"); app.dom.type(card("u2").querySelector("textarea"), "고친 문장"); await press(card("u2"), "고쳐서 저장", 120);
   assert.match(notice(), /^고쳐서 저장했어요\./);
-  undo().click(); await app.settle(120);
+  unsave().click(); await app.settle(120);
   assert.equal(notice(), "저장을 취소하지 못했어요 (그사이 다른 곳에서 바뀌었어요). 기억 목록에서 지워 주세요.");
-  await press(card("u3"), "버리기", 120);
-  assert.equal(notice(), "버렸어요."); assert.equal(undo(), undefined);
   for (const o of off) o();
 });
 
@@ -336,6 +427,13 @@ test("the count follows a decision at once and is the same in the tab and in the
   assert.deepEqual([ids(), chips()[0], menu()], [["y1", "y2", "y3"], "새 기억5", "5"]);
   free(); hold = null; await app.settle(120);
   assert.deepEqual([chips()[0], menu()], ["새 기억5", "5"]);
+  // 버리기 counts at once, though the server's total has it until it is told
+  off.push(route("POST", "/v1/memory_candidates/y1/review", () => { left = left.slice(1); return ok({}); }));
+  await press(card("y1"), "버리기", 120); await refresh();
+  assert.deepEqual([ids(), chips()[0], menu(), left.length], [["y2", "y3"], "새 기억4", "4", 5]);
+  assert.match(text(app.$(".rv")), /정하면 다음 것이 이어서 나와요/);
+  await over(); await refresh();
+  assert.deepEqual([ids(), chips()[0], menu(), left.length], [["y2", "y3", "y4"], "새 기억4", "4", 4]);
   for (const o of off) o();
 });
 

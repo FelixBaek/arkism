@@ -569,8 +569,11 @@ export function startApp() {
   dialogKeys(document);
   (window.ArkismPopoutSetup ||= {}).dialogKeys = dialogKeys;
   // 알림 줄: 문구 하나와 닫기(×). 다른 화면으로 가도 지워진다.
-  // action: [label, run] adds one button to the message (되돌리기 right after a delete).
-  function notice(text, action) {
+  // action: [label, run] adds one button to the message (되돌리기 right after a delete). over: called once when that button is gone
+  // unpressed, whether by ×, by the next message or by leaving the screen.
+  let noticeOver = null;
+  function notice(text, action, over = null) {
+    const ended = noticeOver; noticeOver = null; ended?.();
     // An open window (dialog) covers the page, so its messages show inside that window instead.
     const doc = window.ArkismPopout?.current() || document; // the window the user is in: a popout's popup too
     const top = [...doc.querySelectorAll("dialog[open]")].pop();
@@ -591,8 +594,9 @@ export function startApp() {
     close.append(icon("x"));
     close.addEventListener("click", () => notice(""));
     n.append(el("span", "", text));
-    if (action) n.append(button(action[0], "small", null, () => { notice(""); action[1](); }));
+    if (action) n.append(button(action[0], "small", null, () => { noticeOver = null; notice(""); action[1](); }));
     n.append(close);
+    noticeOver = over;
   }
 
   // 알림 자리에 공통 상태 화면 하나 (Figma 198:3554, home-checks.js ArkismState.of), 닫기(×)는 그대로.
@@ -617,7 +621,7 @@ export function startApp() {
   let memoryFilterOwner = "";
   async function loadAll(verifiedCaps) {
     const owner = JSON.stringify([state.server, state.scope, state.token]);
-    if (memoryFilterOwner !== owner) state.tagsAll = [];
+    if (memoryFilterOwner !== owner) { state.tagsAll = []; inbox.over(); }
     memoryFilterOwner = owner;
     const g = ++state.connection.generation, t0 = performance.now();
     state.loading = true;
@@ -1176,7 +1180,9 @@ export function startApp() {
     crew: "FLOW 목록을 불러오지 못했어요", prompts: "프롬프트 목록을 불러오지 못했어요", designSystems: "디자인 시스템 목록을 불러오지 못했어요" };
   // A paged server list as a count (#465): its server total while more pages wait, "N+" without one, "—" when the list failed.
   function listCount(name, total) {
-    const more = !!collectionPaging.snapshot(name).cursor, rows = name === "conflicted" ? [...state.data.conflicted, ...state.data.pairs] : state.data[name];
+    const more = !!collectionPaging.snapshot(name).cursor;
+    let rows = name === "conflicted" ? [...state.data.conflicted, ...state.data.pairs] : state.data[name];
+    if (name === "candidates") ({ rows, total } = inbox.undecided(rows, total));
     return serverCount(state.listErrors[name] || state.loadError ? null : rows, { more, total: more ? total : null });
   }
   // Memories to look at again: the server's idle total, else the loaded rows ("N+" while more pages wait); "…" until use counts load, "—" when they failed.
@@ -1235,7 +1241,7 @@ export function startApp() {
         sub: "휴지통으로 옮기면 에이전트가 더 읽지 않아요", action: "휴지통으로", run: () => confirmBatch(unusedSkills, () => trashSkills(unusedSkills)), preview: unusedSkills.slice(0, 5).map((sk) => sk.name) },
       { id: "flaky", n: flaky.length, icon: "warning-circle", label: "자주 실패하는 스킬", title: fk ? `${fk.name} · ${ranKnown(fkUse)}번 중 ${fkUse.failures}번 실패` : "",
         sub: "스킬 내용이나 설정을 확인하세요", warn: true, action: "보기", go: ["skills", "all"], preview: flaky.slice(0, 5).map((sk) => sk.name) },
-      { id: "review", ...review, label: "새 기억 확인", warn: d.candidates.some((c) => (c.tags || []).includes("review:instruction_like")) },
+      { id: "review", ...review, label: "새 기억 확인", warn: inbox.undecided(d.candidates).rows.some((c) => (c.tags || []).includes("review:instruction_like")) },
       { id: "conflicted", ...conflicted, label: "서로 다른 기억", warn: true },
       { id: "changes", n: changesShown().length, label: "변경 제안" },
       { id: "notes", n: digests.noteItems().length, label: "AI 정리" },
@@ -1711,6 +1717,7 @@ export function startApp() {
     get relations() { return relations; },
     get render() { return render; },
     get renderDetail() { return renderDetail; },
+    get pinned() { return appApi.pinned; },
     get request() { return appApi.request; },
     get reviewOverdue() { return reviewOverdue; },
     get row() { return row; },
@@ -2002,7 +2009,7 @@ export function startApp() {
   }
   const inbox = createReviewInbox({ el, raw, button, state, render, notice, shortDate, agentOf, kindLabel, riskLabel, isRule, decideTidy, request: (...a) => appApi.request(...a), query: (...a) => appApi.query(...a),
     get digests() { return digests; }, get originals() { return originals; }, modelRecord: renderModelGeneration, tidy: maintenanceShown, changes: changesShown, tidyReason: TIDY_REASON,
-    decide: (...a) => memoryList.decide(...a), resolveConflict: (...a) => memoryList.resolveConflict(...a), fixMemory: (m, text) => memoryDetail.fixMemory(m, text),
+    decide: (...a) => memoryList.decide(...a), dropper: (...a) => memoryList.dropper(...a), settled: (n) => memoryList.settled(n), reload: () => memoryList.reloadMemories(), refresh: () => void syncVisible({ type: "decision" }), resolveConflict: (...a) => memoryList.resolveConflict(...a), fixMemory: (m, text) => memoryDetail.fixMemory(m, text),
     staleCandidates: () => memoryList.staleCandidates(), expireStale: (...a) => memoryList.expireStale(...a),
     counts: () => ({ new: listCount("candidates", state.candidateTotal).text, conflict: listCount("conflicted").text }) });
   const memoryDetail = createMemoryDetail({
@@ -2129,6 +2136,7 @@ export function startApp() {
   // 연결 끊기: nothing of the account stays behind the sign-in screen, neither its records nor the numbers in the menu.
   // Cleared by hand: render() asks the server for some counts, and there is no sign-in left to ask with.
   function forgetAccount() {
+    inbox.over();
     Object.assign(state, { data: emptyData(), selected: null, loading: true, loadError: "", listErrors: {}, ready: null, away: false, usage: new Map(), versions: new Map(), pending: new Map(),
       memoryTotals: null, candidateTotal: null, waitingTotals: null, skillTotal: null });
     for (const panel of Object.values(insight)) panel.reset(); // the last answer of 물어보기

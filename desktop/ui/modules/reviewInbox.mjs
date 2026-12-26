@@ -6,6 +6,7 @@ import { recordLevel } from "./recordLevels.mjs";
 
 const PAGE = 20;
 const HOLD = 700; // ms: a click right after cards moved or buttons changed is dropped, so a double click never decides what nobody has read
+const UNDO = 6000; // ms: 되돌리기 of 버리기
 const DROPPED = "Arkism 앱 검토에서 버림";
 const KINDS = [["new", "새 기억"], ["conflict", "서로 다른 기억"], ["tidy", "정리 제안"], ["change", "변경 제안"], ["note", "AI 정리"]];
 const ADVICE = { keep: "그대로 저장 추천", fix: "고쳐서 저장 추천", merge: "기존 기억에 합치기 추천", discard: "버리기 추천" };
@@ -30,6 +31,10 @@ export function createReviewInbox(deps) {
   const picks = new Map();   // candidate id → where it is used and when it happened, as picked so far
   const named = new Map();   // change proposal id → the record it names, {title, text} (undefined: loading, null: failed)
 
+  let held = null, owed = "";    // the new memory thrown away last, not sent yet · a failure to tell once its 되돌리기 is over
+  const dropping = new Set();    // thrown away here, not yet answered by the server: its own total still counts them
+  const missed = new Map();      // id → why its 버리기 did not go through
+
   const canDecide = () => !!deps.state.caps?.actions?.review_decide;
   const redraw = () => { if (deps.state.view === "todo" && !deps.state.selected) deps.render(false); };
   const drawn = () => [...document.querySelectorAll(".rv-card")];
@@ -38,7 +43,9 @@ export function createReviewInbox(deps) {
   const unfocused = () => !document.activeElement || document.activeElement === document.body;
   // The card itself takes the focus, never one of its buttons, and only when nothing else has it by now.
   function focusCard(card, scroll = true) {
-    if (!card || !unfocused()) return;
+    if (card && unfocused()) toCard(card, scroll);
+  }
+  function toCard(card, scroll = true) {
     card.focus({ preventScroll: true }); if (scroll) card.scrollIntoView?.({ block: "nearest" });
   }
   // The button that opened a box gets the focus back when the box is closed.
@@ -46,17 +53,17 @@ export function createReviewInbox(deps) {
   const back = (id, what) => { const card = cardOf(id); (card?.querySelector(`[data-opens="${what}"]`) || card)?.focus({ preventScroll: true }); };
 
   // Another account or space: nothing picked, typed or read for the earlier one is kept.
+  const who = () => JSON.stringify([deps.state.server, deps.state.scope, deps.state.token]);
   function mine() {
-    const who = JSON.stringify([deps.state.server, deps.state.scope, deps.state.token]);
-    if (who === owner) return;
-    owner = who; lead = wanted = ""; order = [];
-    for (const kept of [editing, gone, old, extra, folds, asking, picks, named]) kept.clear();
+    if (who() === owner) return;
+    owner = who(); over(); lead = wanted = owed = ""; order = [];
+    for (const kept of [editing, gone, old, extra, folds, asking, picks, named, dropping, missed]) kept.clear();
   }
 
   // Another screen asks for one item (its id, or the record itself): its tab opens and its card comes first.
   // One the loaded page does not hold is read on its own.
   function open(kind = "", item = "") {
-    mine();
+    mine(); over();
     const id = item?.id || item || "", d = deps.state.data;
     picked = kind; lead = wanted = id; shown = PAGE; if (id) pause();
     if (item?.id) extra.set(id, item);
@@ -79,18 +86,80 @@ export function createReviewInbox(deps) {
   // One card's work: its buttons rest while it runs, and the card leaves once it went through; the one that takes its place
   // gets the focus. A refused one comes back with what was typed. Answers whether it went through.
   async function run(id, work) {
-    const card = cardOf(id), at = drawn().indexOf(card), here = unfocused() || !!card?.contains(document.activeElement);
+    over(); missed.delete(id);
+    const next = nextTo(id), card = cardOf(id);
     card?.querySelectorAll(".rv-act button, .del-reason button").forEach((b) => { b.disabled = true; });
     gone.add(id);
     const ok = (await Promise.resolve().then(work).catch(() => false)) !== false;
-    if (ok) { for (const kept of [asking, editing, extra]) kept.delete(id); if (lead === id) lead = ""; }
+    if (ok) forget(id);
     else {
       if (extra.has(id)) await reread(id); // no list reload brings this one up to date
       gone.delete(id); asking.get(id)?.querySelectorAll("button").forEach((b) => { b.disabled = false; });
     }
-    redraw();
-    if (here) focusCard(cardOf(id) || drawn()[Math.min(at, drawn().length - 1)]);
+    redraw(); next();
     return ok;
+  }
+  const forget = (id) => { for (const kept of [asking, editing, extra]) kept.delete(id); if (lead === id) lead = ""; };
+  // Asked before a card is decided: the focus goes to it afterwards, or to the one in its place, when it was there or nowhere.
+  function nextTo(id) {
+    const card = cardOf(id), at = drawn().indexOf(card), here = unfocused() || !!card?.contains(document.activeElement);
+    return () => { if (here) focusCard(cardOf(id) || drawn()[Math.min(at, drawn().length - 1)]); };
+  }
+
+  // 버리기 of a new memory: the card leaves at once, and the server is told when the 되돌리기 in the message is gone: after a while,
+  // with the next decision, on another screen, account or server, or when the page closes. Sent once; a refused one comes back.
+  function discard(c) {
+    over(); missed.delete(c.id);
+    const next = nextTo(c.id), rec = { id: c.id, owner, send: deps.dropper(c, DROPPED), timer: 0 };
+    held = rec; gone.add(c.id); dropping.add(c.id);
+    redraw();
+    deps.notice("버렸어요.", ["되돌리기", () => takeBack(rec)], () => void finish(rec));
+    undoButton()?.setAttribute("aria-keyshortcuts", "Control+Z Meta+Z");
+    wait(rec, UNDO); next();
+  }
+  const undoButton = () => document.querySelector("#notice .btn");
+  // Someone who has the pointer or the focus on the message is about to press it: it stays until they leave it.
+  function wait(rec, ms) {
+    rec.timer = setTimeout(() => {
+      const n = document.querySelector("#notice");
+      if (n.contains(document.activeElement) || n.matches(":hover")) { wait(rec, 1000); return; }
+      tellOwed();
+    }, ms);
+  }
+  const tellOwed = () => { const text = owed; owed = ""; deps.notice(text); };
+  function takeBack(rec) {
+    if (held !== rec) return;
+    held = null; clearTimeout(rec.timer); dropping.delete(rec.id); gone.delete(rec.id);
+    picked = "new"; redraw();
+    const card = cardOf(rec.id); if (card) toCard(card);
+    if (owed) tellOwed();
+  }
+  // Ends the 되돌리기 that is still open, if any.
+  function over() { const rec = held; if (rec) { deps.notice(""); void finish(rec); } }
+  async function finish(rec) {
+    if (held !== rec) return;
+    held = null; clearTimeout(rec.timer);
+    const { id } = rec, why = await rec.send(), here = rec.owner === who();
+    dropping.delete(id);
+    if (why) gone.delete(id); else forget(id);
+    if (!here) return; // another account is open by now: this is no news of its own, and the memory still waits where it was
+    if (!why) { deps.settled(1); deps.refresh(); return; } // what is on screen already shows it gone
+    missed.set(id, why);
+    if (held) owed = why; else deps.notice(why); // the message on screen still has its 되돌리기
+    if (extra.has(id)) await reread(id);
+    if (deps.state.view === "todo") { redraw(); await deps.reload(); } else deps.render(false);
+  }
+  window.addEventListener("pagehide", over);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) over(); }); // a phone closes a hidden page without a word
+  document.addEventListener("keydown", (e) => {
+    if (!held || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !(e.key.toLowerCase() === "z" || e.code === "KeyZ")) return;
+    if (document.activeElement?.matches("input, textarea, select, [contenteditable=true]") || document.querySelector("dialog[open]")) return;
+    e.preventDefault(); undoButton()?.click();
+  });
+  // The new memories that still wait, for the counts: the loaded rows, and the server's total without those it has not heard about.
+  function undecided(rows, total = null) {
+    mine();
+    return { rows: rows.filter((c) => !gone.has(c.id)), total: total === null ? null : Math.max(0, total - dropping.size) };
   }
 
   // a value is a text, or [our words, the AI's own words]: only ours are translated
@@ -239,7 +308,7 @@ export function createReviewInbox(deps) {
     const fixed = !together && !drop && v.action === "fix" && v.text !== c.text && v.text;
     const warn = like ? SUSPECT
       : deps.isRule(c) ? "저장하면 AI가 매번 지키는 규칙이 돼요." : tags.includes("temporary") ? "이번만 쓰는 내용이에요. 저장해도 7일 뒤에 사라져요." : "";
-    const card = shell(c.id, "새 기억", [...meta(c), p.reach && p.reach !== reachOf(c) && REACH[p.reach]], warn,
+    const card = shell(c.id, "새 기억", [...meta(c), p.reach && p.reach !== reachOf(c) && REACH[p.reach]], missed.get(c.id), warn,
       !like && k.risk === "high" && [deps.riskLabel(c), k.risk_reasons?.join(" · ")], !like && drop && v.action === "discard" && ["AI는 버리는 게 좋다고 봤어요", v.reason]);
     if (editing.has(c.id)) return editor(c.id, card, c.text, (text) => deps.decide(c, ...(text === c.text ? ["approve", picksOf(c)] : ["edit_approve", { content: text, ...picksOf(c) }])));
     card.append(raw(el("p", "rv-text", c.text)));
@@ -247,7 +316,7 @@ export function createReviewInbox(deps) {
     card.append(...near.map((m) => quote(merge?.action === "skip" ? "이미 있는 같은 기억" : "이미 있는 비슷한 기억", m.text)));
     if (fixed) card.append(quote("AI가 고친 문장", fixed, true));
     if (!canDecide()) return close(card, more(c));
-    return close(card, act(button("버리기", drop ? "primary" : "ghost", null, () => run(c.id, () => deps.decide(c, "reject", DROPPED))), edit(c.id, c.text, fixed || c.text),
+    return close(card, act(button("버리기", drop ? "primary" : "ghost", null, () => discard(c)), edit(c.id, c.text, fixed || c.text),
       button(together ? "따로 저장" : fixed ? "그대로 저장" : "저장", together || drop || fixed ? "" : "primary", null, () => run(c.id, () => deps.decide(c, "approve", picksOf(c)))),
       together && button("하나로 합치기", "primary", null, () => run(c.id, () => merge.accept())),
       fixed && button("고친 문장 저장", "primary", null, () => run(c.id, () => deps.decide(c, "edit_approve", { content: fixed, ...picksOf(c) })))), more(c));
@@ -365,8 +434,8 @@ export function createReviewInbox(deps) {
     for (const c of [...d.candidates, ...d.conflicted]) extra.delete(c.id); // the loaded list knows it now, and knows when it is gone
     const all = { new: from("new", d.candidates), conflict: from("conflict", [...d.conflicted, ...d.pairs]), tidy: deps.tidy(), change: deps.changes(), note: deps.digests.noteItems() };
     // what is still in the loaded lists stays hidden after a decision; once the server dropped it, nothing of it is kept
-    const live = new Set(Object.values(all).flat().map(idOf));
-    for (const kept of [gone, folds, asking, picks, named]) for (const id of [...kept.keys()]) if (!live.has(id)) kept.delete(id);
+    const live = new Set([...Object.values(all).flat().map(idOf), ...dropping]);
+    for (const kept of [gone, folds, asking, picks, named, missed]) for (const id of [...kept.keys()]) if (!live.has(id)) kept.delete(id);
     return Object.fromEntries(Object.entries(all).map(([kind, items]) => {
       const left = items.filter((x) => !gone.has(idOf(x)));
       return [kind, [...left.filter((x) => idOf(x) === lead), ...left.filter((x) => idOf(x) !== lead)]];
@@ -404,9 +473,9 @@ export function createReviewInbox(deps) {
     const draws = { new: newCard, conflict: (c) => (c.p ? tidyCard(c) : conflictCard(c)), tidy: tidyCard, change: changeCard, note: noteCard };
     box.append(chips, ...page.map((x) => titled(draws[now](x))));
     if (all[now].length > shown) box.append(button("더 보기", "rv-more", null, () => { const at = shown; shown += PAGE; pause(); redraw(); focusCard(drawn()[at], false); }));
-    else if (parseInt(count[now], 10) > all[now].length + gone.size) box.append(el("p", "meta", "정하면 다음 것이 이어서 나와요.")); // the server holds more than one page
-    const stale = now === "new" && canDecide() ? deps.staleCandidates().length : 0;
-    if (stale) box.append(button(`30일 지난 것 정리 ${stale}`, "ghost rv-more", null, (e) => deps.expireStale(stale, e.currentTarget)));
+    else if (parseInt(count[now], 10) + dropping.size > all[now].length + gone.size) box.append(el("p", "meta", "정하면 다음 것이 이어서 나와요.")); // the server holds more than one page
+    const stale = now === "new" && canDecide() ? undecided(deps.staleCandidates()).rows.length : 0;
+    if (stale) box.append(button(`30일 지난 것 정리 ${stale}`, "ghost rv-more", null, (e) => { over(); void deps.expireStale(stale, e.currentTarget); }));
     return box;
   }
   // After the page is drawn: the card another screen asked for gets the focus.
@@ -414,5 +483,5 @@ export function createReviewInbox(deps) {
     const card = wanted && cardOf(wanted);
     if (card) { wanted = ""; focusCard(card); }
   }
-  return { draw, open, arrive };
+  return { draw, open, arrive, over, undecided };
 }

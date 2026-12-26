@@ -32,7 +32,8 @@ const MAIN_ONLY = {
   "shell.js": "the connection card next to the logo lives in the main window",
   "popup-drag.js": "drags and tears off popups inside the main window; dress() sets up the popout side",
   "modules/skillViews.mjs": "the filter menu on the 스킬 page, which never moves into a popout window",
-  "modules/memoryList.mjs": "the 자세히 and 모아보기 menus on the Memory list, which never moves into a popout window"
+  "modules/memoryList.mjs": "the 자세히 and 모아보기 menus on the Memory list, which never moves into a popout window",
+  "modules/reviewInbox.mjs": "Ctrl+Z takes back a 버리기 on 검토, which never moves into a popout window"
 };
 // Screens that never open in a popout window may copy with the main window's clipboard.
 const MAIN_CLIPBOARD = ["modules/imageViews.mjs", "skill-trial.js"];
@@ -56,9 +57,9 @@ test("every popout kind is known here, and its head moves the window", () => {
     assert.ok(HEAD.includes(`.${k.head}`), `${k.kind}: .${k.head} is not a drag head in popup-drag.js`);
     assert.ok(sources.find((s) => s.f === (k.via || k.file)).src.includes(k.head), `${k.kind}: ${k.via || k.file} no longer draws .${k.head}`);
   }
-  // only popup-drag.js names the Alt+Shift+O way out, so no kind can forget it (the workflow graph window did, 75811c86)
+  // only popup-drag.js names the Alt+Shift+O way out (검토 names Ctrl+Z on its 되돌리기), so no kind can forget it (the workflow graph window did, 75811c86)
   const keyshortcut = sources.filter(({ src }) => /aria-keyshortcuts/.test(src) && /setAttribute\(\s*"aria-keyshortcuts"/.test(src)).map(({ f }) => f);
-  assert.deepEqual(keyshortcut, ["popup-drag.js"]);
+  assert.deepEqual(keyshortcut, ["popup-drag.js", "modules/reviewInbox.mjs"]);
 });
 
 // The native side of a popout window has no test runtime here (no tauri mock), so its builder is pinned by source.

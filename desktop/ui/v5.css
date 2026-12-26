@@ -50,6 +50,9 @@
 .panel-main > :is(.controls, .chips, .stats) { margin-inline: var(--gut); }
 .panel-main > :is(.controls, .stats, .chips:not(:has(> .mem-filter))):not(:empty) { margin-bottom: 14px; }
 .panel-main > .notice { margin: 0 var(--gut) 14px; }
+/* 검토 scrolls as a whole: the message and its 되돌리기, which is there for a few seconds only, stay in sight beside any card */
+.app.home-mode .panel-main > .notice { position: sticky; z-index: 3; top: 8px; }
+@media (min-width: 761px) { body:has(> .window-bar:not([hidden])) .app.home-mode .panel-main > .notice { top: 36px; } } /* under the 창 버튼 */
 
 /* ---------------------------------------------------------------- lists: no frame, a hairline between rows, the picked one in yellow */
 .app:is(.memory-mode, .skills-mode, .v4-connect) :is(.table, .v4s-list, .cn-list) { border: 0; border-radius: 0; background: none; }
@@ -80,7 +83,7 @@
 .app.home-mode .rv-later > .todo-list:not(:last-child) > .todo-item:last-child { border-bottom: 1px solid var(--nc-line); } /* the two lists read as one */
 .app.home-mode .todo-wrap { gap: 0; }
 .rv { gap: 0; }
-.rv-card { gap: 6px; padding: 20px 0; border: 0; border-bottom: 1px solid var(--nc-line); border-radius: 0; background: none; }
+.rv-card { scroll-margin-top: 84px; gap: 6px; padding: 20px 0; border: 0; border-bottom: 1px solid var(--nc-line); border-radius: 0; background: none; }
 .rv-text, .rv-ask { font-size: calc(16px * var(--fs, 1)); line-height: 1.6; }
 .rv-chips + .rv-card { margin: 16px 0 6px; padding: 26px 28px; border: 0; border-radius: 16px; background: var(--nc-pick); }
 .rv-chips + .rv-card :is(.rv-text, .rv-ask) { font-weight: 600; font-size: calc(20.5px * var(--fs, 1)); line-height: 1.55; }
