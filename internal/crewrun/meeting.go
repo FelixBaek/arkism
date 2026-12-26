@@ -874,7 +874,8 @@ func (x *meetingExec) modelOf(sp speaker) string {
 	return cmp.Or(sp.agent.Model, x.e.DefaultModel)
 }
 
-// call runs one read-only, one-shot model call as sp, on its fallback model when the first fails.
+// call runs one read-only, one-shot model call as sp, on its fallback model when the first fails, but not after one that
+// had used a connected tool of the owner's (effect_unknown).
 func (x *meetingExec) call(ctx context.Context, sp speaker, role, task string) (aiAnswer, error) {
 	if b := backendName(sp.agent.Backend); b != "" {
 		// shortcut: meetings run members on Arkism's own path only; refuse rather than drop the expert's choice
@@ -911,7 +912,7 @@ func (x *meetingExec) call(ctx context.Context, sp speaker, role, task string) (
 	if gateErr := x.contextAfterModel(ctx); gateErr != nil {
 		return observationAnswerOnly(ans), gateErr
 	}
-	if err != nil && sp.agent.FallbackModel != "" && ctx.Err() == nil && !flowCallControl(err) && !contextAdmissionControl(err) {
+	if err != nil && ans.Stopped != "effect_unknown" && sp.agent.FallbackModel != "" && ctx.Err() == nil && !flowCallControl(err) && !contextAdmissionControl(err) {
 		s.Model = sp.agent.FallbackModel
 		fallbackCtx := withCallLabel(meetingFallbackObservation(ctx, ans), "fallback")
 		if gateErr := x.contextBeforeModel(fallbackCtx, s.Task); gateErr != nil {

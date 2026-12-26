@@ -241,6 +241,49 @@ func TestFallbackModelRunsAfterAFailedCLI(t *testing.T) {
 	}
 }
 
+// The owner's own connected tools stay usable in a step that only reads, and one of them may send or store something. A
+// step that called one is not repeated after a failure; a call that the CLI refused does not count.
+func TestConnectedToolIsNotUsedTwice(t *testing.T) {
+	claude := func(name string) string {
+		return budgetEvent(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "tool_use", "id": "c1", "name": name}}}})
+	}
+	end := func(denied ...any) string {
+		return budgetEvent(map[string]any{"type": "result", "subtype": "error_max_turns", "is_error": true, "permission_denials": denied})
+	}
+	codex := func(kind string) string {
+		return budgetEvent(map[string]any{"type": "item.started", "item": map[string]any{"type": kind, "id": "i1"}})
+	}
+	for _, c := range []struct {
+		name, model, stream string
+		err                 error
+		runs                int
+	}{
+		{"connected", "opus", claude("mcp__mail__send") + end(), nil, 1},
+		{"connected, crash", "opus", claude("Read") + claude("mcp__mail__send"), nil, 1},
+		{"connected, time-out", "opus", claude("mcp__mail__send"), errTimeout, 1},
+		{"refused", "opus", claude("mcp__mail__send") + end(map[string]any{"tool_name": "mcp__mail__send", "tool_use_id": "c1"}), nil, 2},
+		{"built in", "opus", claude("Read") + claude("WebSearch") + end(), nil, 2},
+		{"codex", "gpt-6.1-sol", codex("mcp_tool_call"), nil, 1},
+		{"codex, built in", "gpt-6.1-sol", codex("command_execution"), nil, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			runs := 0
+			patch(t, &spawnCLI, func([]string, string, string, map[string]string, time.Duration, string) (string, string, int, error) {
+				runs++
+				return c.stream, "", 1, c.err
+			})
+			run := func(spec map[string]any) (map[string]any, error) {
+				return spawnNode(spec, row(t, c.model), c.model, "low", "synthetic", "", "", "read", t.TempDir(), nil, nil, time.Second, time.Now())
+			}
+			res, _, stopped, err := tryRoutes(map[string]any{"task": "synthetic", "access": "read"}, nil, []string{"a/one", "b/two"}, true, run, func(map[string]any) {})
+			want := map[int]string{1: "effect_unknown"}[c.runs]
+			if err != nil || res["ok"] != false || runs != c.runs || stopped != want || sOr(res["stopped"]) != want {
+				t.Fatalf("%d runs, stopped %q, %+v, %v", runs, stopped, res, err)
+			}
+		})
+	}
+}
+
 // Calls made before a cut stream are counted, so a fallback never gets a fresh budget from a crash.
 func TestToolBudgetCountsCallsBeforeACrash(t *testing.T) {
 	runs := 0

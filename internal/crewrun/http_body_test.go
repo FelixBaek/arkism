@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-// A value put between the quotes of a JSON body arrives as it is: quotes, line breaks and all, and it cannot add fields.
+// A value put between the quotes of a JSON body arrives as it is: quotes, line breaks, backslashes and all, and it cannot
+// add fields.
 func TestHTTPBodyStaysJSON(t *testing.T) {
 	var body string
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -30,9 +31,11 @@ func TestHTTPBodyStaysJSON(t *testing.T) {
 		{"the request and an earlier step", `["{{trigger.request}}","{{nodes.first}}"]`, in, `["{{in.n}} \"",` + asJSON("앞\n단계") + `]`},
 		{"an object as text", `{"payload":"{{in}}"}`, map[string]any{"a": "b"}, `{"payload":"{\"a\":\"b\"}"}`},
 		{"no added fields", `{"text":"{{in}}"}`, `x","admin":true,"y":"z`, `{"text":"x\",\"admin\":true,\"y\":\"z"}`},
+		{"a path", `{"text":"{{in}}"}`, `C:\new\temp`, `{"text":"C:\\new\\temp"}`},
+		{"a formula", `{"text":"답: {{in}}"}`, `\frac{1}{2} \"x\"`, `{"text":"답: \\frac{1}{2} \\\"x\\\""}`},
+		{"escapes of the template", `{"text":"하나\n둘 \\ {{in}}\t."}`, `a\nb`, `{"text":"하나\n둘 \\ a\\nb\t."}`},
 		// What was valid before is sent as before.
 		{"values without quotes", `{"items":{{in.items}},"n":{{in.n}}}`, in, `{"items":["a",1],"n":3}`},
-		{"escaped by hand", `{"text":"{{in}}"}`, `one\ntwo \"x\"`, `{"text":"one\ntwo \"x\""}`},
 		{"the whole body", `{{input}}`, map[string]any{"a": "b\n"}, `{"a":"b\n"}`},
 		{"a plain text body", `메모 "{{in.output}}"`, in, `메모 "` + said + `"`},
 		{"a form", `a=1&b={{in.n}}`, in, `a=1&b=3`},
