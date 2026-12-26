@@ -65,6 +65,7 @@ type spaceEraser interface {
 type spaceClear struct {
 	Collections []string
 	Kind        string
+	inUse       int64 // set by EraseSpace: the removed memories that were still in use
 }
 
 var spaceClearCollections = []string{colMemories, "memory_candidates", colObservations, colMemoryRelations}
@@ -91,6 +92,11 @@ func literalSpace(scope Scope, confirm string) (Scope, bool) {
 
 // DeleteSpace removes one space and everything in it. confirm must repeat the project id.
 func (s *Service) DeleteSpace(ctx context.Context, token string, scope Scope, confirm string) (SpaceDeleteReport, error) {
+	return s.deleteSpace(ctx, token, scope, confirm, nil)
+}
+
+// deleteSpace deletes as DeleteSpace does; answer is the one of eraseSpace.
+func (s *Service) deleteSpace(ctx context.Context, token string, scope Scope, confirm string, answer func(context.Context, Tx) error) (SpaceDeleteReport, error) {
 	scope, ok := literalSpace(scope, confirm)
 	if !ok {
 		return SpaceDeleteReport{}, ErrInvalid
@@ -102,7 +108,7 @@ func (s *Service) DeleteSpace(ctx context.Context, token string, scope Scope, co
 	if err != nil {
 		return SpaceDeleteReport{}, err
 	}
-	return s.eraseSpace(ctx, d, scope, nil)
+	return s.eraseSpace(ctx, d, scope, nil, answer)
 }
 
 // DeleteSpaces removes several spaces of the caller's workspace, each on its own;
@@ -136,6 +142,11 @@ func (s *Service) DeleteSpaces(ctx context.Context, token string, workspace stri
 // causal links (or one kind of them) and keeps everything else: settings,
 // directives, mental models, documents, wiki and attachments.
 func (s *Service) ClearSpaceMemories(ctx context.Context, token string, scope Scope, confirm, kind string) (SpaceDeleteReport, error) {
+	return s.clearMemories(ctx, token, scope, confirm, kind, nil)
+}
+
+// clearMemories clears as ClearSpaceMemories does; answer is the one of eraseSpace.
+func (s *Service) clearMemories(ctx context.Context, token string, scope Scope, confirm, kind string, answer func(context.Context, Tx) error) (SpaceDeleteReport, error) {
 	scope, ok := literalSpace(scope, confirm)
 	only, known := clearFor(kind)
 	if !ok || !known {
@@ -148,10 +159,13 @@ func (s *Service) ClearSpaceMemories(ctx context.Context, token string, scope Sc
 	if err != nil {
 		return SpaceDeleteReport{}, err
 	}
-	return s.eraseSpace(ctx, d, scope, only)
+	return s.eraseSpace(ctx, d, scope, only, answer)
 }
 
-func (s *Service) eraseSpace(ctx context.Context, d Decision, scope Scope, only *spaceClear) (SpaceDeleteReport, error) {
+// eraseSpace removes the rows. answer, when set, first closes the proposal that asked for it in the same transaction:
+// that answer is the decision that counts, so the memories a clear removed are not counted again. The daily counts are
+// not the space's rows and stay, also when the whole space goes with the proposal and its audit rows.
+func (s *Service) eraseSpace(ctx context.Context, d Decision, scope Scope, only *spaceClear, answer func(context.Context, Tx) error) (SpaceDeleteReport, error) {
 	report := SpaceDeleteReport{WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID}
 	action := "delete:space"
 	if only != nil {
@@ -161,6 +175,11 @@ func (s *Service) eraseSpace(ctx context.Context, d Decision, scope Scope, only 
 		eraser, ok := tx.(spaceEraser)
 		if !ok {
 			return ErrUnavailable
+		}
+		if answer != nil {
+			if err := answer(ctx, tx); err != nil {
+				return err
+			}
 		}
 		if only == nil {
 			n, err := releaseSpaceArtifacts(ctx, tx, eraser, scope, d.PrincipalID)
@@ -174,6 +193,11 @@ func (s *Service) eraseSpace(ctx context.Context, d Decision, scope Scope, only 
 			return err
 		}
 		report.Deleted = counts
+		if only != nil && answer == nil { // one row that carries the number: each memory counts
+			if err = recordDecisions(ctx, tx, scope, d.PrincipalID, "memory_deleted", scope.ProjectID, "cleared", "", only.inUse); err != nil {
+				return err
+			}
+		}
 		return audit(ctx, tx, scope, d.PrincipalID, action, scope.ProjectID)
 	})
 	if err != nil {
@@ -207,27 +231,26 @@ func releaseSpaceArtifacts(ctx context.Context, tx Tx, eraser spaceEraser, scope
 }
 
 // acceptDestructiveChange runs an accepted space_delete or memories_clear
-// proposal with the person's typed confirm, then closes it. Nothing is closed
-// when the delete fails. A deleted space takes its proposals with it, so that
-// accept answers with the proposal as decided rather than a stored row.
+// proposal with the person's typed confirm and closes it, both or neither. A
+// deleted space takes its proposals with it, so that accept answers with the
+// proposal as it was closed rather than a stored row.
 func (s *Service) acceptDestructiveChange(ctx context.Context, token string, in MaintenanceDecision, seen Record, status, principal string) (Record, error) {
+	var out Record
+	answer := func(ctx context.Context, tx Tx) error {
+		var err error
+		out, err = closeMaintenanceTx(ctx, tx, in.Scope, seen, status, in.Decision, principal, roleHuman)
+		return err
+	}
 	var err error
 	if seen.Maintenance.Change.Action == "space_delete" {
-		_, err = s.DeleteSpace(ctx, token, in.Scope, in.Confirm)
+		_, err = s.deleteSpace(ctx, token, in.Scope, in.Confirm, answer)
 	} else {
-		_, err = s.ClearSpaceMemories(ctx, token, in.Scope, in.Confirm, "")
+		_, err = s.clearMemories(ctx, token, in.Scope, in.Confirm, "", answer)
 	}
 	if err != nil {
 		return Record{}, err
 	}
-	out, err := s.closeMaintenance(ctx, in.Scope, seen, status, in.Decision, principal)
-	if errors.Is(err, ErrNotFound) {
-		p := *seen.Maintenance
-		p.Decision, p.DecidedBy = in.Decision, principal
-		seen.Maintenance, seen.Status = &p, status
-		return seen, nil
-	}
-	return out, err
+	return out, nil
 }
 
 // destructiveChange says whether accepting the proposal deletes data, so the decision must carry the typed confirm.

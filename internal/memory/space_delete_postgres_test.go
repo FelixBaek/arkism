@@ -108,6 +108,60 @@ func TestPostgresSpaceDeleteRightAfterAnUpload(t *testing.T) {
 	}
 }
 
+// Accepting a proposal to delete the space counts once, as the proposal. The proposal and its audit row go with the
+// space, the count stays; a delete that is refused leaves the proposal open and counts nothing.
+func TestPostgresAcceptedSpaceDeleteIsCounted(t *testing.T) {
+	f := newFixture(t)
+	p := isolatedPostgres(t)
+	f.svc.Repo = p
+	f.activeMemory("prefer tabs over spaces", "style")
+	proposal, err := f.svc.ProposeMaintenance(testCtx, f.agent, changeInput(ChangeRequest{Action: "space_delete"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := func() (n int64) {
+		t.Helper()
+		counts, err := p.DecisionDailyCounts(testCtx, scopeA, time.Now().UTC().AddDate(0, 0, -1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range counts {
+			switch {
+			case c.Kind == "decision:dreaming_accept" && c.ReasonCode == "space_delete":
+				n += c.Count
+			case c.Kind == "decision:memory_deleted" || c.Kind == "decision:dreaming_accept":
+				t.Fatalf("the same act is counted again: %+v", c)
+			}
+		}
+		return n
+	}
+	accept := func() (Record, error) {
+		return f.svc.DecideMaintenance(testCtx, f.human, proposal.ID, MaintenanceDecision{Scope: scopeA, ExpectedRevision: 1, Decision: "accept", Confirm: scopeA.ProjectID})
+	}
+	lease := Record{ID: "busy", Scope: scopeA, Kind: "embedding", Status: JobStatusRunning, Revision: 1, CreatedAt: time.Now().UTC(), LeaseUntil: time.Now().Add(time.Minute)}
+	if err = p.Insert(testCtx, colJobs, lease); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = accept(); !errors.Is(err, ErrConflict) {
+		t.Fatalf("accepted under a running job: %v", err)
+	}
+	if open, err := p.Get(testCtx, colMaintenance, scopeA, proposal.ID); err != nil || open.Status != maintenanceOpen || accepted() != 0 {
+		t.Fatalf("a refused delete closed the proposal: %s %v", open.Status, err)
+	}
+	if _, err = p.q().Exec(testCtx, `UPDATE memory_records SET lease_until=NULL WHERE collection=$1 AND id=$2`, colJobs, lease.ID); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := accept(); err != nil || done.Status != "accepted" || done.Maintenance.DecidedAt == nil {
+		t.Fatalf("accept %+v %v", done, err)
+	}
+	if n := accepted(); n != 1 {
+		t.Fatal("counted", n)
+	}
+	if _, err = accept(); !errors.Is(err, ErrNotFound) || accepted() != 1 {
+		t.Fatal("a second answer", err)
+	}
+}
+
 // Clearing memories by kind removes that kind, its causal links and its
 // queued embedding jobs, and keeps the rest of the space.
 func TestPostgresSpaceClearMemories(t *testing.T) {
@@ -122,6 +176,7 @@ func TestPostgresSpaceClearMemories(t *testing.T) {
 	}
 	put(colMemories, Record{ID: "lesson-1", Kind: "lesson", Status: statusActive, Text: "retry once"})
 	put(colMemories, Record{ID: "decision-1", Kind: "decision", Status: statusActive, Text: "use tabs"})
+	put(colMemories, Record{ID: "decision-2", Kind: "decision", Status: "rejected", Text: "use both"})
 	put(colObservations, Record{ID: "obs-1", Kind: "observation", Status: statusActive, Text: "likes tabs"})
 	put(colMentalModels, Record{ID: "model-1", Kind: "mental_model", Status: statusActive, Text: "style"})
 	put(colJobs, Record{ID: "embed-1", Kind: "embedding", Status: JobStatusPending, Target: &Ref{Collection: colMemories, ID: "lesson-1"}})
@@ -133,8 +188,13 @@ func TestPostgresSpaceClearMemories(t *testing.T) {
 		t.Fatalf("clear by kind removed another kind: %v", err)
 	}
 	all, err := f.svc.ClearSpaceMemories(testCtx, f.human, scopeA, scopeA.ProjectID, "")
-	if err != nil || all.Deleted[colMemories] != 1 || all.Deleted[colObservations] != 1 {
+	if err != nil || all.Deleted[colMemories] != 2 || all.Deleted[colObservations] != 1 {
 		t.Fatalf("clear all %+v %v", all, err)
+	}
+	// One count for each memory that was in use; decision-2 had been deleted before.
+	counts, err := p.DecisionDailyCounts(testCtx, scopeA, time.Now().UTC().AddDate(0, 0, -1))
+	if err != nil || len(counts) != 1 || counts[0].Kind != decisionKindPrefix+"memory_deleted" || counts[0].ReasonCode != "cleared" || counts[0].Count != 2 {
+		t.Fatalf("counted %+v %v", counts, err)
 	}
 	if _, err = p.Get(testCtx, colMentalModels, scopeA, "model-1"); err != nil {
 		t.Fatalf("clear removed a mental model: %v", err)

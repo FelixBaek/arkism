@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,12 +13,25 @@ import (
 // A decision is one choice a person or the AI made that later questions count: a skill sent to the
 // trash, a merge proposal dismissed, a candidate approved after an edit. Each is one audit_events row
 // with kind "decision:<kind>", a structured reason code and, when someone gave one, their own words.
-// Migration 0005 keeps a per-day count of these rows in decision_daily_counts, so audit retention can
-// still delete the rows (and the free-text reasons in them) without losing the counts.
+// The kinds memory_deleted, memory_edited, memory_restored and memory_erased are what a person did to a saved
+// memory. One act is one decision: what follows from it is not counted again (ConflictInput.within, countedProposal).
+// A trigger keeps a per-day count of these rows in decision_daily_counts, so audit retention can still delete the
+// rows (and the free-text reasons in them) without losing the counts. The counts are the space's, over everybody in it.
 const (
 	decisionKindPrefix = "decision:"
 	decisionReasonMax  = 500
-	decisionSummaryMax = 366
+	decisionSummaryMax = 3660
+	// decisionCountingMigration names the migration whose day is the first with complete counts (DecisionsDetailedSince).
+	decisionCountingMigration = "decision_counting"
+)
+
+// Reason codes that say how a decision came about; no code is a person's own choice.
+const (
+	countedAutomatic = "automatic" // a dream run or a service made it
+	countedOrdered   = "ordered"   // the user told an agent to remember it
+	countedByHand    = "by_hand"   // the person wrote it in the app
+	countedImported  = "imported"  // a person approved a whole import
+	countedProposal  = "proposal"  // the answer to a merge proposal, counted as merge_<decision>
 )
 
 // A kind and a reason code are short lowercase tokens; anything else in a code is counted as "other"
@@ -26,6 +40,14 @@ var decisionTokenRe = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
 // recordDecision writes one counted decision in the caller's transaction.
 func recordDecision(ctx context.Context, tx Tx, scope Scope, actor, kind, id, code, reason string) error {
+	return recordDecisions(ctx, tx, scope, actor, kind, id, code, reason, 1)
+}
+
+// recordDecisions writes one row that counts as n decisions of the same kind and code; none for n = 0.
+func recordDecisions(ctx context.Context, tx Tx, scope Scope, actor, kind, id, code, reason string, n int64) error {
+	if n == 0 {
+		return nil
+	}
 	if !decisionTokenRe.MatchString(kind) {
 		return ErrInvalid
 	}
@@ -42,8 +64,12 @@ func recordDecision(ctx context.Context, tx Tx, scope Scope, actor, kind, id, co
 	if containsSecret(structuredText(scope)) || containsSecret(actor) || containsSecret(id) || len(id) > 512 {
 		return ErrSecretDetected
 	}
+	meta := AuditMetadata{RequestID: auditRequestID(ctx), Decision: "allow", ReasonCode: code, Reason: reason}
+	if n > 1 {
+		meta.Count = n
+	}
 	now := time.Now().UTC()
-	return tx.Insert(ctx, "audit_events", Record{Audit: auditMeta(ctx, "", AuditMetadata{RequestID: auditRequestID(ctx), Decision: "allow", ReasonCode: code, Reason: reason}),
+	return tx.Insert(ctx, "audit_events", Record{Audit: auditMeta(ctx, "", meta),
 		ID: ID(), Scope: scope, Kind: decisionKindPrefix + kind, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: actor, CreatedByType: auditActorType(ctx, actor), Target: &Ref{ID: id}})
 }
 
@@ -60,25 +86,79 @@ func runInTx(ctx context.Context, tx Tx, steps []func(context.Context, Tx) error
 // decidedBy is the reason code for a decision a service made on its own rather than a person.
 func decidedBy(d Decision) string {
 	if d.Role != roleHuman {
-		return "automatic"
+		return countedAutomatic
 	}
 	return ""
 }
 
-// recordTransitionDecision counts a rejected skill version (an AI-drafted improvement apart from the
-// rest) and a person's candidate review, so edit-then-approve can be told from a plain approve.
-func recordTransitionDecision(ctx context.Context, tx Tx, col, status string, r Record, review *CandidateReviewInput, d Decision) error {
-	switch {
-	case review != nil:
-		return recordDecision(ctx, tx, r.Scope, d.PrincipalID, "candidate_"+review.Action, r.ID, "", review.Reason)
-	case col == colSkillVersions && status == "rejected":
-		kind := "skill_version_rejected"
-		if r.Kind == proposedSkillKind || r.Generator != nil {
-			kind = "skill_improvement_rejected"
-		}
-		return recordDecision(ctx, tx, r.Scope, d.PrincipalID, kind, r.ID, decidedBy(d), "")
+// recordTransitionDecision counts a candidate review, a skill version approved or rejected (an AI-drafted
+// improvement apart from the rest), and a person's status change of a memory or candidate.
+func recordTransitionDecision(ctx context.Context, tx Tx, col string, in ChangeInput, r Record, review *CandidateReviewInput, d Decision) error {
+	if review != nil {
+		kind, code := reviewDecision(r, *review, d)
+		return recordDecision(ctx, tx, r.Scope, d.PrincipalID, kind, r.ID, code, review.Reason)
 	}
-	return nil
+	kind, code := "", decidedBy(d)
+	switch col + ":" + in.Status {
+	case colSkillVersions + ":approved", colSkillVersions + ":rejected":
+		kind = "skill_version_" + in.Status
+		if r.Kind == proposedSkillKind || r.Generator != nil {
+			kind = "skill_improvement_" + in.Status
+		}
+	case "memory_candidates:rejected":
+		kind = "candidate_reject"
+	case "memory_candidates:expired":
+		kind = "candidate_expired"
+	case colMemories + ":" + statusActive: // the second step of an approval without a review
+		kind = "candidate_approve"
+	case colMemories + ":rejected":
+		kind, code = "memory_deleted", in.ReasonCode
+	case colMemories + ":expired":
+		kind, code = "memory_deleted", "expired"
+	default:
+		return nil
+	}
+	return recordDecision(ctx, tx, r.Scope, d.PrincipalID, kind, r.ID, code, "")
+}
+
+// reviewDecision is the kind and reason code a candidate review counts as. The app saves a person's edit of
+// a memory as their own correction and approves it in place of the old one: that is an edit, not an approval.
+func reviewDecision(r Record, review CandidateReviewInput, d Decision) (string, string) {
+	kind := "candidate_" + review.Action
+	switch {
+	case review.counted != "":
+		return kind, review.counted
+	case review.Automated || d.Role != roleHuman:
+		return kind, countedAutomatic
+	case review.Conflict != nil && review.Conflict.Resolution == "replace_old" && r.CreatedByType == roleHuman &&
+		slices.Contains(r.Tags, "event:user_corrected_fact") && r.Generator != nil && slices.Contains(personGenerators, r.Generator.Model):
+		return "memory_edited", "text"
+	case review.Action == "approve" && handWritten(r): // it waited for this review, as on a server that saves nothing by itself
+		return kind, countedByHand
+	}
+	return kind, review.ReasonCode
+}
+
+// handWritten reports whether a person wrote this candidate in the app for the server to remember.
+func handWritten(c Record) bool {
+	return c.CreatedByType == roleHuman && c.Generator != nil && c.Generator.Model == appGenerator && orderedClaim(c)
+}
+
+// dreamDecision is the reason code of a review a dream run makes: what the user ordered to be remembered is
+// their decision, although the run saves it (capture_instant.go, capture_reconcile.go).
+func dreamDecision(atCapture bool, c Record, action string) string {
+	switch {
+	case !atCapture || action == "reject" || !orderedClaim(c):
+		return countedAutomatic
+	case handWritten(c):
+		return countedByHand
+	}
+	return countedOrdered
+}
+
+// editDecision counts one change a person made to a memory in use; code names what changed.
+func editDecision(ctx context.Context, tx Tx, scope Scope, actor, id, code string) error {
+	return recordDecision(ctx, tx, scope, actor, "memory_edited", id, code, "")
 }
 
 // DecisionCount is one day's count for one decision kind and reason code.
@@ -91,6 +171,9 @@ type DecisionCount struct {
 
 type decisionCounter interface {
 	DecisionDailyCounts(ctx context.Context, scope Scope, from time.Time) ([]DecisionCount, error)
+	// DecisionsDetailedSince is the first day from which the space's counts are complete: the day this server began
+	// to count every change to a saved memory, or the space's first count when that is later.
+	DecisionsDetailedSince(ctx context.Context, scope Scope) (time.Time, error)
 }
 
 type DecisionSummaryRow struct {
@@ -101,10 +184,16 @@ type DecisionSummaryRow struct {
 }
 
 type DecisionSummary struct {
-	Authority string               `json:"authority"`
-	Period    string               `json:"period"`
-	From      string               `json:"from"`
-	Rows      []DecisionSummaryRow `json:"rows"`
+	Authority string `json:"authority"`
+	Period    string `json:"period"`
+	From      string `json:"from"`
+	// DetailedSince is the first day (YYYY-MM-DD, UTC) from which changes to saved memories and skill approvals are
+	// counted and what happened by itself is told apart. Earlier days hold neither. Older servers do not send it.
+	DetailedSince string `json:"detailed_since"`
+	// FirstDay is the first day (YYYY-MM-DD, UTC) in the range that holds a count; absent while there is none.
+	// The first day of a week or month row can come before it.
+	FirstDay string               `json:"first_day,omitempty"`
+	Rows     []DecisionSummaryRow `json:"rows"`
 }
 
 // periodStart is the first day of the day, ISO week (Monday) or month that holds d.
@@ -150,8 +239,16 @@ func (s *Service) DecisionSummary(ctx context.Context, token string, scope Scope
 	if err != nil {
 		return out, err
 	}
+	since, err := counter.DecisionsDetailedSince(ctx, Scope{WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID})
+	if err != nil {
+		return out, err
+	}
+	out.DetailedSince = since.Format(time.DateOnly)
 	at := map[[3]string]int{}
 	for _, c := range counts {
+		if day := c.Day.Format(time.DateOnly); out.FirstDay == "" || day < out.FirstDay {
+			out.FirstDay = day
+		}
 		key := [3]string{periodStart(c.Day, out.Period).Format(time.DateOnly), strings.TrimPrefix(c.Kind, decisionKindPrefix), c.ReasonCode}
 		if i, seen := at[key]; seen {
 			out.Rows[i].Count += c.Count
@@ -236,4 +333,18 @@ WHERE workspace_id=$1 AND project_id=$2 AND day>=$3::date ORDER BY day,kind,reas
 		return nil, ErrUnavailable
 	}
 	return out, nil
+}
+
+// DecisionsDetailedSince reads the day the counting migration was applied, or the space's first count when later.
+func (p *Postgres) DecisionsDetailedSince(ctx context.Context, scope Scope) (time.Time, error) {
+	if !validScope(scope) {
+		return time.Time{}, ErrInvalid
+	}
+	var day time.Time
+	if err := p.q().QueryRow(ctx, `SELECT GREATEST((applied_at AT TIME ZONE 'UTC')::date,
+ (SELECT min(day) FROM decision_daily_counts WHERE workspace_id=$1 AND project_id=$2))
+FROM schema_migrations WHERE name=$3`, scope.WorkspaceID, scope.ProjectID, decisionCountingMigration).Scan(&day); err != nil {
+		return time.Time{}, ErrUnavailable
+	}
+	return day, nil
 }

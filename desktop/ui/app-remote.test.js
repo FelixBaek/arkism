@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const { boot } = require("./testdata/app-harness.js");
 
 // ArkismPages and ArkismHome get the connection's functions and state; kept so a test can call them as 설정 › 연결 and 홈 do.
-let pages, home;
+let pages, home, statistics;
 let app, t;
 test.before(async () => {
   app = await boot({
@@ -17,6 +17,8 @@ test.before(async () => {
       const keep = (name, put) => { let fn; Object.defineProperty(env.window, name, { configurable: true, get: () => fn, set: (f) => { fn = (d) => { put(d); return f(d); }; } }); };
       keep("ArkismPages", (d) => { pages = d; });
       keep("ArkismHome", (d) => { home = d; });
+      let make; // 설정 › 통계, as pages.js makes it
+      Object.defineProperty(globalThis, "ArkismStatistics", { configurable: true, get: () => make, set: (f) => { make = (d) => (statistics = f(d)); } });
     }
   });
   t = app.dom.text;
@@ -47,9 +49,13 @@ test("a saved server connection reconnects at start", () => {
 });
 
 test("연결 끊기 goes back to the address form, filled with the saved server", async () => {
+  const box = app.window.document.createElement("div"), shown = () => { box.replaceChildren(...statistics.tab()); return box.querySelectorAll(".st-row").length; };
+  shown(); await app.settle(200);
+  assert.ok(shown(), "통계 shows this account's numbers");
   pages.disconnect();
   await app.settle(200);
   assert.ok(locked());
+  assert.equal(shown(), 0, "and none of them once signed out");
   assert.ok(ran("ssh_disconnect") >= 1);
   assert.equal(app.window.localStorage.getItem("arkism.token"), null);
   assert.equal(fields()[0].value, "my-server");

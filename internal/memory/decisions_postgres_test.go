@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -124,5 +125,120 @@ func TestSchemaMigrationDecisionDailyCountsFromRelease4(t *testing.T) {
 	}
 	if again, _ := p.DecisionDailyCounts(ctx, scope, time.Now().UTC().AddDate(0, 0, -1)); len(again) != 1 || again[0].Count != 1 {
 		t.Fatal("a non-decision audit row was counted", again)
+	}
+}
+
+// The summary says from which day the counts are complete: the day the counting migration was applied, or the
+// space's first count when that is later. What was counted first does not matter.
+func TestPostgresDecisionsDetailedSince(t *testing.T) {
+	p := isolatedPostgres(t)
+	ctx := context.Background()
+	scope := Scope{WorkspaceID: "w", ProjectID: "p"}
+	now := time.Now().UTC()
+	want := func(name string, days int) {
+		t.Helper()
+		since, err := p.DecisionsDetailedSince(ctx, scope)
+		if day := now.AddDate(0, 0, -days).Format(time.DateOnly); err != nil || since.Format(time.DateOnly) != day {
+			t.Fatalf("%s: %s %v, want %s", name, since.Format(time.DateOnly), err, day)
+		}
+	}
+	want("new install, nothing counted", 0)
+	pgDecision(t, p, scope, "candidate_approve", "", now)
+	want("new install, one plain approval", 0)
+	schemaExec(t, p, "UPDATE arkism.schema_migrations SET applied_at=applied_at-interval '5 days' WHERE name=$1", decisionCountingMigration)
+	want("a space that began today on a server updated 5 days ago", 0)
+	pgDecision(t, p, scope, "candidate_approve", "", now.AddDate(0, 0, -3))
+	want("a space that began 3 days ago", 3)
+	pgDecision(t, p, Scope{WorkspaceID: "w", ProjectID: "other"}, "memory_deleted", "", now.AddDate(0, 0, -20))
+	want("another space's count", 3)
+	pgDecision(t, p, scope, "candidate_expired", "automatic", now.AddDate(0, 0, -30)) // an older server's
+	want("a space older than the update", 5)
+}
+
+// A server that already counted in the old way: its counts stay, and the new way starts today.
+func TestSchemaMigrationDecisionCountingOnAnUpdatedServer(t *testing.T) {
+	p := isolatedPostgresSchema(t, false)
+	ctx := context.Background()
+	before := slices.IndexFunc(schemaMigrations(), func(m schemaMigration) bool { return m.name == decisionCountingMigration })
+	historicalSchema(t, p, before)
+	scope := Scope{WorkspaceID: "w", ProjectID: "p"}
+	old, now := time.Now().UTC().AddDate(0, 0, -30), time.Now().UTC()
+	pgDecision(t, p, scope, "memory_edited", "text", old)
+	if err := p.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	since, err := p.DecisionsDetailedSince(ctx, scope)
+	if err != nil || since.Format(time.DateOnly) != now.Format(time.DateOnly) {
+		t.Fatal("detailed since", since, err)
+	}
+	got, err := p.DecisionDailyCounts(ctx, scope, old)
+	if err != nil || len(got) != 1 || got[0].Count != 1 {
+		t.Fatalf("the old counts changed: %+v %v", got, err)
+	}
+	if err = p.Init(ctx); err != nil { // a restart applies nothing again
+		t.Fatal(err)
+	}
+	if again, err := p.DecisionsDetailedSince(ctx, scope); err != nil || !again.Equal(since) {
+		t.Fatal("the day moved", again, err)
+	}
+}
+
+// One audit row can stand for many decisions; a number that is none counts as one.
+func TestPostgresDecisionRowCarriesItsNumber(t *testing.T) {
+	p := isolatedPostgres(t)
+	ctx := context.Background()
+	scope := Scope{WorkspaceID: "w", ProjectID: "p"}
+	total := func() int64 {
+		t.Helper()
+		counts, err := p.DecisionDailyCounts(ctx, scope, time.Now().UTC().AddDate(0, 0, -1))
+		if err != nil || len(counts) > 1 {
+			t.Fatalf("%+v %v", counts, err)
+		}
+		if len(counts) == 0 {
+			return 0
+		}
+		return counts[0].Count
+	}
+	sum := int64(0)
+	for _, n := range []int64{1, 0, 7, 200000} {
+		if err := p.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+			return recordDecisions(ctx, tx, scope, "human-1", "memory_deleted", "p", "cleared", "", n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if sum += n; total() != sum {
+			t.Fatalf("after %d: %d, want %d", n, total(), sum)
+		}
+	}
+	for _, bad := range []string{`-3`, `0`, `"many"`, `1.5`, `99999999999999999999`, `null`} {
+		schemaExec(t, p, `INSERT INTO arkism.memory_records(collection,id,workspace_id,project_id,revision,status,kind,updated_at,payload,doc)
+ SELECT collection,gen_random_uuid()::text,workspace_id,project_id,revision,status,kind,updated_at,payload,jsonb_set(doc,'{audit,count}',$1::jsonb)
+ FROM arkism.memory_records WHERE collection='audit_events' AND doc->'audit'->>'count'='7'`, bad)
+		if sum++; total() != sum {
+			t.Fatalf("a row with count %s: %d, want %d", bad, total(), sum)
+		}
+	}
+}
+
+// The migration only replaces a function: it takes no lock on a table and moves no stored row, however large it is.
+func TestSchemaMigrationDecisionCountingTouchesNoTable(t *testing.T) {
+	p := isolatedPostgres(t)
+	ctx := context.Background()
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, schemaDecisionCountingSQL); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(ctx, `SELECT c.relname FROM pg_locks l JOIN pg_class c ON c.oid=l.relation
+WHERE l.pid=pg_backend_pid() AND c.relnamespace='arkism'::regnamespace`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(locked) != 0 {
+		t.Fatal("the migration touched", locked, err)
 	}
 }

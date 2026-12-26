@@ -33,6 +33,7 @@ export function createAppConnection(deps) {
     deps.memoryPages.reset(); deps.memoryResults.reset(); deps.maintenanceRecords.clear();
     deps.crew.reset();
     deps.usage.reset();
+    deps.pages.reset();
     deps.knowledge.reset(); deps.overview.reset();
     deps.generation++;
   }

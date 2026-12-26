@@ -2,6 +2,14 @@
 // What an agent or the nightly tidy-up asks a person about one memory, or about a wider change, in the words of the
 // 검토 cards (reviewInbox.mjs). Nothing here decides anything.
 
+// Two memories of which one can go (maintenance.go maintenanceReasons): why.
+/** @type {Record<string, string>} */
+export const TIDY_REASON = {
+  same_meaning: "두 기억이 같은 말을 해요. 하나만 있어도 에이전트가 똑같이 알아요.",
+  more_specific: "남길 기억이 더 자세해요. 다른 하나의 내용이 거기에 들어 있다고 봤어요.",
+  newer_replaces_older: "새 기억이 예전 기억과 반대예요. 지금 생각은 새 기억이라고 봤어요."
+};
+
 // One memory that may no longer hold (maintenance.go invalidationReasons): [the question, why, the reason code of 지우기, what to check first]
 const DOUBT = {
   outdated: ["이 기억은 이제 맞지 않을 수 있어요. 지울까요?", "지금은 달라진 내용이라고 봤어요.", "stale"],
@@ -42,6 +50,19 @@ export const CHANGES = {
 };
 
 const params = (c) => (c.params && typeof c.params === "object" ? c.params : {});
+/**
+ * Why a proposal was made or a pair settled, by the code the server counts it with (decisions.go): the words of its card
+ * where it has some, else those of merge_proposals.go mergeReasonCodes and conflict.go resolutionWinner.
+ * @type {Record<string, string>}
+ */
+export const PROPOSAL_REASON = {
+  ...Object.fromEntries(Object.entries(CHANGES).map(([code, c]) => [code, c.label])),
+  ...Object.fromEntries(Object.entries(DOUBT).map(([code, d]) => [code, d[1]])),
+  ...TIDY_REASON, low_pass_rate: "잘 지켜지지 않았어요.",
+  new_information: "새로운 내용이에요.", adds_detail: "있던 기억에 내용을 더해요.", already_covered: "이미 같은 뜻의 기억이 있어요.", updates_older: "예전 기억의 내용이 바뀌었어요.",
+  keep_both: "둘 다 맞아요", reject_both: "둘 다 지우기", keep_first: "한쪽만 맞아요"
+};
+
 /** What the change is about, as the agent named it: a title, folder or space id, else the id of the record. */
 export const changeName = (c) => { const v = params(c); return [v.title, v.path, v.project_id, c.target].find((t) => typeof t === "string" && t) || ""; };
 /** What the agent proposes, as text: the page, else the settings one per line; "" when there is nothing to read. */

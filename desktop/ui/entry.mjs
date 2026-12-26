@@ -33,6 +33,9 @@ import "./models.js";
 import "./reviews.js";
 import "./model-budget.js";
 import "./skill-decisions.js";
+import "./memory-management.js"; // its words are read by the counts
+import "./decision-counts.js";
+import "./statistics.js";
 import "./usage.js";
 import "./gallery-delete.js";
 import "./knowledge.js";
@@ -51,7 +54,6 @@ import "./inject.js";
 import "./privacy.js";
 import "./memory-evaluation.js";
 import "./memory-context.js";
-import "./memory-management.js";
 import "./model-generation.js";
 import "./intelligence.js";
 import "./memory-insight.js";

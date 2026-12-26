@@ -109,6 +109,9 @@ func (s *Service) Supersede(ctx context.Context, token, id string, in SupersedeI
 		if e = staleCascade(ctx, tx, old, next, actor.PrincipalID, now); e != nil {
 			return e
 		}
+		if e = editDecision(ctx, tx, in.Scope, actor.PrincipalID, old.ID, map[bool]string{true: "replaced", false: "text"}[existing]); e != nil {
+			return e
+		}
 		if e = audit(ctx, tx, in.Scope, actor.PrincipalID, "supersede:memories", old.ID); e != nil {
 			return e
 		}

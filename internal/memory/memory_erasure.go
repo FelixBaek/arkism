@@ -72,6 +72,13 @@ func (s *Service) deleteMemoryAndProposal(ctx context.Context, token, id string,
 		if e = eraseMemoryFromDerived(ctx, tx, in.Scope, current, actor.PrincipalID); e != nil {
 			return e
 		}
+		kind, code := "memory_deleted", "erased"
+		if !memoryInUse(current.Status) { // its delete was counted when it left recall
+			kind, code = "memory_erased", ""
+		}
+		if e = recordDecision(ctx, tx, in.Scope, actor.PrincipalID, kind, id, code, ""); e != nil {
+			return e
+		}
 		if e = audit(ctx, tx, in.Scope, actor.PrincipalID, "delete:memories", id); e != nil {
 			return e
 		}
@@ -79,6 +86,11 @@ func (s *Service) deleteMemoryAndProposal(ctx context.Context, token, id string,
 		return queueMemoryEvent(ctx, tx, EventMemoryDeleted, colMemories, gone)
 	})
 }
+
+// memoryInUseStatuses are the statuses of a memory nobody deleted, replaced or let expire.
+var memoryInUseStatuses = []string{statusActive, "conflicted", memoryArchived}
+
+func memoryInUse(status string) bool { return slices.Contains(memoryInUseStatuses, status) }
 
 func memoryRelationReferences(r Record, id string, proposal bool, kind string) bool {
 	for _, ref := range r.Relations {

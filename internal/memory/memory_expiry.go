@@ -76,6 +76,13 @@ func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in Memo
 		if e = replaceMemoryExpiry(ctx, tx, r, in.ExpectedRevision, revived, actor); e != nil {
 			return e
 		}
+		kind := "memory_edited"
+		if revived {
+			kind = "memory_restored"
+		}
+		if e = recordDecision(ctx, tx, in.Scope, actor.PrincipalID, kind, id, "expiry", ""); e != nil {
+			return e
+		}
 		action := "set_expiry:memories"
 		if in.ExpiresAt == nil {
 			action = "clear_expiry:memories"

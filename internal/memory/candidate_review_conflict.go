@@ -57,7 +57,7 @@ func (s *Service) resolveReviewConflict(ctx context.Context, tx Tx, candidate Re
 		return Record{}, nil, ErrDenied
 	}
 	resolution := reviewConflictResolution(in.Action, candidateIndex)
-	resolved, err := applyConflictAs(ctx, tx, ConflictInput{Scope: in.Scope, Memories: rel.Relations, Action: "resolve", Reason: c.Reason, ConflictID: c.ID, ExpectedRevision: c.ExpectedRevision, Resolution: resolution}, actor.PrincipalID, actor.Role, -1)
+	resolved, err := applyConflictAs(ctx, tx, ConflictInput{Scope: in.Scope, Memories: rel.Relations, Action: "resolve", Reason: c.Reason, ConflictID: c.ID, ExpectedRevision: c.ExpectedRevision, Resolution: resolution, within: true}, actor.PrincipalID, actor.Role, -1)
 	if err != nil {
 		return Record{}, nil, err
 	}

@@ -40,6 +40,9 @@ func (x fakeTx) EraseSpace(_ context.Context, space Scope, only *spaceClear) (ma
 			if spaceScope(r.Scope) != space || only != nil && (!slices.Contains(only.Collections, col) || only.Kind != "" && r.Kind != only.Kind) {
 				continue
 			}
+			if only != nil && col == colMemories && memoryInUse(r.Status) {
+				only.inUse++
+			}
 			delete(rows, key)
 			counts[col]++
 		}
