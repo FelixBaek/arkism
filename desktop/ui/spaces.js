@@ -111,15 +111,15 @@
       invalid_request: "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.", payload_too_large: "파일이 너무 커서 서버가 받지 않았어요. 서버 관리자에게 물어봐 주세요.",
       download_failed: "파일을 내려받지 못했어요. 64MB가 넘는 파일은 웹 브라우저로 연 Arkism에서 내보내 주세요.",
       no_space: "작업 공간과 프로젝트가 정해지지 않았어요. 설정 › 연결에서 범위를 먼저 정해 주세요.",
-      conflict: "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.", handle_taken: "이미 다른 공간이 쓰는 별칭이에요.",
+      conflict: "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.", handle_taken: "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.",
       revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", not_found: "찾을 수 없는 공간이에요.",
       space_busy: "작업이 돌고 있거나 법적 보존 중인 공간이에요. 작업이 끝난 뒤 다시 지워 주세요." };
     // The same codes where they mean something else. What touches everyone's memories takes an administrator of the space.
     const MANAGE = { access_denied: "이 공간의 모든 기억을 관리하는 계정만 할 수 있어요. 서버 관리자에게 이 공간의 'as_user:*' 권한을 받아 주세요." };
     const EXPORT = { access_denied: "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요." };
     const NAME = { access_denied: "이 계정에는 공간 설정을 바꿀 권한이 없어요. 서버 관리자에게 공간 설정 권한을 받아 주세요." };
-    const COPY = { ...MANAGE, handle_taken: "이미 있는 공간인데 이 계정으로는 쓸 수 없어요. 다른 ID를 적어 주세요.", invalid_request: "쓸 수 없는 ID예요. 다른 ID를 적어 주세요." };
-    const MOVE = { ...COPY, handle_taken: "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.", revision_conflict: "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.",
+    const COPY = { ...MANAGE, handle_taken: "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.", invalid_request: "쓸 수 없는 ID예요. 다른 ID를 적어 주세요." };
+    const MOVE = { ...COPY, revision_conflict: "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.",
       space_too_large: "기록이 많아서 서버를 켜 둔 채로는 바꿀 수 없어요. 서버 관리자가 서버를 멈추고 memoryd --space-rename 으로 바꿀 수 있어요.",
       space_sealed: "암호화해 둔 내용을 서버가 열지 못했어요. 서버 관리자에게 암호화 키 설정을 확인해 달라고 해 주세요.",
       dependency_unavailable: "이 서버에서는 지금 할 수 없어요. 서버 관리자에게 물어봐 주세요." };
@@ -142,6 +142,7 @@
       const [view, list] = await Promise.allSettled([request(`${spacePath()}/config`), request(`/v1/spaces?${query({ limit: 50 })}`)]);
       if (key !== scopeKey()) return;
       S.view = view.status === "fulfilled" ? view.value : false;
+      if (S.view) state.spaceStored = { key, ...S.view }; // for the settings card above, which writes the same record
       S.list = list.status === "fulfilled" ? list.value.items || [] : []; S.next = list.status === "fulfilled" ? list.value.next || "" : "";
       S.listErr = list.status === "rejected" ? "공간 목록을 불러오지 못했어요. 이 계정의 읽기 권한을 확인해 주세요." : "";
       redraw();
@@ -444,6 +445,8 @@
 
     function groups(kit) {
       if (S.key !== scopeKey()) { Object.assign(S, { view: null, list: null, preview: null, line: "", review: [], target: "", find: "", picked: new Set(), newID: "", plan: null, docs: null, pickedDocs: new Set() }); void load().catch(() => {}); }
+      const last = state.spaceStored;
+      if (S.view && last?.key === S.key && last.revision > S.view.revision) S.view = last; // the settings card saved since
       return [nameGroup(kit), moveGroup(kit), cloneGroup(kit), listGroup(kit)];
     }
     return { groups };

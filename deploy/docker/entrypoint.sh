@@ -30,7 +30,7 @@ token() { # token NAME: a principal token file, created once
 	tr -d '\n' < "$SECRETS/$1.token"
 }
 url() { printf 'postgres://%s:%s@%s:%s/%s?sslmode=disable' "$1" "$2" "$DB_HOST" "$DB_PORT" "$DB_NAME"; }
-PRINCIPALS="owner:management:owner:human worker:worker:service agent:agent:agent" # token file:ID:role
+PRINCIPALS="worker:worker:service owner:management:owner:human agent:agent:agent" # token file:ID:role
 renew() { # renew FILE ID OPTIONS...: replace the token in a file when it is time (--reset-token: now)
 	renewed=$SECRETS/$1.token; id=$2; shift 2
 	MEMORY_DATABASE_URL="$(url arkism_init "$(cat "$SECRETS/init.pass")")" memory-principal --principal "$id" --renew-token-file "$renewed" "$@"

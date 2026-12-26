@@ -98,11 +98,14 @@ func (k *keyRepo) TouchAPIKey(_ context.Context, token string) error {
 }
 
 // The fake repository's tokens each hold one space, so a routePrincipal route resolves to it.
-func (f *fakeRepo) PrincipalSpaces(context.Context, string, string) ([]Scope, error) {
+func (f *fakeRepo) PrincipalSpaces(_ context.Context, _, _, workspace string) ([]Scope, error) {
+	if workspace != "" && workspace != scopeA.WorkspaceID {
+		return nil, nil
+	}
 	return []Scope{scopeA}, nil
 }
 
-func (k *keyRepo) PrincipalSpaces(context.Context, string, string) ([]Scope, error) {
+func (k *keyRepo) PrincipalSpaces(context.Context, string, string, string) ([]Scope, error) {
 	return []Scope{scopeA}, nil
 }
 

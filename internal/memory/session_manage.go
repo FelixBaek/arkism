@@ -147,13 +147,13 @@ type SessionDeleteOutput struct {
 	Archives int      `json:"archives"`
 }
 
-func usageSessionDeletionID(scope Scope, id string) string {
-	return ContentHash("arkism/usage-session-deletion/v1\n" + structuredText(scope) + "\n" + id)
+func usageSessionDeletionID(scope Scope, key string) string {
+	return ContentHash("arkism/usage-session-deletion/v1\n" + structuredText(scope) + "\n" + key)
 }
 
 // usageSessionDeleted reports a deletion receipt: the collector must not bring the row back.
-func (s *Service) usageSessionDeleted(ctx context.Context, scope Scope, id string) bool {
-	_, err := s.Repo.Get(ctx, colJobs, scope, usageSessionDeletionID(scope, id))
+func (s *Service) usageSessionDeleted(ctx context.Context, scope Scope, u UsageSession) bool {
+	_, err := s.Repo.Get(ctx, colJobs, scope, usageSessionDeletionID(scope, usageSessionKey(u)))
 	return err == nil
 }
 
@@ -627,7 +627,8 @@ func (s *Service) DeleteSessions(ctx context.Context, token string, in SessionDe
 					}
 				}
 			}
-			receipt := usageSessionDeletionID(in.Scope, t.row.ID)
+			key := usageSessionKey(*t.row.UsageSession) // the same after the space is renamed, unlike the row's id
+			receipt := usageSessionDeletionID(in.Scope, key)
 			if _, err := tx.Get(ctx, colJobs, in.Scope, receipt); err == nil {
 				return nil
 			} else if !errors.Is(err, ErrNotFound) {
@@ -636,7 +637,7 @@ func (s *Service) DeleteSessions(ctx context.Context, token string, in SessionDe
 			return tx.Insert(ctx, colJobs, Record{
 				ID: receipt, Scope: in.Scope, Kind: kindUsageSessionDeletion, Status: JobStatusDone, Revision: 1,
 				CreatedAt: now, UpdatedAt: now, CreatedBy: actor.PrincipalID, CreatedByType: actor.Role,
-				Target: &Ref{Collection: colUsageSessions, ID: t.row.ID, Revision: t.row.Revision},
+				Target: &Ref{Collection: colUsageSessions, ID: key, Revision: t.row.Revision},
 			})
 		})
 		if err != nil {

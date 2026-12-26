@@ -24,6 +24,9 @@ type routeScope uint8
 const (
 	routePublic routeScope = iota
 	routeQuery
+	// routeWorkspace is routeQuery for a call on a whole workspace: project_id may be left out, and is then a
+	// project of that workspace in which the token holds the action.
+	routeWorkspace
 	routeJSON
 	routeMultipart
 	// routePath reads workspace and project from the {workspace}/{project} path
@@ -195,15 +198,8 @@ func (s *Service) authorizeHTTPRoute(w http.ResponseWriter, r *http.Request, pol
 	if err != nil {
 		return Decision{}, err
 	}
-	if policy.scope == routePath {
-		if scope, err = s.resolveSpace(r.Context(), scope); err != nil {
-			return Decision{}, err
-		}
-	}
-	if policy.scope == routePrincipal {
-		if scope, err = s.principalScope(r.Context(), bearer(r), policy.action); err != nil {
-			return Decision{}, err
-		}
+	if scope, err = s.completeRouteScope(r, policy, scope); err != nil {
+		return Decision{}, err
 	}
 	if policy.action == extensionActionTemplate {
 		policy = s.extensionPolicy(r, input, policy)
@@ -240,6 +236,22 @@ func (s *Service) authorizeHTTPRoute(w http.ResponseWriter, r *http.Request, pol
 	return actor, nil
 }
 
+// completeRouteScope fills in what a route lets the request leave open: the space behind an alias, and the scope or
+// project of the credential.
+func (s *Service) completeRouteScope(r *http.Request, policy routePolicy, scope Scope) (Scope, error) {
+	switch {
+	case policy.scope == routePath:
+		return s.resolveSpace(r.Context(), scope)
+	case policy.scope == routePrincipal:
+		return s.principalScope(r.Context(), bearer(r), policy.action)
+	case policy.scope == routeWorkspace && scope.ProjectID == "":
+		project, err := s.workspaceProject(r.Context(), bearer(r), policy.action, scope.WorkspaceID)
+		scope.ProjectID = project
+		return scope, err
+	}
+	return scope, nil
+}
+
 // Scope is read from the same input as the endpoint, never an alternate query
 // parameter on a JSON route. Buffered JSON is replayed byte-for-byte so existing
 // strict decoding, trailing-data and per-route limits remain effective.
@@ -260,9 +272,13 @@ type routeInput struct {
 }
 
 func (policy routePolicy) requestScope(w http.ResponseWriter, r *http.Request) (Scope, routeInput, error) {
-	if policy.scope == routeQuery {
+	if policy.scope == routeQuery || policy.scope == routeWorkspace {
 		scope := scopeQuery(r)
-		if err := checkFields(scopeRule(scope)); err != nil {
+		rule := scopeRule(scope)
+		if policy.scope == routeWorkspace && scope.ProjectID == "" {
+			rule = fieldRule{scopeName(scope.WorkspaceID), "workspace_id", "a required plain name"}
+		}
+		if err := checkFields(rule); err != nil {
 			return Scope{}, routeInput{}, err
 		}
 		return scope, routeInput{}, nil

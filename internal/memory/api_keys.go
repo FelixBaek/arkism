@@ -361,9 +361,10 @@ func (p *Postgres) TouchAPIKey(ctx context.Context, token string) error {
 	return apiKeyPgErr(err)
 }
 
-// PrincipalSpaces lists the spaces the current token holds action in (permitted_scopes, migration 0003).
-func (p *Postgres) PrincipalSpaces(ctx context.Context, token, action string) ([]Scope, error) {
-	rows, err := p.q().Query(ContextWithPostgresToken(ctx, token), `SELECT org,project FROM arkism.permitted_scopes($1) ORDER BY 1,2 LIMIT 3`, action)
+// PrincipalSpaces lists the first spaces the current token holds action in (permitted_scopes, migration 0003), of one
+// workspace or of all ("").
+func (p *Postgres) PrincipalSpaces(ctx context.Context, token, action, workspace string) ([]Scope, error) {
+	rows, err := p.q().Query(ContextWithPostgresToken(ctx, token), `SELECT org,project FROM arkism.permitted_scopes($1) WHERE $2 IN ('',org) ORDER BY 1,2 LIMIT 3`, action, workspace)
 	if err != nil {
 		return nil, pgErr(err)
 	}

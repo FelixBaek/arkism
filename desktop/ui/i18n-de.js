@@ -5290,7 +5290,6 @@
  "다른 이름이에요": "Nicht dasselbe",
  "합치지 않고 그대로 두었어요.": "Nicht zusammengeführt, alles bleibt, wie es ist.",
  "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.": "In einen Space, in dem schon einmal Einstellungen gespeichert wurden, kann keine Vorlage eingefügt werden. Importiere sie bitte in einen neuen Space.",
- "이미 다른 공간이 쓰는 별칭이에요.": "Diesen Alias verwendet schon ein anderer Space.",
  "찾을 수 없는 공간이에요.": "Dieser Space wurde nicht gefunden.",
  "공간 목록을 불러오지 못했어요. 이 계정의 읽기 권한을 확인해 주세요.": "Die Space-Liste konnte nicht geladen werden. Prüfe bitte die Leseberechtigung dieses Kontos.",
  "더 새 버전의 Arkism에서 만든 파일이에요. 서버를 먼저 업데이트해 주세요.": "Diese Datei wurde mit einer neueren Version von Arkism erstellt. Aktualisiere bitte zuerst den Server.",
@@ -6375,7 +6374,6 @@
  "이력은 모두가 함께 쓰는 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "Der Verlauf umfasst die gemeinsamen Modellaufrufe und Aktivitätsprotokolle. Nur ein Personenkonto kann ihn kopieren.",
  "이 계정에는 이 일을 할 권한이 없어요. 서버 관리자에게 물어봐 주세요.": "Dieses Konto darf das nicht. Frag bitte deinen Server-Admin.",
  "이 공간의 모든 기억을 관리하는 계정만 할 수 있어요. 서버 관리자에게 이 공간의 'as_user:*' 권한을 받아 주세요.": "Das kann nur ein Konto, das alle Erinnerungen dieses Space verwaltet. Bitte den Serveradministrator um die Berechtigung „as_user:*“ für diesen Space.",
- "이미 있는 공간인데 이 계정으로는 쓸 수 없어요. 다른 ID를 적어 주세요.": "Diesen Space gibt es schon, aber dieses Konto darf ihn nicht nutzen. Gib bitte eine andere ID ein.",
  "쓸 수 없는 ID예요. 다른 ID를 적어 주세요.": "Diese ID kann nicht verwendet werden. Gib bitte eine andere ID ein.",
  "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.": "Diese ID wird verwendet oder wurde früher verwendet. Gib bitte eine andere ID ein.",
  "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.": "In diesem Space läuft gerade ein Auftrag. Versuch es noch einmal, sobald er fertig ist.",
@@ -6407,7 +6405,9 @@
  "이 계정에 지울 권한이 없어요.": "Dieses Konto darf sie nicht löschen.",
  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "Sie haben sich inzwischen geändert, werden noch benutzt oder müssen aufbewahrt werden.",
  "개인정보를 지웠어요.": "Persönliche Daten gelöscht.",
- "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Einige sind vielleicht schon gelöscht. Suche noch einmal, um das zu prüfen."
+ "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Einige sind vielleicht schon gelöscht. Suche noch einmal, um das zu prüfen.",
+ "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Woanders wurde es zuerst geändert, daher wurde die neue Version geladen. Deine Auswahl ist noch da: Prüfe sie und speichere noch einmal.",
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Ein anderer Space verwendet das schon als ID oder Alias. Gib bitte einen anderen Alias ein."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

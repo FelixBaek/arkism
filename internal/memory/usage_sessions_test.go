@@ -3,6 +3,8 @@ package memory
 import (
 	"context"
 	"errors"
+	"maps"
+	"strings"
 	"testing"
 	"time"
 )
@@ -71,11 +73,92 @@ func TestUsageSessionsUpsertAndSummaryCountsByDay(t *testing.T) {
 	if _, err := f.svc.RecordUsageSessions(testCtx, runner, UsageSessionsInput{Scope: scopeA, Items: []UsageSession{bad}}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.svc.Repo.Get(testCtx, colUsageSessions, scopeA, usageSessionID(bad)); got.UsageSession.Title != "" || got.Text != "" {
+	if got, _ := f.svc.Repo.Get(testCtx, colUsageSessions, scopeA, usageSessionID(scopeA, bad)); got.UsageSession.Title != "" || got.Text != "" {
 		t.Fatal("secret title kept", got.UsageSession.Title)
 	}
 	if _, err := f.svc.UsageSummary(testCtx, f.human, scopeA, "1y", "", nil); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad range", err)
+	}
+}
+
+// usageRowsOf maps the sessions a scope counts to their ids, with the messages of each.
+func usageRowsOf(t *testing.T, f *fixture, scope Scope) (ids map[string]string, messages map[string]int) {
+	t.Helper()
+	rows, err := f.svc.usageRows(testCtx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, messages = map[string]string{}, map[string]int{}
+	for _, r := range rows {
+		if old, twice := ids[r.UsageSession.SessionID]; twice {
+			t.Fatalf("session %s has two rows, %s and %s", r.UsageSession.SessionID, old, r.ID)
+		}
+		ids[r.UsageSession.SessionID], messages[r.UsageSession.SessionID] = r.ID, r.UsageSession.Messages
+	}
+	return ids, messages
+}
+
+func usageReport(sid string, messages int) UsageSession {
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	return UsageSession{Agent: "codex", Device: "laptop", SessionID: sid, StartedAt: at, EndedAt: at.Add(time.Hour), Messages: messages}
+}
+
+// A session that goes on after its person changed the space counts in both, and what else is in the batch is saved.
+func TestPostgresUsageSessionsCountInEachSpace(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Repo = isolatedPostgres(t)
+	report := func(scope Scope, items ...UsageSession) {
+		t.Helper()
+		if out, err := f.svc.RecordUsageSessions(testCtx, f.human, UsageSessionsInput{Scope: scope, Items: items}); err != nil || out["saved"] != len(items) {
+			t.Fatalf("report = %v %v", out, err)
+		}
+	}
+	// The way a server before ids of a scope kept a session.
+	old := usageReport("old", 1)
+	if err := f.svc.Repo.Insert(testCtx, colUsageSessions, Record{ID: usageSessionKey(old), Scope: scopeA, Kind: colUsageSessions, Status: statusActive, Revision: 1, UsageSession: &old, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	report(scopeA, usageReport("new", 1))
+	report(scopeB, usageReport("old", 2), usageReport("new", 2), usageReport("other", 2))
+	report(scopeA, usageReport("old", 3), usageReport("new", 3))
+	ids, messages := usageRowsOf(t, f, scopeA)
+	if !maps.Equal(messages, map[string]int{"old": 3, "new": 3}) || ids["old"] != usageSessionKey(old) {
+		t.Fatalf("first space = %v, ids %v", messages, ids)
+	}
+	if _, messages = usageRowsOf(t, f, scopeB); !maps.Equal(messages, map[string]int{"old": 2, "new": 2, "other": 2}) {
+		t.Fatalf("second space = %v", messages)
+	}
+}
+
+// busySession is a store in which another report always changes one session first.
+type busySession struct {
+	Repository
+	id string
+}
+
+func (b busySession) Replace(ctx context.Context, col string, r Record, revision int64) error {
+	if r.ID == b.id {
+		return ErrConflict
+	}
+	return b.Repository.Replace(ctx, col, r, revision)
+}
+
+func TestUsageSessionsSaveTheRestOfABatch(t *testing.T) {
+	f := newFixture(t)
+	report := func(messages int) error {
+		_, err := f.svc.RecordUsageSessions(testCtx, f.human, UsageSessionsInput{Scope: scopeA, Items: []UsageSession{usageReport("a", messages), usageReport("b", messages), usageReport("c", messages)}})
+		return err
+	}
+	if err := report(1); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Repo = busySession{f.svc.Repo, usageSessionID(scopeA, usageReport("b", 1))}
+	// The host sends the whole batch again after a conflict.
+	if err := report(2); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "1 of 3 sessions") {
+		t.Fatalf("report with a conflict: %v", err)
+	}
+	if _, messages := usageRowsOf(t, f, scopeA); !maps.Equal(messages, map[string]int{"a": 2, "b": 1, "c": 2}) {
+		t.Fatalf("saved = %v", messages)
 	}
 }
 

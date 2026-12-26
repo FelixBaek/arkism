@@ -141,20 +141,32 @@
         const [cfg, eff] = await Promise.allSettled([request(`${base}/config`), request(`${base}/config/effective`)]);
         if (eff.status === "rejected") throw eff.reason;
         if (key !== scopeKey()) return;
-        S.eff = eff.value.config || {}; S.src = eff.value.sources || {}; S.unknownTools = eff.value.unknown_mcp_tools || []; S.revision = eff.value.revision || 0;
-        S.stored = cfg.status === "fulfilled" ? cfg.value.config || {} : null;
-        if (cfg.status === "fulfilled") S.revision = cfg.value.revision || 0;
-        S.draft = S.stored ? clone(S.stored) : null; S.err = ""; S.rules = null;
+        S.eff = eff.value.config || {}; S.src = eff.value.sources || {}; S.unknownTools = eff.value.unknown_mcp_tools || []; S.err = "";
+        if (cfg.status === "rejected" || S.key !== key) S.stored = S.draft = null; // nothing carries over from another space
+        if (cfg.status === "rejected") S.revision = eff.value.revision || 0;
+        else take(state.spaceStored = { key, ...cfg.value });
       } catch (e) { S.err = errText(e); } finally { S.loading = false; S.loaded = true; S.key = key; redraw(); }
     }
     const patch = () => (S.stored && S.draft ? configPatch(S.stored, S.draft) : {});
     const dirty = () => Object.keys(patch()).length > 0;
+    // the stored record comes in; what the person changed here and has not saved stays on top of it, half-typed rule text too
+    function take(view) {
+      const mine = Object.keys(patch()).map((k) => [k, S.draft[k]]);
+      S.stored = view.config || {}; S.revision = view.revision || 0; S.draft = { ...clone(S.stored), ...Object.fromEntries(mine) };
+      if (parseRules(S.rules)) S.rules = null;
+    }
     async function write(method, body, done) {
       if (S.busy) return;
       S.busy = true; redraw();
-      try { await request(`${path()}/config`, { method, body: JSON.stringify(body) }); notice(done); S.loaded = false; await load(); }
-      catch (e) { notice(errText(e)); if (e?.message === "revision_conflict") { S.loaded = false; await load(); } }
-      finally { S.busy = false; redraw(); }
+      const sent = clone(S.draft);
+      try {
+        await request(`${path()}/config`, { method, body: JSON.stringify(body) }); notice(done);
+        S.stored = sent; S.loaded = false; await load(); // sent is settled; a change made since then stays unsaved
+      } catch (e) {
+        const moved = e?.message === "revision_conflict";
+        if (moved) { S.loaded = false; await load(); }
+        notice(moved && dirty() ? "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요." : errText(e));
+      } finally { S.busy = false; redraw(); }
     }
     const save = () => write("PATCH", { expected_revision: S.revision, ...patch() }, "공간 설정을 저장했어요. 다음 작업부터 써요.");
     const resetAll = async () => {
@@ -875,6 +887,13 @@
     function tab(kit, extra = []) {
       if (S.key && S.key !== scopeKey()) Object.assign(S, { loaded: false, stored: null, draft: null, eff: null, src: {}, job: "", sample: "", chip: {}, rules: null, trial: { text: "", strategy: "", run: "prompt", op: "retain", out: null, busy: false } });
       if (!S.loaded) void load();
+      // the name card below (spaces.js) writes the same record: whichever card read it last leaves it in state.spaceStored for the other
+      const last = state.spaceStored;
+      if (S.loaded && S.stored && last?.key === S.key && last.revision > S.revision) {
+        const more = Object.keys(configPatch(S.stored, last.config)).length > 0;
+        take(last);
+        if (more) void load(); // an imported template: what the space resolves to changed as well
+      }
       const { workspace_id: w = "", project_id: p = "" } = state.scope || {};
       const ws = el("b", "mono", w || "—"), pj = el("b", "mono", p || "—"); ws.dataset.noI18n = pj.dataset.noI18n = "";
       const kv = (k, v) => { const r = kit.kvRow(k, v); r.classList.add("sp-kv"); return r; }; // labels as wide as they need (German ones are long)

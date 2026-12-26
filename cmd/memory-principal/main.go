@@ -3,10 +3,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -173,7 +175,22 @@ func (c command) execute(ctx context.Context, p *memory.Postgres, token, previou
 	case c.reset:
 		return p.ResetPrincipalToken(ctx, c.principal, token, c.ttl)
 	}
-	return p.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: c.principal, Role: c.role, Token: token, OrganizationID: c.organization, ProjectID: c.project, Actions: grantActions(c.actions, c.users), TokenTTL: c.ttl})
+	return provision(ctx, p, memory.PrincipalGrant{PrincipalID: c.principal, Role: c.role, Token: token, OrganizationID: c.organization, ProjectID: c.project, Actions: grantActions(c.actions, c.users), TokenTTL: c.ttl})
+}
+
+// provision stores the grant. A worker sees only the projects it has a grant in, so a project without one
+// works but is never indexed: say so here, where it can be mended.
+func provision(ctx context.Context, p *memory.Postgres, grant memory.PrincipalGrant) error {
+	if err := p.ProvisionPrincipal(ctx, grant); err != nil {
+		return err
+	}
+	if worker, here, err := p.ProjectWorker(ctx, grant.OrganizationID, grant.ProjectID); err == nil && !here {
+		fmt.Fprintf(os.Stderr, `Saved. No worker has access to project %q yet, so its memories cannot be found by meaning and its background jobs wait.
+Register the worker in this project too, with its own token in MEMORY_PRINCIPAL_TOKEN:
+  memory-principal --principal '%s' --role service --organization '%s' --project '%s' --actions '*'
+`, grant.ProjectID, cmp.Or(worker, "worker"), grant.OrganizationID, grant.ProjectID)
+	}
+	return nil
 }
 
 // checkEnvironment finds a missing or unusable value before the database is asked.

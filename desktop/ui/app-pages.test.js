@@ -901,7 +901,7 @@ test("기억 공간: each value says where it comes from; a save sends only what
   assert.equal(find("기본 템플릿 가져오기").disabled, true, "a space with saved settings cannot take the template");
 });
 
-test("기억 공간: finding settings save as a PATCH; a revision conflict says so and reloads the stored settings", async () => {
+test("기억 공간: finding settings save as a PATCH; a revision conflict says so, reloads the stored settings and keeps the choice", async () => {
   spaceWrites = []; spaceConflict = false;
   await settings("space"); await app.settle(200);
   const t = () => text(app.$("#table"));
@@ -916,13 +916,17 @@ test("기억 공간: finding settings save as a PATCH; a revision conflict says 
   const tok = field("답 길이 상한"); tok.value = "20"; tok.dispatchEvent(new app.window.Event("change")); await app.settle();
   await press("저장"); await app.settle(200);
   assert.deepEqual(spaceWrites.at(-1), ["PATCH", { expected_revision: 2, lanes: { vector: false }, recall_budget_tokens: 3000 }], "an out-of-range limit never goes out");
-  // someone else saved first: the 409 is told plainly and the stored settings come back, the unsaved edit dropped
+  // someone else saved first: the 409 is told plainly, the stored settings are read again and the choice waits for another save
   sw("시간으로 찾기").click(); await app.settle();
   spaceConflict = true; const reads = spaceReads;
   await press("저장"); await app.settle(200);
   spaceConflict = false;
   assert.equal(spaceWrites.at(-1)[1].expected_revision, 2);
   assert.ok(spaceReads > reads, "the stored settings are read again");
-  assert.match(text(app.document.body), /다른 곳에서 먼저 바꿨어요\. 새로 불러왔어요\./);
-  assert.equal(app.$(".pg-save"), null, "no unsaved change is left over");
+  assert.match(text(app.document.body), /다른 곳에서 먼저 바꿔서 새로 불러왔어요\. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요\./);
+  assert.equal(sw("시간으로 찾기").getAttribute("aria-checked"), "false", "the choice stays");
+  const refused = spaceWrites.at(-1);
+  await press("저장"); await app.settle(200);
+  assert.equal(spaceWrites.length, 3); assert.deepEqual(spaceWrites.at(-1), refused, "the same choice goes out again");
+  assert.ok(!app.$(".pg-save"), "no unsaved change is left over");
 });

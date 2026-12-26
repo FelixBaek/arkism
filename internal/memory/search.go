@@ -432,7 +432,7 @@ func (s *Service) searchWithActor(ctx context.Context, token string, in SearchIn
 		relationLane = len(lists)
 		lists = append(lists, hits)
 	}
-	out.Degraded = degraded
+	out.Degraded = s.withoutWorker(ctx, in.Scope, queryVector, lists, degraded)
 	// Recheck source liveness and scope after every search lane; search indexes
 	// are not authorization authorities.
 	historyRecords := map[string]Record{}
@@ -708,6 +708,18 @@ func (s *Service) searchRun(ctx context.Context, token string, in SearchInput, d
 		return nil, err
 	}
 	return &Ref{Collection: "agent_runs", ID: row.ID, Revision: row.Revision}, nil
+}
+
+// degradedNoWorker marks a search whose meaning lane found nothing in a project the worker has no grant
+// in: its records are never embedded, so only words can find them.
+const degradedNoWorker = "memory_worker_not_granted"
+
+// withoutWorker adds that code. It asks only when the meaning lane came back empty, as it always does there.
+func (s *Service) withoutWorker(ctx context.Context, scope Scope, queryVector []float64, lists [][]Hit, degraded []string) []string {
+	if len(queryVector) == 0 || len(lists) > 2 && len(lists[2]) > 0 || s.workerAccess(ctx, scope) != workerAccessMissing {
+		return degraded
+	}
+	return append(degraded, degradedNoWorker)
 }
 
 // searchQueryVector embeds the query for the vector lane. A provider failure
@@ -1269,10 +1281,13 @@ func embedTransferSources(ctx context.Context, tx Tx, col string, r Record) ([]S
 	return out, true, nil
 }
 
+// indexAction is the grant only the worker's principal needs: with it a project's records are embedded.
+const indexAction = "embed:document"
+
 // embedDocument authorizes the transfer of content, bounded by the
 // sensitivity of sources, and embeds it through the metered provider call.
 func (s *Service) embedDocument(ctx context.Context, workerToken string, r Record, content string, sources []SourceRef) (Embedding, error) {
-	if _, e := s.authorizeTransfer(ctx, workerToken, "embed:document", r.Scope, r.ID, r.Sensitivity, "external:embedding", content, sources); e != nil {
+	if _, e := s.authorizeTransfer(ctx, workerToken, indexAction, r.Scope, r.ID, r.Sensitivity, "external:embedding", content, sources); e != nil {
 		return Embedding{}, e
 	}
 	if s.Embedder == nil {

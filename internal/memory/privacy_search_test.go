@@ -1,6 +1,8 @@
 package memory
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -188,4 +190,59 @@ func TestPrivacySearchCursorIsBoundToItsSearch(t *testing.T) {
 			t.Errorf("cursor %.20q was taken", cursor)
 		}
 	}
+}
+
+// privacyContractRepo reads the rows of the fake store as Postgres does, for a space of a few records.
+type privacyContractRepo struct{ *fakeRepo }
+
+func (r privacyContractRepo) PrivacyRows(_ context.Context, q privacyRowsQuery) ([]privacyRow, privacyKey, int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rows := []privacyRow{}
+	for _, rec := range r.store[q.Store] {
+		if q.IDs != nil && !slices.Contains(q.IDs, rec.ID) {
+			continue
+		}
+		doc, err := storeMarshal(rec)
+		if err != nil {
+			return nil, privacyKey{}, 0, err
+		}
+		rows = append(rows, privacyRow{privacyKey{rec.Scope.UserID, rec.Scope.AgentID, rec.ID}, rec, doc})
+	}
+	return rows, privacyKey{}, len(rows), nil
+}
+
+// privacyHTTPContractResponses records the answers of the two personal data routes: a memory and its candidate are
+// found; one that is gone counts as erased, one that this store cannot delete says why.
+func privacyHTTPContractResponses(t *testing.T) []apiContractCase {
+	t.Helper()
+	f := newFixture(t)
+	kept := f.activeMemory("Quokka Lindgren chairs the review", "chair")
+	f.svc.Repo = privacyContractRepo{f.repo}
+	f.auth.actors[f.human].verbs["db"] = true
+	c := &contractHTTP{t: t, f: f, scope: scopeA, seen: map[string]bool{}}
+	answer := func(op string, body, out any) {
+		t.Helper()
+		raw, err := json.Marshal(c.call(op, "", body, nil))
+		if err == nil {
+			err = json.Unmarshal(raw, out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var found PrivacySearchOutput
+	answer("POST /v1/privacy/search", PrivacySearchInput{Scope: scopeA, Query: "quokka lindgren"}, &found)
+	if len(found.Items) != 2 || found.Next != "" {
+		t.Fatalf("search = %+v", found)
+	}
+	item := PrivacyRecord{Collection: colMemories, ID: kept.ID, UserID: scopeA.UserID, AgentID: scopeA.AgentID}
+	gone := item
+	gone.ID = "gone"
+	var erased PrivacyEraseOutput
+	answer("POST /v1/privacy/erase", PrivacyEraseInput{Scope: scopeA, Query: "quokka lindgren", Items: []PrivacyRecord{item, gone}}, &erased)
+	if erased.Erased != 1 || len(erased.Failed) != 1 || erased.Failed[0].PrivacyRecord != item {
+		t.Fatalf("erase = %+v", erased)
+	}
+	return c.cases
 }

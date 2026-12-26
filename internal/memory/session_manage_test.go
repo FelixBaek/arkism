@@ -23,7 +23,7 @@ func sessionManageUsage(t *testing.T, f *fixture, now time.Time, sid string) str
 	if _, err := f.svc.RecordUsageSessions(testCtx, f.human, UsageSessionsInput{Scope: scopeA, Items: []UsageSession{u}}); err != nil {
 		t.Fatal(err)
 	}
-	return usageSessionID(u)
+	return usageSessionID(scopeA, u)
 }
 
 func testSessionManage(t *testing.T, repo Repository) {

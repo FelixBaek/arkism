@@ -331,3 +331,81 @@ test("recent signal policy can be edited and explicitly disabled over inheritanc
   box.querySelectorAll("button").find(n=>n.textContent==="저장").click();await dom.flush();
   assert.deepEqual(sent.at(-1).recall_quality.signal_policy,{disabled:true});
 });
+
+// 설정 › 기억 설정 as the page draws it: this card and the name card below it (spaces.js) on one stored record, and a server that
+// refuses a stale revision.
+async function wholeTab(config = {}) {
+  require("./spaces.js");
+  const state = { view: "settings", settingsTab: "space", server: "s", scope: { workspace_id: "w", project_id: "p" }, caps: { actions: {} } };
+  const server = { revision: 2, config: { display_name: "기본", ...config }, hold: null }, sent = [], notices = [], resolved = [], names = ["둘째 이름", "셋째 이름"];
+  globalThis.askText = async () => names.shift(); globalThis.ask = async () => true;
+  const request = async (path, o) => {
+    if (path.startsWith("/v1/spaces?")) return { items: [] };
+    if (path.endsWith("/effective")) resolved.push(server.revision);
+    if (!o?.method) return { revision: server.revision, config: structuredClone(server.config), sources: {} };
+    const { expected_revision, ...fields } = JSON.parse(o.body);
+    sent.push([o.method, expected_revision, fields]);
+    if (expected_revision !== server.revision) throw new Error("revision_conflict");
+    server.revision++; server.config = o.method === "PUT" ? fields : { ...server.config, ...fields };
+    await server.hold;
+    return {};
+  };
+  const kit = { side: (n) => side.push(n), sideSec: () => h.el("div"), kvRow: () => h.el("div"), sideNote: () => h.el("p"), group: (t) => h.el("section", "", t), sw: (on, label) => h.el("button", "", `sw:${label}`), spaceJob: async () => ({}),
+    line: (t, hint, ctl) => { const r = h.el("div", "", t); r.append(h.el("small", "", hint), ctl); return r; }, more: (s, ...n) => { const d = h.el("details", "", s); d.append(...n); return d; } };
+  let box, side = [];
+  const render = () => { side = []; box = h.el("div"); box.append(...card.tab(kit, spaces.groups(kit)), ...side); };
+  const ctx = { state, ...h, request, notice: (line) => notices.push(line), render };
+  const card = S(ctx), spaces = window.ArkismSpaces({ ...ctx, query: () => "", go() {}, pickFile() {}, saveFile() {}, spaceJob: kit.spaceJob });
+  render(); await dom.flush(); await dom.flush();
+  const pick = (label) => box.querySelectorAll("select").find((n) => n.getAttribute("aria-label") === label);
+  return { server, sent, notices, resolved, value: (label) => pick(label).options.find((o) => o.selected).value, unsaved: () => box.textContent.includes("저장하지 않은 변경이 있어요."),
+    choose: (label, v) => { const s = pick(label); s.value = v; dom.fire(s, "change"); },
+    press: async (label) => { const b = box.querySelectorAll("button").find((n) => n.textContent === label); assert.ok(b && !b.disabled, label); b.click(); await dom.flush(); await dom.flush(); } };
+}
+
+test("the name card and the settings card write one record in turn without a conflict, and an open choice stays", async () => {
+  const t = await wholeTab();
+  t.choose("뽑는 방식", "verbose");
+  await t.press("이름 바꾸기");
+  assert.equal(t.value("뽑는 방식"), "verbose"); assert.ok(t.unsaved(), "renaming the space does not touch a choice that is not saved yet");
+  await t.press("저장");
+  assert.ok(!t.unsaved());
+  await t.press("이름 바꾸기"); // back to back: the name card knows about the save
+  t.choose("뽑는 방식", "verbatim");
+  await t.press("모두 물려받기");
+  assert.deepEqual(t.sent.map(([m, rev, body]) => [m, rev, body.display_name, body.extraction_mode]),
+    [["PATCH", 2, "둘째 이름", undefined], ["PATCH", 3, undefined, "verbose"], ["PATCH", 4, "셋째 이름", undefined], ["PUT", 5, "셋째 이름", undefined]], "the reset keeps the new name");
+  assert.equal(t.value("뽑는 방식"), ""); assert.ok(!t.unsaved(), "모두 물려받기 takes the open choice with it");
+  assert.ok(!t.notices.some((line) => /다른 곳에서/.test(line)));
+});
+
+test("a change made somewhere else first is loaded, and the person's own choice stays to be saved again", async () => {
+  const t = await wholeTab({ memory_language: "en" });
+  t.choose("뽑는 방식", "verbose");
+  t.server.revision = 7; t.server.config.memory_language = "auto"; t.server.config.display_name = "남이 바꾼 이름";
+  await t.press("저장");
+  assert.match(t.notices.at(-1), /고른 값은 그대로/);
+  assert.equal(t.value("뽑는 방식"), "verbose"); assert.equal(t.value("기억을 쓰는 언어"), "auto"); assert.ok(t.unsaved());
+  await t.press("저장");
+  assert.deepEqual(t.sent.at(-1), ["PATCH", 7, { extraction_mode: "verbose" }]);
+  assert.ok(!t.unsaved());
+  await t.press("이름 바꾸기");
+  assert.equal(t.sent.at(-1)[1], 8, "the name card also has the newest revision");
+  assert.equal(t.resolved.at(-1), 8, "a new name changes nothing the space resolves to");
+  t.server.revision = 12; t.server.config.extraction_mode = "verbatim";
+  await t.press("이름 바꾸기"); // refused: the name card reads the record again, and this card takes it from there
+  assert.equal(t.value("뽑는 방식"), "verbatim"); assert.equal(t.resolved.at(-1), 12);
+});
+
+test("a choice made while a save is on its way is still there, unsaved, after it", async () => {
+  const t = await wholeTab();
+  let go;
+  t.server.hold = new Promise((r) => { go = r; });
+  t.choose("뽑는 방식", "verbose");
+  await t.press("저장");
+  t.choose("기억을 쓰는 언어", "en");
+  go(); await dom.flush(); await dom.flush();
+  assert.equal(t.value("뽑는 방식"), "verbose"); assert.equal(t.value("기억을 쓰는 언어"), "en"); assert.ok(t.unsaved());
+  await t.press("저장");
+  assert.deepEqual(t.sent.at(-1), ["PATCH", 3, { memory_language: "en" }]);
+});
