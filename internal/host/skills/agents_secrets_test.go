@@ -285,14 +285,14 @@ func TestAKeysValueIsInNoReportAndNoLog(t *testing.T) {
 	codexBin = filepath.Join(home, "no-codex")
 	leaky := script("leaky", `echo "bad token $NOTES_TOKEN"; echo "bad token $NOTES_TOKEN" >&2; exit 3`)
 	write(t, filepath.Join(home, ".gemini/settings.json"), "{}\n")
-	add := func(id, agent string, pad int) {
-		req := keyRequest(agent, map[string]any{"id": id, "command": []any{leaky, "-" + strings.Repeat("x", pad)}, "secret_names": []any{"NOTES_TOKEN"}})
+	add := func(id, agent, command string, pad int) {
+		req := keyRequest(agent, map[string]any{"id": id, "command": []any{command, "-" + strings.Repeat("x", pad)}, "secret_names": []any{"NOTES_TOKEN"}})
 		a.requests = append(a.requests, req)
 		a.handoff = append(a.handoff, map[string]any{"id": id, "secrets": map[string]any{"NOTES_TOKEN": key}})
 	}
-	add("works", "gemini", 1)
-	add("printed", "claude_code", 1)
-	add("cut", "claude_code", 90-len(leaky)) // the 200th character of what the program prints is inside the key
+	add("works", "gemini", leaky, 1)
+	add("printed", "claude_code", leaky, 1)
+	add("cut", "claude_code", "leaky", 90-len("leaky")) // the 200th character of what the program prints is inside the key
 	var out bytes.Buffer
 	if code := agentsMain([]string{"sync"}, nil, &out, &out); code != 0 {
 		t.Fatal(code, out.String())
