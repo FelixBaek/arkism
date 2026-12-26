@@ -6491,7 +6491,14 @@
  "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Koneksi diizinkan. Halaman koneksi akan selesai sendiri sebentar lagi.",
  "연결을 거절했어요.": "Koneksi ditolak.",
  "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "Putuskan aplikasi ini?\nAplikasi ini langsung tidak bisa membaca atau menyimpan ingatan. Untuk memakainya lagi, hubungkan ulang.",
- "연결을 끊지 못했어요.": "Tidak dapat memutuskan koneksi."
+ "연결을 끊지 못했어요.": "Tidak dapat memutuskan koneksi.",
+ "연결 화면에 나온 번호를 입력해야 허용돼요. 다른 사람이 시작한 연결일 수 있으니, 모르는 요청은 그대로 두세요.": "Untuk mengizinkan, ketik nomor yang tampil di halaman koneksi. Mungkin orang lain yang memulainya, jadi biarkan saja permintaan yang tidak Anda kenal.",
+ "연결 화면에 나온 번호를 입력해 주세요.": "Ketik nomor yang tampil di halaman koneksi.",
+ "번호가 달라요. 연결 화면의 번호를 다시 확인해 주세요.": "Nomornya tidak cocok. Periksa lagi nomor di halaman koneksi.",
+ "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "Permintaan koneksi yang menunggu sudah berakhir. Jika aplikasinya belum terhubung, mulai lagi dari aplikasi itu.",
+ "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Banyak permintaan yang tidak Anda kenal? Tolak semuanya, lalu hubungkan lagi.",
+ "모두 거절하기": "Tolak semua",
+ "연결 요청을 모두 거절했어요.": "Semua permintaan koneksi ditolak."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

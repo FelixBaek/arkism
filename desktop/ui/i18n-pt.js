@@ -6491,7 +6491,14 @@
  "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Conexão permitida. A página de conexão termina sozinha em instantes.",
  "연결을 거절했어요.": "Conexão recusada.",
  "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "Desconectar este aplicativo?\nEle deixa de ler e salvar memórias imediatamente. Para usá-lo de novo, será preciso conectá-lo outra vez.",
- "연결을 끊지 못했어요.": "Não foi possível desconectar."
+ "연결을 끊지 못했어요.": "Não foi possível desconectar.",
+ "연결 화면에 나온 번호를 입력해야 허용돼요. 다른 사람이 시작한 연결일 수 있으니, 모르는 요청은 그대로 두세요.": "Para permitir, digite o número que aparece na página de conexão. Outra pessoa pode ter iniciado a conexão, então não mexa em pedidos que você não conhece.",
+ "연결 화면에 나온 번호를 입력해 주세요.": "Digite o número que aparece na página de conexão.",
+ "번호가 달라요. 연결 화면의 번호를 다시 확인해 주세요.": "O número não confere. Verifique de novo o número da página de conexão.",
+ "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "O pedido de conexão que esperava terminou. Se o aplicativo ainda não estiver conectado, comece de novo por ele.",
+ "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Há muitos pedidos que você não conhece? Recuse todos e conecte de novo.",
+ "모두 거절하기": "Recusar todos",
+ "연결 요청을 모두 거절했어요.": "Todos os pedidos de conexão foram recusados."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

@@ -11,11 +11,11 @@ const ASK = { id: "r1", number: "482 913", client_name: "Chat app", redirect_hos
   loopback: false, access: "write", workspace_id: "", project_id: "", created_at: "2026-12-26T01:00:00Z", expires_at: "2026-12-26T01:10:00Z" };
 
 // A group on a page of the DOM stand-in, with a clock and a timer the test moves by hand.
-function open(over = {}) {
+function open(over = {}, items = [ASK]) {
   const dom = require("./testdata/fake-dom.cjs"), { document } = dom.install();
   const el = (tag, cls = "", text = "") => { const n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text; return n; };
   const button = (label, cls, _icon, on) => { const b = el("button", cls, label); b.addEventListener("click", on); return b; };
-  const s = { items: [structuredClone(ASK)], calls: [], notes: [], timers: [], told: [], now: 5000, changed: 0, fail: null, refuse: null };
+  const s = { items: structuredClone(items), calls: [], notes: [], timers: [], told: [], now: 5000, changed: 0, fail: null, refuse: null };
   const sandbox = { window: { dispatchEvent: (e) => s.told.push(e.detail.length) }, CustomEvent: class { constructor(_, o) { this.detail = o.detail; } }, document, Intl, performance: { now: () => s.now }, setTimeout: (f) => s.timers.push(f), globalThis: { ArkismFailure: require("./failure.js") } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "connect-requests.js"), "utf8"), sandbox);
   const request = async (url, opts = {}) => {
@@ -123,4 +123,58 @@ test("a server without the list is asked once per connection; a broken answer is
   g = 2; error = { status: 502 };
   await read(); await read();
   assert.equal(n, 3);
+});
+
+test("when other people may allow connections too, the number is typed from the page", async () => {
+  const { dom, g, s, press } = open({}, [{ ...ASK, number: "" }]);
+  await dom.flush();
+  assert.ok(!g.querySelector(".cr-number"));
+  assert.match(g.textContent, /모르는 요청은 그대로 두세요/);
+  await press("허용하기");
+  assert.ok(!s.calls.some(([m]) => m === "POST"), "nothing is sent without it");
+  assert.equal(s.notes[0], "연결 화면에 나온 번호를 입력해 주세요.");
+  g.querySelector(".cr-type").value = "482 913";
+  s.refuse = { status: 400 };
+  await press("허용하기");
+  assert.equal(s.notes[1], "번호가 달라요. 연결 화면의 번호를 다시 확인해 주세요.");
+  assert.equal(g.querySelector(".cr-type").value, "482 913", "it can be corrected");
+  s.refuse = null;
+  await press("허용하기");
+  assert.equal(s.calls.findLast(([m]) => m === "POST")[2].number, "482913");
+});
+
+test("a flood of requests can be refused at once, and one that ended meanwhile does not stop it", async () => {
+  const { dom, g, s, press, tick } = open();
+  const crowd = () => g.querySelectorAll("button").find((b) => b.textContent === "모두 거절하기").parentNode;
+  s.items = [1, 2, 3].map((n) => ({ ...ASK, id: `r${n}` }));
+  await dom.flush();
+  assert.equal(crowd().hidden, true, "one address can have three");
+  s.items = [1, 2, 3, 4, 5].map((n) => ({ ...ASK, id: `r${n}` }));
+  await tick();
+  assert.equal(crowd().hidden, false);
+  s.refuse = { status: 404 };
+  await press("모두 거절하기");
+  assert.deepEqual(s.calls.filter(([m]) => m === "POST").map(([, url, body]) => [url.split("/")[4], body.decision]), [1, 2, 3, 4, 5].map((n) => [`r${n}`, "deny"]));
+  assert.equal(s.notes[0], "연결 요청을 모두 거절했어요.");
+});
+
+test("a request that ended before anybody answered leaves a line, and the count of 검토 goes down", async () => {
+  const ended = /기다리던 연결 요청이 끝났어요/, shown = (g) => !g.hidden && ended.test(g.querySelector(".pg-hint").textContent) && !g.querySelector(".pg-hint").hidden;
+  let o = open({ expected: true }, []);
+  await o.dom.flush();
+  assert.deepEqual(o.s.told, [0], "the first answer is told even when it is empty");
+  assert.ok(shown(o.g), "검토 counted one");
+  o.s.items = [ASK];
+  await o.tick();
+  assert.ok(!shown(o.g));
+  o.s.items = [];
+  await o.tick();
+  assert.ok(shown(o.g), "it ended while its card was open");
+  o = open({}, []);
+  await o.dom.flush();
+  assert.equal(o.g.hidden, true, "nothing was waiting");
+  o.s.items = [ASK];
+  await o.tick();
+  await o.press("거절하기");
+  assert.equal(o.g.hidden, true, "answered here");
 });

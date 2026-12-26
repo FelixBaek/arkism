@@ -709,5 +709,14 @@ test("검토 names an assistant that waits to be connected, and its row opens th
   await home();
   await again();
   assert.ok(!app.$('.todo-item[data-id="todo:connect"]'));
+  // one that ends between 검토 and the settings: the page says so and the count follows
+  asks.push({ id: "r2", number: "111 222", client_name: "Chat app", redirect_host: "chat.example", redirect_uri: "https://chat.example/cb", access: "read", expires_at: new Date(Date.now() + 600000).toISOString() });
+  await home();
+  await again();
+  const waiting = count();
+  asks.length = 0;
+  app.$('.todo-item[data-id="todo:connect"]').click(); await app.settle(50);
+  assert.ok([...app.document.querySelectorAll(".pg-hint")].some((n) => !n.hidden && /기다리던 연결 요청이 끝났어요/.test(text(n))));
+  assert.notEqual(count(), waiting);
   off.forEach((f) => f());
 });

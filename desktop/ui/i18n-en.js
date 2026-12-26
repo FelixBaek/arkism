@@ -8175,3 +8175,11 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "연결 요청 {0}개": "Connection requests: {0}",
   "답을 보내지 못했어요 ({0}).": "Couldn't send the answer ({0})." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "연결 화면에 나온 번호를 입력해야 허용돼요. 다른 사람이 시작한 연결일 수 있으니, 모르는 요청은 그대로 두세요.": "To allow it, type the number shown on the connection page. Somebody else may have started it, so leave a request you don't know alone.",
+  "연결 화면에 나온 번호를 입력해 주세요.": "Type the number shown on the connection page.",
+  "번호가 달라요. 연결 화면의 번호를 다시 확인해 주세요.": "The number doesn't match. Check the one on the connection page again.",
+  "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "The waiting connection request has ended. If the app isn't connected yet, start again from it.",
+  "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Too many requests you don't know? Refuse them all, then connect again.",
+  "모두 거절하기": "Refuse all",
+  "연결 요청을 모두 거절했어요.": "All connection requests refused." });

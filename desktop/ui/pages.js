@@ -1238,7 +1238,7 @@ window.ArkismPages = (ctx) => {
   // An assistant that waits to be connected (connect-requests.js) stands above everything else on the tab.
   function appLinks() {
     const kit = { el, button, group, request, query, notice, scope: () => state.scope }, keys = window.ArkismApiKeys?.section(kit) || null;
-    const asks = window.ArkismConnectRequests?.section({ ...kit, generation: () => state.connection?.generation, changed: () => keys?.reload() }) || null;
+    const asks = window.ArkismConnectRequests?.section({ ...kit, generation: () => state.connection?.generation, changed: () => keys?.reload(), expected: !!state.data?.connects?.length }) || null;
     return (...rest) => [asks, ...rest, keys].filter(Boolean);
   }
   function tabConnect() {

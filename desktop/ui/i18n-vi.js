@@ -6491,7 +6491,14 @@
  "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Đã cho phép kết nối. Trang kết nối sẽ tự hoàn tất sau giây lát.",
  "연결을 거절했어요.": "Đã từ chối kết nối.",
  "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "Ngắt kết nối ứng dụng này?\nỨng dụng sẽ không thể đọc hay lưu ký ức ngay từ bây giờ. Muốn dùng lại, bạn cần kết nối mới.",
- "연결을 끊지 못했어요.": "Không ngắt kết nối được."
+ "연결을 끊지 못했어요.": "Không ngắt kết nối được.",
+ "연결 화면에 나온 번호를 입력해야 허용돼요. 다른 사람이 시작한 연결일 수 있으니, 모르는 요청은 그대로 두세요.": "Để cho phép, hãy nhập số hiển thị trên trang kết nối. Có thể người khác đã bắt đầu kết nối này, nên hãy để nguyên những yêu cầu bạn không biết.",
+ "연결 화면에 나온 번호를 입력해 주세요.": "Hãy nhập số hiển thị trên trang kết nối.",
+ "번호가 달라요. 연결 화면의 번호를 다시 확인해 주세요.": "Số không khớp. Hãy kiểm tra lại số trên trang kết nối.",
+ "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "Yêu cầu kết nối đang chờ đã kết thúc. Nếu ứng dụng vẫn chưa kết nối, hãy bắt đầu lại từ ứng dụng đó.",
+ "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Có nhiều yêu cầu bạn không biết? Hãy từ chối tất cả rồi kết nối lại.",
+ "모두 거절하기": "Từ chối tất cả",
+ "연결 요청을 모두 거절했어요.": "Đã từ chối tất cả yêu cầu kết nối."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
