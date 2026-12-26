@@ -3920,7 +3920,8 @@
                             "type": "string"
                           },
                           "actor_type": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "Role of the actor when it did this: human, agent, service, pipeline or classifier. Left out for most background work of the server (transport system) and on events stored before the type was kept."
                           },
                           "target": {
                             "type": "object",
@@ -4583,7 +4584,8 @@
                       "type": "string"
                     },
                     "actor_type": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Role of the actor when it did this: human, agent, service, pipeline or classifier. Left out for most background work of the server (transport system) and on events stored before the type was kept."
                     },
                     "target": {
                       "type": "object",
@@ -9708,41 +9710,8 @@
               }
             }
           }},
-        "operationId": "getV1Prompts",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1Prompts"},
       "post": {"summary": "Add a prompt (human principals only)", "description": "title, kind image|slide, engine comfyui|comfyui_api|codex|other, prompt, optional negative, size, count, seed, script_name, script (≤60000), experts. Credentials are refused.", "responses": {"200": {"description": "Created record"}, "400": {"description": "invalid_request"}, "422": {"description": "secret_detected"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -9986,7 +9955,7 @@
             }
           }
         }}},
-    "/v1/dream_runs": {"get": {"summary": "What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only)", "description": "Query scope fields and limit=1-50 (default 20). mode is auto (the worker applies the AI's judgements while the scope is idle, MEMORY_DREAM=auto, the default) or manual (every item waits for a person). Each item is {id, run}; run holds trigger idle|schedule|manual (memoryd -consolidate)|sync (a capture with reconcile sync), started_at, finished_at, outcome ok|item_limit|time_limit|model_limit|denied:<action>, model (the dream model, empty without one), model_calls, changes [{op approve|edit_approve|reject|supersede|expire|archive|resolve|merge|insight|relate|promote_skill|demote_skill, target, reason, confidence, before, after (statuses; reports hold no memory text), undone_at, undone_by}], skipped [{target, reason, confidence}] (up to MEMORY_DREAM_ITEMS; an item already reported at the same revision is not listed again) and skipped_more (new skips past those). The newest 50 runs per space are kept.", "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50}}], "responses": {"200": {"description": "Dream runs, newest first"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
+    "/v1/dream_runs": {"get": {"summary": "What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only)", "description": "Query scope fields and limit=1-50 (default 20). mode is auto (the worker applies the AI's judgements while the scope is idle, MEMORY_DREAM=auto, the default) or manual (every item waits for a person). Each item is {id, run}; run holds trigger idle|schedule|manual (memoryd -consolidate)|sync (a capture with reconcile sync), started_at, finished_at, outcome ok|item_limit|time_limit|model_limit|denied:<action>, model (the dream model, empty without one), model_calls, changes [{op approve|edit_approve|reject|supersede|expire|archive|resolve|merge|insight|relate|promote_skill|demote_skill, target, reason, confidence, before, after (statuses; reports hold no memory text), undone_at, undone_by}], skipped [{target, reason, confidence}] (up to MEMORY_DREAM_ITEMS; an item already reported at the same revision is not listed again) and skipped_more (new skips past those). The newest 50 runs per space are kept.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50}}], "responses": {"200": {"description": "Dream runs, newest first"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -10116,7 +10085,7 @@
             }
           }
         }}},
-    "/v1/spaces": {"get": {"summary": "Spaces of one workspace visible to the caller, with project-level record counts (read:memories)", "description": "Paged by project id: after = the last project_id seen, limit 1-200 (200). Spaces the caller may not read are left out.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "after", "in": "query", "schema": {"type": "string"}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}}], "responses": {"200": {"description": "{items[{workspace_id, project_id, revision, config, counts, created, last_activity}], next}. created is the oldest counted record's creation time and last_activity the newest change (both omitted for a space with no dated rows)."}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+    "/v1/spaces": {"get": {"summary": "Spaces of one workspace visible to the caller, with project-level record counts (read:memories)", "description": "Paged by project id: after = the last project_id seen, limit 1-200 (200). Spaces the caller may not read are left out.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "description": "A space of the workspace that the caller may read; the list is not limited to it.", "schema": {"type": "string"}}, {"name": "after", "in": "query", "schema": {"type": "string"}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}}], "responses": {"200": {"description": "{items[{workspace_id, project_id, revision, config, counts, created, last_activity}], next}. created is the oldest counted record's creation time and last_activity the newest change (both omitted for a space with no dated rows)."}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "getV1Spaces"}},
     "/v1/spaces/exports/{job}": {"get": {"summary": "An export or clone job's state (read:memories)", "description": "Scope is the space the job was started in.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The job"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "getV1SpacesExportsByJob"}},
@@ -10168,7 +10137,7 @@
             }
           }
         }}},
-    "/v1/spaces/delete": {"post": {"summary": "Delete several spaces of one workspace (human principals only, delete:spaces)", "description": "Query workspace_id. Body {spaces[{project_id, confirm}]}, 1-50 spaces, no project id twice; confirm repeats each project id. Each space is deleted on its own, as DELETE /v1/spaces/{workspace}/{project}; one that fails is reported with its error code and the others still go.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": false, "schema": {"type": "string"}}], "responses": {"200": {"description": "{results[{project_id, report?, error?}]}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+    "/v1/spaces/delete": {"post": {"summary": "Delete several spaces of one workspace (human principals only, delete:spaces)", "description": "Query workspace_id. Body {spaces[{project_id, confirm}]}, 1-50 spaces, no project id twice; confirm repeats each project id. Each space is deleted on its own, as DELETE /v1/spaces/{workspace}/{project}; one that fails is reported with its error code and the others still go.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "description": "A space of the workspace that the caller may delete; the body names the spaces to delete.", "schema": {"type": "string"}}], "responses": {"200": {"description": "{results[{project_id, report?, error?}]}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "postV1SpacesDelete",
         "requestBody": {
           "required": true,
@@ -11521,49 +11490,7 @@
         }}
     },
     "/v1/crew/assists/by-request/{request_id}": {
-      "get": {"summary": "Recover own AI-help receipt by client request ID", "description": "Human principals with read:crew only. Looks up exactly the authenticated creator and full scope; returns pending, running, done, failed or expired records even when absent from the pending queue. Unknown key is 404, not proof that a POST was never accepted. No retry POST is implied.", "parameters": [
-          {
-            "name": "request_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{32}$"
-            }
-          },
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ], "responses": {"200": {"description": "Original record and result"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "404": {"description": "not_found"},
+      "get": {"summary": "Recover own AI-help receipt by client request ID", "description": "Human principals with read:crew only. Looks up exactly the authenticated creator and full scope; returns pending, running, done, failed or expired records even when absent from the pending queue. Unknown key is 404, not proof that a POST was never accepted. No retry POST is implied.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "request_id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}], "responses": {"200": {"description": "Original record and result"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "404": {"description": "not_found"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -11588,48 +11515,7 @@
         "operationId": "getV1CrewAssistsByRequestByRequestId"}
     },
     "/v1/crew/assists/{id}": {
-      "get": {"summary": "One AI-help request and its answer (read:crew)", "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ], "responses": {"200": {"description": "Record with crew_assist{status pending|running|done|failed, output, model, error}"}, "404": {"description": "not_found"},
+      "get": {"summary": "One AI-help request and its answer (read:crew)", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Record with crew_assist{status pending|running|done|failed, output, model, error}"}, "404": {"description": "not_found"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -12182,92 +12068,8 @@
               }
             }
           }}, "description": "status running|ended|all|pending|stopping|waiting (running = every open meeting), team_id, limit<=200, brief=1 leaves out texts and snapshots. → {items, counts{running, ended, all}}",
-        "operationId": "getV1CrewMeetings",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "all",
-                "ended",
-                "pending",
-                "running",
-                "stopping",
-                "waiting",
-                "concluded",
-                "no_conclusion",
-                "stopped",
-                "failed"
-              ]
-            }
-          },
-          {
-            "name": "team_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 200,
-              "default": 50
-            }
-          },
-          {
-            "name": "brief",
-            "in": "query",
-            "required": false,
-            "description": "1 leaves out texts and snapshots",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          }
-        ]}, "post": {"summary": "Ask for a team meeting (write:crew_meetings; human, service or agent)", "responses": {"200": {"description": "OK"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "409": {"description": "revision_conflict"},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1CrewMeetings"}, "post": {"summary": "Ask for a team meeting (write:crew_meetings; human, service or agent)", "responses": {"200": {"description": "OK"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "409": {"description": "revision_conflict"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -12347,47 +12149,14 @@
             }
           }
       },
-      "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
+      "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}},
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
           }
         ],
         "operationId": "getV1CrewMeetingsById"
@@ -12772,89 +12541,8 @@
               }
             }
           }}, "description": "range today|7d|30d|90d|all, kind all|workflow|agent|team, agent_id, team_id, workflow_id (one workflow's runs only) → {kpi, by_day, workflows (with avg_ms, max_ms of succeeded runs), failing_nodes, agents, teams}.",
-        "operationId": "getV1CrewUsage",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Only this agent's usage"
-          },
-          {
-            "name": "range",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "today",
-                "7d",
-                "30d",
-                "90d",
-                "all"
-              ],
-              "default": "30d"
-            }
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "all",
-                "workflow",
-                "agent",
-                "team"
-              ],
-              "default": "all"
-            }
-          },
-          {
-            "name": "team_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "workflow_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]}},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1CrewUsage"}},
     "/v1/crew/agents/status": {"get": {"summary": "Work agents: working|idle|off (read:crew)", "responses": {"200": {"description": "OK"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "409": {"description": "revision_conflict"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -12877,41 +12565,8 @@
               }
             }
           }},
-        "operationId": "getV1CrewAgentsStatus",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]}},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1CrewAgentsStatus"}},
     "/v1/crew/teams/{id}/stats": {"get": {
       "summary": "A team's finished meetings, tokens and cost over days (default 30)",
       "responses": {
@@ -12949,58 +12604,14 @@
             }
           }
       },
-      "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "days",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 365,
-              "default": 30
-            }
+      "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}},
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
           }
         ],
         "operationId": "getV1CrewTeamsByIdStats"
@@ -13070,41 +12681,8 @@
               }
             }
           }},
-        "operationId": "getV1Discord",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]}},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1Discord"}},
     "/v1/discord/bots": {"post": {"summary": "Add a bot (human)", "responses": {"200": {"description": "OK"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "409": {"description": "revision_conflict"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -13256,47 +12834,14 @@
             }
           }
       },
-      "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
+      "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}},
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
           }
         ],
         "operationId": "getV1DiscordBotsByIdChannels"
@@ -13435,6 +12980,7 @@
               }
             }
           }},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
         "operationId": "getV1DiscordHandoff"}},
     "/v1/discord/report": {"post": {"summary": "Host only (handoff:discord, human or service principals): a bot's state, guilds, channels, missing permissions and posted meeting seqs", "responses": {"200": {"description": "OK"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "409": {"description": "revision_conflict"},
           "401": {
@@ -13806,55 +13352,8 @@
               }
             }
           }},
-        "operationId": "getV1RoutingOverview",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "range",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1h",
-                "24h",
-                "7d",
-                "30d"
-              ]
-            }
-          }
-        ]}
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "range", "in": "query", "required": true, "schema": {"type": "string", "enum": ["1h", "24h", "7d", "30d"]}}],
+        "operationId": "getV1RoutingOverview"}
     },
     "/v1/routing/skills": {
       "get": {"summary": "Recent route_skills decisions (read:routing)", "description": "{items[]{id, at, selected?, selected_name?, confirmed, provider, degraded?, candidates, runtime?, loaded?, outcome?, rival?, rival_name?}}: newest 200, skill ids and names only, never the query. loaded is the version the agent then loaded; outcome is its skill.usage status. rival is another judged candidate that also fit (suitability 2+, confidence 0.5+) but was not picked.", "responses": {"200": {"description": "Decisions"}, "400": {"description": "invalid_request"},
@@ -13879,41 +13378,8 @@
               }
             }
           }},
-        "operationId": "getV1RoutingSkills",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]}
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1RoutingSkills"}
     },
     "/v1/routing/skills/{id}/use": {
       "post": {"summary": "Report the load and outcome of a route_skills decision (search:skill_versions, the principal that routed)", "description": "Body {scope, event, version_id}. event loaded records the loaded skill version; then one skill.usage status (success, failure, cancelled, validation_failed) for that same version ends the decision. Returns the decision item.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Decision item"}, "400": {"description": "invalid_request"}, "403": {"description": "Not the principal that routed"}, "404": {"description": "No such decision"}, "409": {"description": "Outcome already reported or not loaded"},
@@ -14028,41 +13494,8 @@
               }
             }
           }},
-        "operationId": "getV1RoutingModels",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1RoutingModels"},
       "post": {"summary": "Routing settings of one provider/model (human principals only)", "description": "Body {scope, id (provider/model), expected_revision, enabled?, share_pct?, order?, rpm_limit?, concurrency?, price_in?, price_out?, when?}.", "responses": {"200": {"description": "Updated record"}, "404": {"description": "Not a model turned on in model settings"}, "409": {"description": "revision_conflict"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -14130,61 +13563,8 @@
               }
             }
           }},
-        "operationId": "getV1RoutingAttributions",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "description": "next_cursor of the page before",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 500,
-              "default": 100
-            }
-          }
-        ]},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1RoutingAttributions"},
       "post": {"summary": "The host runner records one routed step for later attribution (write:routing_calls)", "description": "Body {scope, record{decision_id, decided_at, decision clef|default|fixed|manual, chosen, fallbacks[<=3], attempts[1..4]{index, model, ok, latency_ms, error?}, group?, view_hash?, stopped? effect_unknown|budget_spent|tool_call_limit_reached|tool_call_limit_exceeded|tool_call_count_unknown|response_started, arm?, origin?}}. Attempts follow chosen then fallbacks in order and only the last may be ok. Ids, model names, codes and times only: unknown fields are refused, so no prompt, output, memory body, token or key can be stored. One record per scope and decision_id: the same record again returns the stored one; a different record under that id is 409.. Unobservable CLI kinds are refused before execution as tool_call_count_unsupported with complete zero tool calls and not_dispatched enforcement; this known-zero refusal may try the next configured route.", "responses": {"200": {"description": "Recorded"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "409": {"description": "Another record under this decision_id"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -14252,41 +13632,8 @@
               }
             }
           }},
-        "operationId": "getV1RoutingGroups",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1RoutingGroups"},
       "post": {"summary": "Replace routing groups (human write:routing)", "description": "Required {scope,expected_revision,groups,auto_discover}. Atomic replacement at routing revision. At most 64 groups and 1..40 distinct enabled model members per group; no nested groups. Name 1..100 characters; group slug 1..64 lowercase letters/digits/hyphens. Discovered rows must be converted to explicit groups before saving.", "responses": {"200": {"description": "Groups"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "404": {"description": "Unknown or disabled member"}, "409": {"description": "revision_conflict"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -14405,41 +13752,8 @@
               }
             }
           }},
-        "operationId": "getV1RoutingSystemone",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1RoutingSystemone"},
       "post": {"summary": "Evaluate System One questions through the existing decision engine (route:models and write:routing_calls)", "description": "Body {scope,request:{model:provider/model,state,questions}}. Exact scope, complete-content external transfer authorization, configured model selection, input/output bounds and response validation. Reuses existing host credentials and metadata-only provider/routing call records. Request 8 MiB plus 1 KiB management wrapper; provider response 16 MiB; call 8 seconds. Existing safeTransfer additionally limits serialized outbound content to 64000 bytes, without truncation. No automatic retry. Returns {status,result,authority}; provider non-200 carries its original status and a fixed error, never its body. Unknown fields, images/stream extensions and unsupported semantics fail before transfer.", "responses": {"200": {"description": "Decision result or fixed upstream HTTP refusal envelope"}, "400": {"description": "invalid_request"}, "403": {"description": "access_denied"}, "503": {"description": "dependency_unavailable"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -15404,77 +14718,8 @@
               }
             }
           }},
-        "operationId": "getV1UsageSummary",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "range",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "today",
-                "7d",
-                "month",
-                "30d",
-                "90d",
-                "all"
-              ],
-              "default": "30d"
-            }
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "tz",
-            "in": "query",
-            "required": false,
-            "description": "Minutes east of UTC",
-            "schema": {
-              "type": "integer",
-              "minimum": -840,
-              "maximum": 840
-            }
-          }
-        ]}
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1UsageSummary"}
     },
     "/v1/design_systems": {
       "get": {"summary": "Active design systems of the scope (newest first, one page of 500)", "responses": {"200": {"description": "items"},
@@ -15499,41 +14744,8 @@
               }
             }
           }},
-        "operationId": "getV1DesignSystems",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agent_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]},
+        "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "operationId": "getV1DesignSystems"},
       "post": {"summary": "Add a design system to the library (human principals only)", "description": "system: title (≤80), optional product, purpose, description, source (Figma or web address, repo path), colors [{name, value}] (≤64), fonts (≤8), guide (≤20000), tags. Credentials are refused.", "responses": {"200": {"description": "Created record"}, "400": {"description": "invalid_request"}, "422": {"description": "secret_detected"},
           "401": {
             "description": "Missing bearer credentials.",

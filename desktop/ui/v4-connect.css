@@ -139,6 +139,8 @@ dialog.cn-confirm form { display: flex; flex-direction: column; gap: 20px; paddi
 dialog.cn-confirm h2 { margin: 0; font: 500 calc(17px * var(--fs, 1))/1.5 var(--sans); }
 dialog.cn-confirm p { margin: 0; font: 400 calc(13px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); white-space: pre-line; }
 .cn-confirm-btns { display: flex; gap: 8px; }
+.cn-confirm-check { display: flex; align-items: flex-start; gap: 8px; color: var(--nc-text); font: 400 calc(13px * var(--fs, 1))/1.5 var(--sans); cursor: pointer; }
+.cn-confirm-check input { flex: none; width: 1rem; height: 1rem; margin: 2px 0 0; accent-color: var(--nc-accent); }
 .cn-confirm-input { min-height: 36px; padding: 7px 10px; border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); background: var(--nc-bg, transparent); color: var(--nc-text); font: 400 calc(13px * var(--fs, 1))/1.5 var(--sans); }
 dialog.cn-confirm .btn { min-height: 34px; padding: 7px 14px; border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); background: var(--nc-surface); color: var(--nc-text); font: 500 calc(13px * var(--fs, 1))/1.5 var(--sans); }
 dialog.cn-confirm .btn.danger { border-color: transparent; background: var(--nc-amber-bg); color: var(--nc-amber); }

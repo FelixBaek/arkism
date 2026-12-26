@@ -150,6 +150,19 @@ func auditMeta(ctx context.Context, role string, m AuditMetadata) *AuditMetadata
 	return &m
 }
 
+// auditActorType is the role of the principal an event names, when the request
+// or the bound work was authorized as that principal. Background work is often
+// bound to nobody; its events then carry no type rather than a guess.
+func auditActorType(ctx context.Context, actor string) string {
+	if d, ok := ctx.Value(requestActorKey{}).(Decision); ok && d.PrincipalID == actor {
+		return d.Role
+	}
+	if a, ok := ctx.Value(httpActorKey{}).(*httpActor); ok && a.principal == actor {
+		return a.role
+	}
+	return ""
+}
+
 const (
 	// auditBodyBytes caps how much of a request or response body an audit event keeps.
 	auditBodyBytes = 4 << 10
@@ -167,8 +180,8 @@ type auditCapture struct {
 }
 
 type auditWritten struct {
-	scope             Scope
-	id, actor, action string
+	scope                        Scope
+	id, actor, actorType, action string
 }
 
 // noteAuditEvent remembers the first allow event of each scope this request wrote.
@@ -180,7 +193,7 @@ func noteAuditEvent(ctx context.Context, scope Scope, id, actor, action string) 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.events) < auditResponseScopes && !slices.ContainsFunc(c.events, func(e auditWritten) bool { return e.scope == scope }) {
-		c.events = append(c.events, auditWritten{scope: scope, id: id, actor: actor, action: action})
+		c.events = append(c.events, auditWritten{scope: scope, id: id, actor: actor, actorType: auditActorType(ctx, actor), action: action})
 	}
 }
 
@@ -200,7 +213,7 @@ func (s *Service) auditResponse(ctx context.Context, c *auditCapture, status int
 	body := c.response.text()
 	for _, e := range events {
 		now := time.Now().UTC()
-		r := Record{ID: ID(), Scope: e.scope, Kind: "response:" + e.action, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: e.actor,
+		r := Record{ID: ID(), Scope: e.scope, Kind: "response:" + e.action, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: e.actor, CreatedByType: e.actorType,
 			Target: &Ref{ID: e.id}, Audit: auditMeta(ctx, "", AuditMetadata{RequestID: auditRequestID(ctx), Decision: "allow", ResponseStatus: status, ResponseBody: body})}
 		if err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return tx.Insert(ctx, "audit_events", r) }); err != nil {
 			slog.Warn("audit response event not stored", "error", captureErrorCode(err))

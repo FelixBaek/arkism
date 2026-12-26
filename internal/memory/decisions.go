@@ -44,7 +44,7 @@ func recordDecision(ctx context.Context, tx Tx, scope Scope, actor, kind, id, co
 	}
 	now := time.Now().UTC()
 	return tx.Insert(ctx, "audit_events", Record{Audit: auditMeta(ctx, "", AuditMetadata{RequestID: auditRequestID(ctx), Decision: "allow", ReasonCode: code, Reason: reason}),
-		ID: ID(), Scope: scope, Kind: decisionKindPrefix + kind, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: actor, Target: &Ref{ID: id}})
+		ID: ID(), Scope: scope, Kind: decisionKindPrefix + kind, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: actor, CreatedByType: auditActorType(ctx, actor), Target: &Ref{ID: id}})
 }
 
 // runInTx runs each step in the caller's transaction, stopping at the first error.

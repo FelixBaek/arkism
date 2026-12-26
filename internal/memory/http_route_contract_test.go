@@ -254,10 +254,26 @@ func TestOpenAPICoversRegisteredRoutes(t *testing.T) {
 			continue
 		}
 		var operation struct {
+			Parameters []struct {
+				Name, In string
+				Required bool
+			} `json:"parameters"`
 			Responses map[string]json.RawMessage `json:"responses"`
 		}
 		if err := json.Unmarshal(spec.Paths[path][strings.ToLower(r.method)], &operation); err != nil {
 			t.Fatal(err)
+		}
+		// requestScope refuses these routes without both names, so a client must learn from the contract to send them.
+		needed := map[string]bool{"workspace_id": policy.scope == routeQuery, "project_id": policy.scope == routeQuery}
+		for _, p := range operation.Parameters {
+			if p.In == "query" && p.Required {
+				delete(needed, p.Name)
+			}
+		}
+		for name, missing := range needed {
+			if missing {
+				t.Errorf("%s %s needs the query parameter %s: the contract must say required", r.method, path, name)
+			}
 		}
 		if _, ok := operation.Responses["401"]; !ok {
 			t.Errorf("missing authentication response: %s %s", r.method, path)

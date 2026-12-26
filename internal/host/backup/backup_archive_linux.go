@@ -101,13 +101,21 @@ func encrypt(target *os.File, cert string, command []string) error {
 	return nil
 }
 
+const archiveUsage = `usage: arkism backup-archive encrypt --cert FILE --output FILE -- COMMAND [ARGS]
+       arkism backup-archive decrypt --cert FILE --key FILE --input FILE --output FILE
+encrypt runs COMMAND and encrypts what it prints. It does not read standard input.`
+
 func archiveMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || (args[0] != "encrypt" && args[0] != "decrypt") {
-		fmt.Fprintln(stderr, "usage: arkism backup-archive {encrypt,decrypt} ...")
+		fmt.Fprintln(stderr, archiveUsage)
 		return 2
 	}
 	mode := args[0]
 	fs := flags("backup-archive "+mode, stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, archiveUsage)
+		fs.PrintDefaults()
+	}
 	cert := fs.String("cert", "", "recipient certificate")
 	output := fs.String("output", "", "new output file")
 	input, key := new(string), new(string)
@@ -123,6 +131,11 @@ func archiveMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	var err error
 	if mode == "encrypt" {
 		// flag stops at "--" or the first non-option, so the rest is the backup command.
+		if fs.NArg() == 0 {
+			fmt.Fprintln(stderr, "arkism backup-archive encrypt: error: put the command that prints the bundle after --; standard input is not read")
+			fs.Usage()
+			return 2
+		}
 		err = archive(mode, *output, *cert, fs.Args(), "", "")
 	} else if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "arkism backup-archive decrypt: error: unrecognized arguments: %v\n", fs.Args())

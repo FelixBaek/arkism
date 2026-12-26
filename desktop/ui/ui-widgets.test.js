@@ -66,6 +66,24 @@ test("ask resolves true on 확인 and false on 취소, and Enter in the field su
   assert.equal(await p, null);
 });
 
+test("askCheck asks one more thing with the question: null when called off, else whether its box is ticked", async () => {
+  const open = () => window.askCheck("연결을 끊을까요?\n문서는 남아요.", "문서도 지우기", "연결 끊기");
+  let p = open(), d = $("dialog.cn-confirm");
+  assert.equal(d.querySelector("label").textContent, "문서도 지우기");
+  assert.equal(d.querySelector("input").checked, false, "nothing more happens unless it is ticked");
+  assert.equal(document.activeElement.textContent, "취소", "Enter calls it off");
+  d.querySelector("button[value=ok]").click();
+  assert.equal(await p, false);
+  p = open(); d = $("dialog.cn-confirm");
+  d.querySelector("input").checked = true;
+  d.querySelector("button[value=ok]").click();
+  assert.equal(await p, true);
+  p = open(); d = $("dialog.cn-confirm");
+  d.querySelector("input").checked = true;
+  d.querySelector("button[value=cancel]").click();
+  assert.equal(await p, null, "a ticked box does not count when it is called off");
+});
+
 test("askTyped opens 확인 only when the exact name is typed", async () => {
   const p = window.askTyped("팀을 지울까요?", "my-team", "지우기");
   const d = $("dialog.cn-confirm"), input = d.querySelector("input"), ok = d.querySelector("button[value=ok]");

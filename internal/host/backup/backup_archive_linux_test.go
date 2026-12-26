@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -76,8 +77,16 @@ func TestArchiveRoundtripAndFailedOutputs(t *testing.T) {
 	if code != 0 || out != "backup archive completed\n" {
 		t.Fatal(code, out)
 	}
-	if code, _, errOut := run(t, []string{"backup-archive", "encrypt", "--cert", cert, "--output", filepath.Join(root, "empty.cms"), "--"}); code != 1 ||
-		errOut != "backup archive failed; no new completed output was published\n" {
+	// Without a command, such as in a pipe, it says what to do instead.
+	for _, end := range [][]string{nil, {"--"}} {
+		empty := filepath.Join(root, "empty.cms")
+		if code, _, errOut := run(t, append([]string{"backup-archive", "encrypt", "--cert", cert, "--output", empty}, end...)); code != 2 ||
+			!strings.Contains(errOut, "after --; standard input is not read\n") || !strings.Contains(errOut, "--output FILE -- COMMAND [ARGS]\n") {
+			t.Fatal(code, errOut)
+		}
+		assertMissing(t, empty)
+	}
+	if code, _, errOut := run(t, []string{"backup-archive", "encrypt", "-h"}); code != 0 || !strings.Contains(errOut, "--output FILE -- COMMAND [ARGS]\n") || !strings.Contains(errOut, "recipient certificate") {
 		t.Fatal(code, errOut)
 	}
 }

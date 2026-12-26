@@ -35,10 +35,19 @@
       dlg.addEventListener("close", () => { dlg.remove(); resolve(answer === "ok"); });
       document.body.append(dlg);
       dlg.showModal();
-      (field || no).focus();
+      (field?.matches?.("input") ? field : no).focus();
     });
   }
   window.ask = (message, okLabel) => box(message, okLabel);
+  // A question with one more thing to decide: null when it is called off, else whether the box under it was ticked.
+  window.askCheck = async (message, label, okLabel) => {
+    const line = document.createElement("label"), input = document.createElement("input"), text = document.createElement("span");
+    line.className = "cn-confirm-check";
+    input.type = "checkbox";
+    text.textContent = label;
+    line.append(input, text);
+    return (await box(message, okLabel, line)) ? input.checked : null;
+  };
   window.askTyped = (message, match, okLabel) => {
     const input = document.createElement("input");
     input.className = "cn-confirm-input";

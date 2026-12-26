@@ -345,11 +345,11 @@ func TestAuditResponseBodyIsAFollowUpEvent(t *testing.T) {
 	found := false
 	for kind, r := range auditRows(f, scopeA) {
 		if strings.HasPrefix(kind, "response:") && kind != "response:write:memories" {
-			found = r.Audit.ResponseStatus == rec.Code && strings.Contains(r.Audit.ResponseBody, "audited") && r.Audit.Route != ""
+			found = r.Audit.ResponseStatus == rec.Code && strings.Contains(r.Audit.ResponseBody, "audited") && r.Audit.Route != "" && r.CreatedByType == roleHuman
 		}
 	}
 	if !found {
-		t.Fatalf("no response event for the HTTP request (%d)", rec.Code)
+		t.Fatalf("no response event of a person for the HTTP request (%d)", rec.Code)
 	}
 
 	// A non-JSON response keeps no body; a request that wrote no event writes no response event.
@@ -402,6 +402,53 @@ func TestAuditEventCarriesRequestMetadata(t *testing.T) {
 	}
 	if rec = get(f.human, "missing"); rec.Code != http.StatusNotFound {
 		t.Fatal("missing event", rec.Code)
+	}
+}
+
+// The type of an actor is what the request (or the bound work) proved, never a guess.
+func TestAuditEventCarriesTheActorType(t *testing.T) {
+	f := newOpsFixture(t)
+	asAgent := context.WithValue(testCtx, httpActorKey{}, &httpActor{principal: "agent-1", role: roleAgent})
+	asService := bindRequestActor(testCtx, Decision{PrincipalID: "service-1", Role: roleService})
+	for _, c := range []struct {
+		ctx                 context.Context
+		actor, action, want string
+	}{
+		{asAgent, "agent-1", "write:memories", roleAgent},
+		{asAgent, "human-1", "erase:memories", ""},
+		{asService, "service-1", "delete:memories", roleService},
+		{testCtx, "human-1", "write:sources", ""},
+	} {
+		if err := f.repo.Transaction(c.ctx, func(ctx context.Context, tx Tx) error {
+			if err := audit(ctx, tx, scopeA, c.actor, c.action, "id"); err != nil {
+				return err
+			}
+			return recordDecision(ctx, tx, scopeA, c.actor, strings.ReplaceAll(c.action, ":", "_"), "id", "", "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		rows := auditRows(f, scopeA)
+		for _, kind := range []string{c.action, decisionKindPrefix + strings.ReplaceAll(c.action, ":", "_")} {
+			if v := viewAuditEvent(rows[kind]); v.Actor != c.actor || v.ActorType != c.want {
+				t.Errorf("%s by %s: actor type %q, want %q", kind, v.Actor, v.ActorType, c.want)
+			}
+		}
+	}
+	// Over HTTP: the list shows what a person just did as done by a person.
+	h := Handler(f.svc)
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(testCtx)
+		r.Header.Set("Authorization", "Bearer "+f.human)
+		rec := httptest.NewRecorder()
+		if h.ServeHTTP(rec, r); rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+		return rec
+	}
+	call(http.MethodPost, "/v1/spaces/"+scopeA.WorkspaceID+"/"+scopeA.ProjectID+"/aliases", `{"alias":"front"}`)
+	list := call(http.MethodGet, "/v1/audit-events?action=write:space_configs&workspace_id="+scopeA.WorkspaceID+"&project_id="+scopeA.ProjectID, "").Body.String()
+	if !strings.Contains(list, `"actor":"human-1","actor_type":"human"`) {
+		t.Fatal("list", list)
 	}
 }
 
