@@ -1469,7 +1469,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "고급": "Advanced",
   "기억이 쓰이는 방식": "How memory is used",
   "선호·작업 규칙": "Preferences · Work rules",
-  "대화 시작마다": "At every conversation start",
   "결정·교훈": "Decisions · Lessons",
   "자동으로 저장하는 방식": "How things are saved automatically",
   "내가 직접 말한 것": "Things I said directly",
@@ -1899,7 +1898,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "태그를 한 줄에 하나씩 입력하세요.": "Enter one tag per line.",
   "태그는 최대 32개이며 각각 128바이트까지 입력할 수 있어요.": "Enter up to 32 tags, each at most 128 bytes.",
   "기억 검색": "Search memories",
-  "모아보기": "Topic summaries",
   "최근 순": "Most recent",
   "30일 넘게 참고 안 됨": "Not referenced in 30+ days",
   "확인할 기억이 없어요.": "No memories to check.",
@@ -3549,7 +3547,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "승인된 기억으로 AI가 새 주제를 묶었어요. 이 요약을 쓸까요?": "AI grouped approved memories into a new topic. Use this summary?",
   "비슷한 두 요약을 하나로 합치자는 후보예요. 합치면 두 요약은 이전 버전으로 남아요.": "A draft that merges two similar summaries. If merged, both stay as older versions.",
   "AI가 요약을 고쳤어요. 이 후보로 바꿀까요?": "AI revised the summary. Switch to this draft?",
-  "모아보기 · 나에 대한 요약": "Topic summaries · About me",
   "승인하면 새 세션 시작 때 에이전트에게 참고 자료로 전달돼요(지시가 아님).": "Once approved, agents get it as reference when a new session starts (not an instruction).",
   "AI가 요약 후보를 만들었어요. 바꿀까요?": "AI drafted a new summary. Switch to it?",
   "근거가 된 기억": "Source memories",
@@ -5410,7 +5407,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "앞 단계 결과는 알아서 뒤에 붙여요": "The previous step's result is added at the end", "{{input}}이라고 쓴 자리에 앞 단계 결과가 들어가요": "The previous step's result goes where you write {{input}}",
   "파일 바꾸기": "Change files", "안 함 · 읽기만": "No · read only", "함 · 한 번에 하나씩": "Yes · one at a time",
   "켜면 이 노드가 일을 나눠 다른 전문가에게 맡기고 결과를 합쳐요. 하위 질문이 몇 개일지 미리 모를 때 써요.": "When on, this node splits the work across other experts and merges the results. Use it when you can't tell in advance how many sub-questions there are.",
-  "모델 키를 찾지 못했어요. 설정 › 모델에서 키를 확인해 주세요.": "No model key found. Check the key in Settings › Models.",
   "주소에 연결하지 못했어요. 주소와 인터넷 연결을 확인해 주세요.": "Could not reach the address. Check the address and your internet connection.",
   "상대 서버가 오류로 답했어요. 주소와 권한을 확인해 주세요.": "The other server answered with an error. Check the address and permissions.",
   "상대 서버의 답을 끝까지 읽지 못했어요.": "Could not read the other server's whole answer.", "받은 답이 너무 커요 (1MB 넘음).": "The answer is too large (over 1 MB).",
@@ -7067,9 +7063,7 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Not connected: the settings file could not be edited. Check its format, write permission and any entry with the same name, then press again: {0}" });
 Object.assign(window.ArkismI18nEN.strings, {
-  "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "The app rebuilds this list every minute. Run a check under Settings › About › Troubleshooting.",
   "이 목록은 서버에서 arkism agents sync가 1분마다 새로 만들어요. 서버에서 돌고 있는지 확인해 주세요.": "The server rebuilds this list every minute with arkism agents sync. Check that it is running on the server.",
-  "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "No analysis has run in the last 2 hours. Arkism analyzes only while the app is open. Run a check under Settings › About › Troubleshooting.",
   "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.": "The server has not run an analysis in the last 2 hours. Find the reason with the command below on the server, and check that its scheduled job (arkism capture drain) is on.",
   "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. 서버에서 arkism agents sync가 돌면 10분마다 모아요.": "The server hasn't collected reviews from GitHub yet. It collects them every 10 minutes while arkism agents sync runs on the server." });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7094,8 +7088,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서버에서 대화 원문을 확인하지 못했어요. 다음 분석 때 다시 해요": "Could not check the conversation's transcript on the server. The next analysis tries again",
   "어느 에이전트의 대화인지 알 수 없어요. Arkism을 업데이트해 주세요": "It is not clear which agent this conversation belongs to. Please update Arkism",
   "서버에 연결하지 못했어요. 다음 분석 때 저절로 다시 해요": "Could not connect to the server. The next analysis tries again on its own",
-  "비공개 내용이 있어 분석하지 않았어요": "Not analyzed because it has private content",
-  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "The analysis failed. If this keeps happening, run the check under Settings › About › Troubleshooting" });
+  "비공개 내용이 있어 분석하지 않았어요": "Not analyzed because it has private content" });
 Object.assign(window.ArkismI18nEN.strings, {
   "아직 연결된 에이전트가 없어요.": "No agent is connected yet." });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7693,7 +7686,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "추가를 누르면 로그인 명령이 보여요.": "Press Add to see the sign-in command.",
   "Antigravity에 로그인되어 있지 않아요. 터미널에서 agy login을 실행하세요.": "Not signed in to Antigravity. Run agy login in a terminal.",
   "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity did not answer. Check your usage limit and internet connection.",
-  "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Memory work goes on with the model used before. Pick another company's model in Settings › Models by role",
   "agy CLI에 로그인되어 있지 않음": "Not signed in to the agy CLI",
   "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Leave it if you don't use it. To use it, run agy login in a terminal (on a server: agy login --no-browser)" });
 Object.assign(window.ArkismI18nEN.patterns, {
@@ -8148,3 +8140,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "새로운 내용이에요.": "It is new.",
   "있던 기억에 내용을 더해요.": "It adds to a memory you already have.",
   "한쪽만 맞아요": "Only one is right" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "대화를 시작할 때": "At every conversation start",
+  "주제 요약 · 나에 대한 요약": "Topic summaries · About me",
+  "모델 키를 찾지 못했어요. 설정 › 에이전트에서 키를 확인해 주세요.": "No model key found. Check the key in Settings › Agents.",
+  "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요.": "The app rebuilds this list every minute. Run a check under Settings › More › About › Troubleshooting.",
+  "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요.": "No analysis has run in the last 2 hours. Arkism analyzes only while the app is open. Run a check under Settings › More › About › Troubleshooting.",
+  "분석하지 못했어요. 계속되면 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요": "The analysis failed. If this keeps happening, run the check under Settings › More › About › Troubleshooting",
+  "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 더 보기 › 역할별 모델에서 다른 회사 모델을 고르세요": "Memory work goes on with the model used before. Pick another company's model in Settings › More › Models by role" });

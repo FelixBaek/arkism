@@ -114,7 +114,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     archive_prompt_ambiguous: "한 대화에 같은 문장이 여러 번 있어 어느 것인지 정하지 못했어요", archive_evidence_unavailable: "서버에서 대화 원문을 확인하지 못했어요. 다음 분석 때 다시 해요",
     capture_origin_invalid: "어느 에이전트의 대화인지 알 수 없어요. Arkism을 업데이트해 주세요" };
   const runWhy = (code) => RUN_WHY[code] || (/^(URLError|TimeoutError|unavailable|408|5\d\d)$/.test(code) ? "서버에 연결하지 못했어요. 다음 분석 때 저절로 다시 해요"
-    : /_private_/.test(code) ? "비공개 내용이 있어 분석하지 않았어요" : "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요");
+    : /_private_/.test(code) ? "비공개 내용이 있어 분석하지 않았어요" : "분석하지 못했어요. 계속되면 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요");
   const RUN_CMD = "/srv/arkism/bin/arkism doctor"; // every server has it, whatever starts its jobs
   // why a run stopped or failed, one line per sentence (each is translated on its own); the code goes only under 자세히
   function whyBox(lines, code) {
@@ -147,7 +147,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
       box.append(cellRow([["마지막으로 분석을 끝낸 때", run.last_done_at ? ago(time(run.last_done_at)) : "—"], ["그때 나온 후보", run.last_done_at ? `${num(run.last_done_candidates)}건` : "—"]]));
     }
     const auth = /^40[13]$/.test(run?.error || run?.reason || "");
-    const why = stopped && note(`${stopped}이에요`, auth ? "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요." : stale ? (state.mode === "local" ? "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요." : "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.") : "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.");
+    const why = stopped && note(`${stopped}이에요`, auth ? "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요." : stale ? (state.mode === "local" ? "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요." : "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.") : "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.");
     if (auth) box.append(button("에이전트 설정 열기", "ghost small", null, (e) => { e.target.closest("dialog")?.close(); state.settingsTab = "agents"; go("settings"); }));
     else if (stopped && stale && state.mode !== "local") { const r = el("div", "ov-sum-cmd"); r.append(el("code", "", RUN_CMD), copy()); box.append(r); }
     return why ? [why, box] : [box];

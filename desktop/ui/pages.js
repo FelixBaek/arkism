@@ -170,12 +170,12 @@ window.ArkismPages = (ctx) => {
   };
 
   const openInjectPreview = () => window.dispatchEvent(new Event("arkism:inject-preview")); // a popup over 설정, no page change
-  // 설정 › 정보: what the owner cannot change (the server's memory rules) and the app version.
+  // 설정 › 더 보기 › 정보: what the owner cannot change (the server's memory rules) and the app version.
   function tabInfo() {
     // 이 규칙은 서버가 정한다. 바꿀 수 있는 것처럼 보이지 않게 스위치·알약 대신 글자로만 보여 준다.
     const fixed = (text) => el("output", "", text);
     const a = group("기억이 쓰이는 방식");
-    a.append(line("선호·작업 규칙", "말투·보고 방식·작업 절차처럼 늘 지킬 것", fixed("대화 시작마다")),
+    a.append(line("선호·작업 규칙", "말투·보고 방식·작업 절차처럼 늘 지킬 것", fixed("대화를 시작할 때")),
       line("결정·교훈", "", fixed("질문할 때")));
     const c = group("자동으로 저장하는 방식");
     c.append(line("내가 직접 말한 것", "“앞으로 ~해”처럼 말한 선호·결정·규칙", fixed("자동 저장")),
@@ -186,7 +186,7 @@ window.ArkismPages = (ctx) => {
     if (ctx.serverBanner && state.serverInfo !== undefined) server.append(ctx.serverBanner.row());
     return [server, a, c];
   }
-  // 설정 › 일반 (Figma 198:5962): 수집, 정리, 시작과 종료, 언어와 단축키, 알림.
+  // 설정 › 화면 (Figma 198:5962): 수집, 정리, 시작과 종료, 언어와 단축키, 알림.
   function tabGeneral() {
     const langs = tabAppearance();
     if (!tauri) return [langs];
