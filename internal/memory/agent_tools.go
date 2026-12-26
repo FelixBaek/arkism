@@ -769,12 +769,11 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 			t.Requests = t.Requests[over:]
 		}
 	}, func(ctx context.Context, tx Tx) error {
-		if in.Kind == "mcp_restart" {
-			return nil // nothing is switched on or off
-		}
 		// Only the newest 50 requests are kept; the count of every switch outlives them.
-		kind := map[bool]string{true: "agent_tool_on", false: "agent_tool_off"}[in.Enabled]
-		return recordDecision(ctx, tx, in.Scope, d.PrincipalID, kind, in.Agent, in.Kind, in.Name)
+		if kind := switchDecision(in); kind != "" {
+			return recordDecision(ctx, tx, in.Scope, d.PrincipalID, kind, in.Agent, in.Kind, in.Name)
+		}
+		return nil
 	})
 	if err != nil {
 		s.agentToolSecrets.takeHeld(id, in.Scope, time.Now())
@@ -782,6 +781,18 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 	}
 	s.dropAgentToolSecrets(in.Scope, before, r.AgentTools.Requests)
 	return r, nil
+}
+
+// switchDecision is the decision a request counts as: something switched on or installed, or switched off or removed.
+// It is empty for a restart, a sign-in, a check for a newer version and the look at a skill before it is installed.
+func switchDecision(in AgentToolSwitch) string {
+	switch {
+	case in.Kind == "mcp_restart", in.Kind == "mcp_login", in.Kind == "skill_check", in.Kind == "skill_install" && !in.Enabled:
+		return ""
+	case in.Enabled:
+		return "agent_tool_on"
+	}
+	return "agent_tool_off"
 }
 
 // knownMCPServer refuses an MCP on/off switch for a server the host never
