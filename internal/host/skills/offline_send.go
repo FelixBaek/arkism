@@ -229,8 +229,8 @@ func loopback(base string) bool {
 	return err == nil && (u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback())
 }
 
-// showRejected lists the writes the server refused, without their text, and forgets them when clear is set.
-func showRejected(w io.Writer, clear bool) error {
+// showRejected lists the writes the server refused, without their text, and forgets them when forget is set.
+func showRejected(w io.Writer, forget bool) error {
 	n := 0
 	for _, path := range offlineFiles() {
 		db, err := openOfflineFile(path)
@@ -238,7 +238,7 @@ func showRejected(w io.Writer, clear bool) error {
 			return err
 		}
 		refused, err := db.rejected()
-		if err == nil && clear {
+		if err == nil && forget {
 			err = db.clearRejected()
 		}
 		db.close()
@@ -251,7 +251,7 @@ func showRejected(w io.Writer, clear bool) error {
 		n += len(refused)
 	}
 	switch {
-	case n > 0 && clear:
+	case n > 0 && forget:
 		fmt.Fprintf(w, "forgot %d rejected writes\n", n)
 	case n > 0:
 		fmt.Fprintf(w, "%d rejected writes are not sent again; arkism sync --clear-rejected forgets them\n", n)

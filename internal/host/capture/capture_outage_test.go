@@ -28,7 +28,7 @@ func drainHours(t *testing.T, n int) {
 }
 
 // failingJob spools one job whose every try fails with err, until the returned func is called.
-func failingJob(t *testing.T, err error) (path string, recover func()) {
+func failingJob(t *testing.T, err error) (path string, succeed func()) {
 	t.Helper()
 	capFake(t)
 	t.Setenv("ARKISM_SESSION_PROCESSOR", "")
