@@ -16,7 +16,9 @@ Every connector is off until two people act:
 1. **The operator** creates the provider's OAuth app (steps below), then sets
    the server settings.
 2. **The space's owner** connects it, picks what it reads, and turns its
-   schedule on.
+   schedule on. In the app this is **Settings → Connection → Connected
+   services**: each service has its settings under **Sync settings**, and when
+   it is disconnected (or later) the documents it imported can be deleted too.
 
 Arkism is the OAuth *client* here. This is separate from the MCP authorization
 server, where Arkism is the provider.

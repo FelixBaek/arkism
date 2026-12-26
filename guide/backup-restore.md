@@ -57,6 +57,8 @@ bin/arkism backup-archive encrypt --cert backup-recipient.pem --output "$archive
   bin/arkism backup-bundle create --writers-stopped --database-archive "$work/database.pgdump" --blob-root "$work/files"
 ```
 
+`arkism backup-archive encrypt` runs the command after `--` and encrypts what that command prints. It does not read standard input, so you cannot pipe a file into it. When the command fails, there is no archive.
+
 `arkism backup-snapshot` stops the API and the worker, pins the database at that moment, copies the files, and starts both again after a few seconds. The dump then runs from the pinned moment while the server works. Add `--ready-url http://127.0.0.1:PORT/readyz` if the API does not answer on port 8091. `arkism backup-snapshot -h` lists the flags for other container names or another database user.
 
 Then, at the end of the same script, delete the archives older than seven days (see [Old archives and finished deletions](#old-archives-and-finished-deletions)):

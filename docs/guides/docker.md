@@ -2,7 +2,7 @@
 
 Runs Arkism without the desktop app: Postgres with pgvector, a local embedding model, the API, the worker and the remote MCP.
 
-Quick start on a Linux host with Docker Engine and the Compose plugin (the same commands the `Docker server` check runs):
+Quick start on a Linux host with Docker Engine and the Compose plugin 2.17 or newer (the same commands the `Docker server` check runs):
 
 ```sh
 git clone --depth 1 https://github.com/FelixBaek/arkism.git && cd arkism

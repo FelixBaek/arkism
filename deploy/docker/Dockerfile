@@ -1,5 +1,5 @@
-# Arkism server image: memoryd (API and worker), memory-principal and the arkism client
-# (for `arkism skill-router --http`, the remote MCP). No desktop parts.
+# Arkism server image: memoryd (API and worker), memory-principal, memory-maintenance and the
+# arkism client (for `arkism skill-router --http`, the remote MCP). No desktop parts.
 #   docker build -f deploy/docker/Dockerfile -t arkism-server .
 FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 WORKDIR /src
@@ -9,7 +9,7 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOTOOLCHAIN=local go build -trimpath \
       -ldflags "-s -w -X github.com/FelixBaek/arkism/internal/buildinfo.Version=${VERSION}" \
-      -o /out/ ./cmd/memoryd ./cmd/memory-principal ./cmd/arkism
+      -o /out/ ./cmd/memoryd ./cmd/memory-principal ./cmd/memory-maintenance ./cmd/arkism
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update \

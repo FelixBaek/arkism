@@ -18,7 +18,7 @@ import os
 from arkism_client import ArkismClient
 
 client = ArkismClient("http://127.0.0.1:8091", token=os.environ.get("ARKISM_TOKEN"))
-scope = {"workspace_id": "default", "project_id": "default"}  # the space of a new install
+scope = {"workspace_id": "default", "project_id": "my-project"}
 
 lines = client.recall_text(scope, "what did we decide about the cache?")
 client.remember(scope, "The cache keeps entries for one hour.")

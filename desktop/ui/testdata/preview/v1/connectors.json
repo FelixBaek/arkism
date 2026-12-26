@@ -1,0 +1,62 @@
+{
+ "items": [
+  {
+   "provider": "gdrive",
+   "available": true,
+   "enabled": true,
+   "interval_minutes": 360,
+   "config": { "folders": ["1AbCdEfGhIjKlMnOpQrStUvWxYz012345"] },
+   "state": "connected",
+   "account": "owner@example.com",
+   "items": 48,
+   "pending_deletes": 0,
+   "running": false,
+   "waiting": 0,
+   "last_sync_at": "2026-11-02T09:10:00Z",
+   "next_sync_at": "2026-11-02T15:10:00Z",
+   "stats": { "imported": 3, "updated": 1, "unchanged": 44, "removed": 0, "skipped": 2 },
+   "skipped": [
+    { "locator": "Release checklist", "reason": "secret_detected" },
+    { "locator": "Old plan", "reason": "source_deleted" }
+   ],
+   "revision": 7,
+   "updated_at": "2026-11-02T09:10:00Z",
+   "description": "Google Docs, text and Markdown files."
+  },
+  {
+   "provider": "gmail",
+   "available": true,
+   "enabled": false,
+   "interval_minutes": 60,
+   "config": { "labels": [], "folders": [] },
+   "state": "not_connected",
+   "items": 0,
+   "pending_deletes": 0,
+   "running": false,
+   "waiting": 0,
+   "stats": { "imported": 0, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0 },
+   "skipped": [],
+   "revision": 0,
+   "description": "Mail that matches a search or labels."
+  },
+  {
+   "provider": "notion",
+   "available": true,
+   "enabled": false,
+   "interval_minutes": 60,
+   "config": { "labels": [], "folders": [] },
+   "state": "not_connected",
+   "items": 12,
+   "pending_deletes": 0,
+   "running": false,
+   "waiting": 0,
+   "last_sync_at": "2026-10-28T09:10:00Z",
+   "stats": { "imported": 12, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0 },
+   "skipped": [],
+   "revision": 4,
+   "updated_at": "2026-10-30T09:10:00Z",
+   "description": "Pages shared with the integration."
+  }
+ ],
+ "scheduled": true
+}

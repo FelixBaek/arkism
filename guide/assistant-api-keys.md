@@ -127,12 +127,12 @@ The owner's own token (not an API key) manages keys:
 
 ```bash
 # make one (the response holds "key" once)
-curl -sS -X POST http://127.0.0.1:8090/v1/api-keys -H "Authorization: Bearer $OWNER_TOKEN" \
+curl -sS -X POST http://127.0.0.1:8091/v1/api-keys -H "Authorization: Bearer $OWNER_TOKEN" \
   -d '{"scope": {"workspace_id": "default", "project_id": "default", "user_id": "management:owner"}, "name": "Phone assistant", "access": "write", "expires_in_days": 30}'
 # list
-curl -sS "http://127.0.0.1:8090/v1/api-keys?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
+curl -sS "http://127.0.0.1:8091/v1/api-keys?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
 # revoke
-curl -sS -X DELETE "http://127.0.0.1:8090/v1/api-keys/<id>?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
+curl -sS -X DELETE "http://127.0.0.1:8091/v1/api-keys/<id>?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
 ```
 
 In public mode these routes answer only to a local client: one on this machine's loopback, or on a

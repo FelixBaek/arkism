@@ -1527,7 +1527,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/agent_tools/requests/${encodeURIComponent(id)}/login`, undefined, body);
   }
   /** GET /v1/prompts — Active image/slide prompts of the scope (newest first, one page of 500) */
-  getV1Prompts(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1Prompts(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/prompts`, query, undefined);
   }
   /** POST /v1/prompts — Add a prompt (human principals only) */
@@ -1551,7 +1551,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/maintenance_proposals/${encodeURIComponent(id)}/decide`, undefined, body);
   }
   /** GET /v1/dream_runs — What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only) */
-  getV1DreamRuns(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "limit"?: number }): Promise<unknown> {
+  getV1DreamRuns(query: { "workspace_id": string; "project_id": string; "limit"?: number }): Promise<unknown> {
     return this.request("GET", `/v1/dream_runs`, query, undefined);
   }
   /** POST /v1/dream_runs/{id}/undo — Undo one change of a dream run, or the whole run (human principals only) */
@@ -1595,7 +1595,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/clone`, undefined, body);
   }
   /** POST /v1/spaces/delete — Delete several spaces of one workspace (human principals only, delete:spaces) */
-  postV1SpacesDelete(query: { "workspace_id": string; "project_id"?: string }, body: (WireRequestSpaceDeleteBatchInput)): Promise<unknown> {
+  postV1SpacesDelete(query: { "workspace_id": string; "project_id": string }, body: (WireRequestSpaceDeleteBatchInput)): Promise<unknown> {
     return this.request("POST", `/v1/spaces/delete`, query, body);
   }
   /** DELETE /v1/spaces/{workspace}/{project} — Delete a space and everything in it (human principals only, delete:spaces) */
@@ -1703,11 +1703,11 @@ export class ArkismClient {
     return this.request("POST", `/v1/crew/assists`, undefined, body);
   }
   /** GET /v1/crew/assists/by-request/{request_id} — Recover own AI-help receipt by client request ID */
-  getV1CrewAssistsByRequestByRequestId(requestId: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1CrewAssistsByRequestByRequestId(requestId: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/assists/by-request/${encodeURIComponent(requestId)}`, query, undefined);
   }
   /** GET /v1/crew/assists/{id} — One AI-help request and its answer (read:crew) */
-  getV1CrewAssistsById(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1CrewAssistsById(id: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/assists/${encodeURIComponent(id)}`, query, undefined);
   }
   /** POST /v1/crew/assists/{id}/merge-inputs — Read the two approved skill documents for a pending merge preview */
@@ -1747,7 +1747,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/crew/runs/${encodeURIComponent(id)}/decision`, undefined, body);
   }
   /** GET /v1/crew/meetings — Team meetings, newest first, with counts (read:crew) */
-  getV1CrewMeetings(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "status"?: "all" | "ended" | "pending" | "running" | "stopping" | "waiting" | "concluded" | "no_conclusion" | "stopped" | "failed"; "team_id"?: string; "limit"?: number; "brief"?: "1" }): Promise<unknown> {
+  getV1CrewMeetings(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/meetings`, query, undefined);
   }
   /** POST /v1/crew/meetings — Ask for a team meeting (write:crew_meetings; human, service or agent) */
@@ -1755,7 +1755,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/crew/meetings`, undefined, body);
   }
   /** GET /v1/crew/meetings/{id} — One meeting with its turns (read:crew) */
-  getV1CrewMeetingsById(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1CrewMeetingsById(id: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/meetings/${encodeURIComponent(id)}`, query, undefined);
   }
   /** POST /v1/crew/meetings/{id}/notes — A person's note for the next round (human, or the Discord host with by) */
@@ -1779,15 +1779,15 @@ export class ArkismClient {
     return this.request("POST", `/v1/crew/meetings/${encodeURIComponent(id)}/discord`, undefined, body);
   }
   /** GET /v1/crew/usage — Usage of workflows, agents and teams (read:crew; costs are list-price estimates) */
-  getV1CrewUsage(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "range"?: "today" | "7d" | "30d" | "90d" | "all"; "kind"?: "all" | "workflow" | "agent" | "team"; "team_id"?: string; "workflow_id"?: string }): Promise<unknown> {
+  getV1CrewUsage(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/usage`, query, undefined);
   }
   /** GET /v1/crew/agents/status — Work agents: working|idle|off (read:crew) */
-  getV1CrewAgentsStatus(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1CrewAgentsStatus(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/agents/status`, query, undefined);
   }
   /** GET /v1/crew/teams/{id}/stats — A team's finished meetings, tokens and cost over days (default 30) */
-  getV1CrewTeamsByIdStats(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "days"?: number }): Promise<unknown> {
+  getV1CrewTeamsByIdStats(id: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/teams/${encodeURIComponent(id)}/stats`, query, undefined);
   }
   /** POST /v1/crew/teams/estimate — Estimate one meeting of a team: tokens, cost_usd, minutes_min, minutes_max */
@@ -1795,7 +1795,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/crew/teams/estimate`, undefined, body);
   }
   /** GET /v1/discord — Discord bots, settings and stats{bots, open_threads, calls_week, today_usd, by_target} */
-  getV1Discord(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1Discord(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/discord`, query, undefined);
   }
   /** POST /v1/discord/bots — Add a bot (human) */
@@ -1807,7 +1807,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/discord/bots/${encodeURIComponent(id)}/update`, undefined, body);
   }
   /** GET /v1/discord/bots/{id}/channels — Channels the host saw for a bot */
-  getV1DiscordBotsByIdChannels(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1DiscordBotsByIdChannels(id: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/discord/bots/${encodeURIComponent(id)}/channels`, query, undefined);
   }
   /** POST /v1/discord/bots/{id}/check — Ask the host to check permissions now (human) */
@@ -1819,8 +1819,8 @@ export class ArkismClient {
     return this.request("POST", `/v1/discord/settings`, undefined, body);
   }
   /** GET /v1/discord/handoff — Host only (handoff:discord, human or service principals): every live bot, each token once, and settings */
-  getV1DiscordHandoff(): Promise<unknown> {
-    return this.request("GET", `/v1/discord/handoff`, undefined, undefined);
+  getV1DiscordHandoff(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
+    return this.request("GET", `/v1/discord/handoff`, query, undefined);
   }
   /** POST /v1/discord/report — Host only (handoff:discord, human or service principals): a bot's state, guilds, channels, missing permissions and posted meeting seqs */
   postV1DiscordReport(body: (WireRequestDiscordReport)): Promise<unknown> {
@@ -1859,11 +1859,11 @@ export class ArkismClient {
     return this.request("POST", `/v1/providers/keys/remove`, undefined, body);
   }
   /** GET /v1/routing/overview — Routing screen totals (read:routing) */
-  getV1RoutingOverview(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "range": "1h" | "24h" | "7d" | "30d" }): Promise<unknown> {
+  getV1RoutingOverview(query: { "workspace_id": string; "project_id": string; "range": "1h" | "24h" | "7d" | "30d" }): Promise<unknown> {
     return this.request("GET", `/v1/routing/overview`, query, undefined);
   }
   /** GET /v1/routing/skills — Recent route_skills decisions (read:routing) */
-  getV1RoutingSkills(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1RoutingSkills(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/routing/skills`, query, undefined);
   }
   /** POST /v1/routing/skills/{id}/use — Report the load and outcome of a route_skills decision (search:skill_versions, the principal that routed) */
@@ -1875,7 +1875,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/routing/policy`, undefined, body);
   }
   /** GET /v1/routing/models — Models turned on in model settings, with their routing settings (read:routing) */
-  getV1RoutingModels(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1RoutingModels(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/routing/models`, query, undefined);
   }
   /** POST /v1/routing/models — Routing settings of one provider/model (human principals only) */
@@ -1883,7 +1883,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/routing/models`, undefined, body);
   }
   /** GET /v1/routing/attributions — Routing attribution records, read-only export (read:routing) */
-  getV1RoutingAttributions(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "after"?: string; "limit"?: number }): Promise<unknown> {
+  getV1RoutingAttributions(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/routing/attributions`, query, undefined);
   }
   /** POST /v1/routing/attributions — The host runner records one routed step for later attribution (write:routing_calls) */
@@ -1891,7 +1891,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/routing/attributions`, undefined, body);
   }
   /** GET /v1/routing/groups — Arkism routing groups (read:routing) */
-  getV1RoutingGroups(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1RoutingGroups(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/routing/groups`, query, undefined);
   }
   /** POST /v1/routing/groups — Replace routing groups (human write:routing) */
@@ -1903,7 +1903,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/routing/decide`, undefined, body);
   }
   /** GET /v1/routing/systemone — Configured decision models (route:models) */
-  getV1RoutingSystemone(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1RoutingSystemone(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/routing/systemone`, query, undefined);
   }
   /** POST /v1/routing/systemone — Evaluate System One questions through the existing decision engine (route:models and write:routing_calls) */
@@ -2011,11 +2011,11 @@ export class ArkismClient {
     return this.request("POST", `/v1/decisions`, undefined, body);
   }
   /** GET /v1/usage/summary — 사용량 화면 집계 (read:routing) */
-  getV1UsageSummary(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "range"?: "today" | "7d" | "month" | "30d" | "90d" | "all"; "source"?: string; "tz"?: number }): Promise<unknown> {
+  getV1UsageSummary(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/usage/summary`, query, undefined);
   }
   /** GET /v1/design_systems — Active design systems of the scope (newest first, one page of 500) */
-  getV1DesignSystems(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
+  getV1DesignSystems(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/design_systems`, query, undefined);
   }
   /** POST /v1/design_systems — Add a design system to the library (human principals only) */
