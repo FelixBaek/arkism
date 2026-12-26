@@ -23,6 +23,7 @@ import (
 //	              not document whether reason itself is displayed.
 //	ZCode         sent the Claude Code way; whether ZCode honors decision:block is not documented, so the
 //	              prompt may still reach the model there (see docs/adopt-ui-commands.md).
+//	Antigravity   shown as a message, and the turn ends before the model is called (antigravity_hook.go).
 //
 // Agents without a UserPromptSubmit hook (Gemini CLI, Grok, OpenCode, Cursor) never see the commands.
 // The hook stays fail-open: an error inside a recognized command is shown as a short code, never

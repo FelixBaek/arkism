@@ -146,6 +146,14 @@ func TestProjectSkillsLeavesAHeldSkillOut(t *testing.T) {
 			t.Error(tc, msg, err)
 		}
 	}
+	// Antigravity reads the shared folder as well, once it is here.
+	write(t, filepath.Join(agentsHome, ".gemini/antigravity-cli/installation_id"), "x")
+	for held, enabled := range map[bool][]any{true: {"codex", "gemini"}, false: {"codex", "gemini", "antigravity"}} {
+		msg, err := projectOne(filepath.Join(agentsHome, ".agents/skills"), "new", "new", true, map[string]any{"resolved_version": 1, "bundle": map[string]any{}, "enabled_after_scan": enabled}, true)
+		if err != nil || strings.Contains(msg, "skill_held_for_review") != held {
+			t.Error(enabled, msg, err)
+		}
+	}
 }
 
 func TestImportedSecurityReadsCompanionFiles(t *testing.T) {

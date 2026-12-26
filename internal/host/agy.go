@@ -9,7 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -29,6 +31,30 @@ var (
 	agyVersionRe    = regexp.MustCompile(`(\d+)\.(\d+)\.(\d+)`)
 	agyStatusSince  = [3]int{1, 5, 28} // the first version with `agy login --status`
 )
+
+// AntigravityHere reports whether Antigravity (its app, CLI or IDE) has been used with home as the home folder.
+func AntigravityHere(home string) bool { _, here := geminiFolder(home); return here }
+
+// GeminiCLIHere reports the same for Gemini CLI. Antigravity keeps its files in the same ~/.gemini, so the folder
+// alone says nothing any more: with only Antigravity's files in it, Gemini CLI is not here.
+func GeminiCLIHere(home string) bool { cli, _ := geminiFolder(home); return cli }
+
+// geminiFolder tells whose files are in home's .gemini folder. Files both programs read count for neither.
+func geminiFolder(home string) (geminiCLI, antigravity bool) {
+	entries, err := os.ReadDir(filepath.Join(home, ".gemini"))
+	if err != nil {
+		return false, false
+	}
+	for _, e := range entries {
+		switch name := e.Name(); {
+		case strings.HasPrefix(name, "antigravity"):
+			antigravity = true
+		case !slices.Contains([]string{"config", "skills", "GEMINI.md", "AGENTS.md", ".DS_Store"}, name):
+			geminiCLI = true
+		}
+	}
+	return geminiCLI || !antigravity, antigravity
+}
 
 // agySignIn is the program's last answer, kept in AgentsState so that neither the once-a-minute sync nor a hook
 // starts the program every time.

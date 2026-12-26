@@ -158,3 +158,82 @@ func TestHermesAgentRow(t *testing.T) {
 		t.Fatal(row, calls)
 	}
 }
+
+// Antigravity keeps its servers in ~/.gemini/config/mcp_config.json, a file its first start leaves empty, and has a
+// switch of its own ("disabled"). Its folder is Gemini CLI's too, which must not count as here because of it.
+func TestAntigravityMCPSwitchAndAdd(t *testing.T) {
+	claude := map[string]any{
+		"cf":   map[string]any{"type": "http", "url": "https://example.com/mcp", "headers": map[string]any{"X-A": "1"}},
+		"wake": map[string]any{"type": "stdio", "command": "wake-mcp", "args": []any{"--db", "x"}, "env": map[string]any{"A": "1"}},
+	}
+	home := mcpHome(t, claude)
+	cfg := filepath.Join(home, ".gemini/config/mcp_config.json")
+	write(t, filepath.Join(home, ".gemini/antigravity-cli/installation_id"), "x")
+	write(t, cfg, "")
+	stash := map[string]any{}
+	for _, name := range []string{"cf", "wake"} {
+		if err := mcpSwitch("antigravity", name, true, stash); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	want := "{\n  \"mcpServers\": {\n    \"cf\": {\n      \"serverUrl\": \"https://example.com/mcp\",\n      \"headers\": {\n        \"X-A\": \"1\"\n      }\n    },\n" +
+		"    \"wake\": {\n      \"command\": \"wake-mcp\",\n      \"args\": [\n        \"--db\",\n        \"x\"\n      ],\n      \"env\": {\n        \"A\": \"1\"\n      }\n    }\n  }\n}\n"
+	if got := mcpRead(t, cfg); got != want {
+		t.Fatalf("%q", got)
+	}
+	servers := fileAgentServers()["antigravity"]
+	if cf := servers["cf"].(map[string]any); cf["type"] != "http" || cf["url"] != "https://example.com/mcp" || !enabledOf(cf) {
+		t.Fatal(cf)
+	}
+	if wake := servers["wake"].(map[string]any); wake["type"] != "stdio" || wake["command"] != "wake-mcp" {
+		t.Fatal(wake)
+	}
+
+	// Off and on in Arkism: the entry comes back as it was written, with what Arkism does not know.
+	text := "{\n  \"mcpServers\": {\n    \"pen\": {\"command\": \"pen\", \"timeoutSeconds\": 600, \"disabledTools\": [\"rm\"]}\n  }\n}\n"
+	write(t, cfg, text)
+	if err := mcpSwitch("antigravity", "pen", false, stash); err != nil || strings.Contains(mcpRead(t, cfg), "pen") {
+		t.Fatal(err, mcpRead(t, cfg))
+	}
+	if err := mcpSwitch("antigravity", "pen", true, stash); err != nil {
+		t.Fatal(err)
+	}
+	if got := mcpRead(t, cfg); !strings.Contains(got, `"timeoutSeconds": 600`) || !strings.Contains(got, `"rm"`) {
+		t.Fatalf("%q", got)
+	}
+
+	// Off in Antigravity itself: shown as off, and on in Arkism takes only that mark away.
+	write(t, cfg, `{"mcpServers": {"pen": {"command": "pen", "disabled": true, "timeoutSeconds": 600}}}`)
+	if enabledOf(fileAgentServers()["antigravity"]["pen"].(map[string]any)) {
+		t.Fatal("a disabled server counts as on")
+	}
+	if err := mcpSwitch("antigravity", "pen", true, stash); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := loadsOrdered(mcpRead(t, cfg)); err != nil || canon(t, v) != `{"mcpServers":{"pen":{"command":"pen","timeoutSeconds":600}}}` {
+		t.Fatalf("%q", mcpRead(t, cfg))
+	}
+
+	if err := addServer(map[string]any{"agent": "antigravity", "name": "web", "url": "https://example.com/web"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileAgentServers()["antigravity"]["web"].(map[string]any); got["url"] != "https://example.com/web" {
+		t.Fatal(got)
+	}
+	if err := mcpSwitch("gemini", "wake", true, stash); err == nil || exists(filepath.Join(home, ".gemini/settings.json")) {
+		t.Fatal("Gemini CLI is not here:", err)
+	}
+	if got := kitAgents(); !sameMCP(got, []string{"antigravity"}) {
+		t.Fatal(got)
+	}
+	found := map[any]any{}
+	for _, row := range agentsInventory(registry{}) {
+		found[objGet(row.(host.Obj), "id")] = objGet(row.(host.Obj), "found")
+	}
+	if found["antigravity"] != true || found["gemini"] != false {
+		t.Fatal(found)
+	}
+	if !containsStr(routerRuntimes, "antigravity") || !containsStr(pcOrigins, "antigravity") {
+		t.Fatal("the skill router does not know antigravity")
+	}
+}

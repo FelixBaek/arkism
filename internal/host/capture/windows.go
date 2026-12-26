@@ -23,7 +23,7 @@ import (
 // Windows apps -> SSH -> central Arkism. No API tokens or LLMs on the PC.
 
 var (
-	winOrigins = []string{"codex", "claude_code", "zcode", "gemini", "grok", "deepseek", "opencode", "cursor", "hermes"}
+	winOrigins = []string{"codex", "claude_code", "zcode", "gemini", "grok", "deepseek", "opencode", "cursor", "hermes", "antigravity"}
 	// winState is the PC client's folder; tests replace it.
 	winState = filepath.Join(host.Home, ".config", "arkism")
 )
@@ -745,7 +745,11 @@ func winMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "mcp":
 		return winMCPMain(origin, stdin, stdout, stderr)
 	}
-	return winHookMain(origin, stdin, stdout, stderr)
+	hook := func(in io.Reader, out io.Writer) int { return winHookMain(origin, in, out, stderr) }
+	if origin == "antigravity" {
+		return agyHook(stdin, stdout, hook)
+	}
+	return hook(stdin, stdout)
 }
 
 // winHookMain relays the hook event on stdin; it never fails the app's hook.

@@ -14,7 +14,7 @@ import (
 	"github.com/FelixBaek/arkism/internal/host"
 )
 
-// MCP on/off for agents without a CLI for it (Gemini CLI, ZCode, Grok, Hermes Agent): their config file is
+// MCP on/off for agents without a CLI for it (Gemini CLI, ZCode, Grok, Hermes Agent, Antigravity): their config file is
 // edited in place. Only the one server entry changes; every other byte stays as it was, and a
 // layout that cannot be edited that way is refused with the file left untouched.
 
@@ -31,17 +31,26 @@ type mcpFileAgent struct {
 	path       []string                 // JSON key path of the servers object; nil for TOML
 	yaml       bool                     // Hermes Agent's config.yaml (mcp_servers), edited by host.YAMLMCP*
 	root       func(home string) string // the agent's own home when it is not home/home; file is then relative to it
+	here       func(home string) bool   // says whether the agent is on this computer when its home folder does not
 	toNative   func(d map[string]any) host.Obj
 	fromNative func(v map[string]any) map[string]any
 }
 
 var mcpFileAgents = []mcpFileAgent{
-	{id: "gemini", name: "Gemini CLI", home: ".gemini", file: ".gemini/settings.json", path: []string{"mcpServers"}, toNative: toGemini, fromNative: fromGemini},
+	{id: "gemini", name: "Gemini CLI", home: ".gemini", file: ".gemini/settings.json", path: []string{"mcpServers"}, here: host.GeminiCLIHere, toNative: toGemini, fromNative: fromGemini},
 	{id: "zcode", name: "ZCode", home: ".zcode", file: ".zcode/cli/config.json", path: []string{"mcp", "servers"}, toNative: toZcode, fromNative: fromZcode},
 	{id: "grok", name: "Grok", home: ".grok", file: ".grok/config.toml"},
 	{id: "opencode", name: "OpenCode", home: ".config/opencode", file: ".config/opencode/opencode.json", path: []string{"mcp"}, toNative: toOpenCode, fromNative: fromOpenCode},
 	{id: "cursor", name: "Cursor", home: ".cursor", file: ".cursor/mcp.json", path: []string{"mcpServers"}, toNative: toCursor, fromNative: fromCursor},
 	{id: "hermes", name: "Hermes Agent", file: "config.yaml", yaml: true, root: host.HermesHome},
+	{id: "antigravity", name: "Antigravity", home: ".gemini/config", file: ".gemini/config/mcp_config.json", path: []string{"mcpServers"}, here: host.AntigravityHere, toNative: toAntigravity, fromNative: fromAntigravity},
+}
+
+func (a mcpFileAgent) installed() bool {
+	if a.here != nil {
+		return a.here(agentsHome)
+	}
+	return isDir(a.homePath())
 }
 
 func (a mcpFileAgent) homePath() string {
@@ -72,6 +81,9 @@ func (a mcpFileAgent) load() (string, bool, map[string]mcpFileDef, error) {
 		return "", true, nil, err
 	}
 	text := string(raw)
+	if a.path != nil && strings.TrimSpace(text) == "" { // Antigravity's first start leaves an empty file
+		return "", false, map[string]mcpFileDef{}, nil
+	}
 	if a.yaml {
 		servers, err := host.YAMLMCPServers(text)
 		if err != nil {
@@ -112,7 +124,7 @@ func (a mcpFileAgent) load() (string, bool, map[string]mcpFileDef, error) {
 
 func (a mcpFileAgent) servers() map[string]any {
 	out := map[string]any{}
-	if !isDir(a.homePath()) {
+	if !a.installed() {
 		return out
 	}
 	if _, _, defs, err := a.load(); err == nil {
@@ -171,7 +183,7 @@ func (a mcpFileAgent) add(text, name string, d map[string]any, own bool) (string
 
 // addNew writes a new server (Claude's shape: type, command/args or url) into this agent's config.
 func (a mcpFileAgent) addNew(name string, d map[string]any) error {
-	if !isDir(a.homePath()) {
+	if !a.installed() {
 		return runtimeError{a.name + "가 이 컴퓨터에 없어요"}
 	}
 	text, found, defs, err := a.load()
@@ -199,7 +211,7 @@ func (a mcpFileAgent) addNew(name string, d map[string]any) error {
 
 // switchMCP turns name off (stash, then remove) or on (restore) in this agent's config file.
 func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any) error {
-	if !isDir(a.homePath()) {
+	if !a.installed() {
 		if !enabled {
 			return nil
 		}
@@ -230,7 +242,7 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 		return host.ReplaceFile(a.filePath(), []byte(out))
 	}
 	if has {
-		return nil
+		return a.ownSwitchOn(text, name, cur)
 	}
 	d, own := asMap(orMap(stash[a.id])[name]), true
 	if !truthy(d) {
@@ -259,6 +271,29 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 	}
 	delete(orMap(stash[a.id]), name)
 	return saveStash(stash)
+}
+
+// ownSwitchOn turns on a server that is in the JSON config but that the agent's own switch turned off.
+func (a mcpFileAgent) ownSwitchOn(text, name string, cur mcpFileDef) error {
+	if enabledOf(cur.canon) || a.path == nil {
+		return nil
+	}
+	v, err := loadsOrdered(cur.raw)
+	entry, ok := v.(host.Obj)
+	if err != nil || !ok {
+		return errMCPLayout
+	}
+	entry.Del("disabled")
+	if _, has := entry.Get("enabled"); has {
+		entry.Set("enabled", true)
+	}
+	if text, err = a.remove(text, name); err != nil {
+		return err
+	}
+	if text, err = jsonAddServer(text, a.path, name, entry); err != nil {
+		return err
+	}
+	return host.ReplaceFile(a.filePath(), []byte(text))
 }
 
 // fileAgentServers is each file-edited agent's servers in Claude's shape.

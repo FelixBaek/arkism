@@ -542,7 +542,7 @@ func captureCommand(cmd string, args []string, stdin io.Reader, stdout, stderr i
 	case cmd == "hermes-turn":
 		return hermesHookMainWithDiagnostic(stdin, stdout, stderr), nil
 	case cmd == "hook":
-		return hookMain(stdin, stdout), nil
+		return agyHook(stdin, stdout, hookMain), nil
 	case cmd == "drain":
 		err = drain(has("--all-work-origins"))
 	case cmd == "logs":
