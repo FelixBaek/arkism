@@ -6396,7 +6396,6 @@
  "이름이나 메일 주소를 넣으면 그 말이 들어간 내 기억과 원본 기록을 찾아 드려요. 규칙이나 대화 같은 다른 기록까지 찾으려면 서버를 업데이트하세요.": "Gib einen Namen oder eine E-Mail-Adresse ein, um deine Erinnerungen und Originalaufzeichnungen zu finden, die das enthalten. Um auch andere Aufzeichnungen wie Regeln und Gespräche zu durchsuchen, aktualisiere den Server.",
  "그만 찾기": "Suche beenden",
  "지울 기록": "Zu löschende Aufzeichnungen",
- "다른 사람의 기록도 지우기": "Auch Aufzeichnungen anderer Personen löschen",
  "볼 권한이 없어 찾지 못했어요": "Nicht durchsucht, keine Berechtigung",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Nur ein Administrator kann Aufzeichnungen anderer Personen durchsuchen.",
  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Nicht durchsucht werden Originalanhänge, Codestruktur, Konten und Zugangsschlüssel, Server-Backups und Gesprächsdateien auf den einzelnen Computern.",
@@ -6407,7 +6406,18 @@
  "개인정보를 지웠어요.": "Persönliche Daten gelöscht.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Einige sind vielleicht schon gelöscht. Suche noch einmal, um das zu prüfen.",
  "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Woanders wurde es zuerst geändert, daher wurde die neue Version geladen. Deine Auswahl ist noch da: Prüfe sie und speichere noch einmal.",
- "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Ein anderer Space verwendet das schon als ID oder Alias. Gib bitte einen anderen Alias ein."
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Ein anderer Space verwendet das schon als ID oder Alias. Gib bitte einen anderen Alias ein.",
+ "대화와 문서는 전체가 지워져요.": "Unterhaltungen und Dokumente werden vollständig gelöscht.",
+ "법적 보존 중인 기록이에요.": "Sie stehen unter Legal Hold.",
+ "지우다가 멈춘 기록이에요. 서버 관리자에게 알려 주세요.": "Ihr Löschen blieb auf halbem Weg stehen. Sag dem Serveradministrator Bescheid.",
+ "서버가 바빠요. 잠시 뒤 다시 시도하세요.": "Der Server ist ausgelastet. Versuch es gleich noch einmal.",
+ "함께 지워질 기록을 확인하는 중…": "Es wird geprüft, was mitgelöscht würde…",
+ "아직 찾아보지 않은 곳이 있어요. 다시 찾아 주세요.": "Einige Stellen wurden noch nicht durchsucht. Such noch einmal.",
+ "내용을 여기서 보여 줄 수 없는 기록이에요.": "Der Inhalt kann hier nicht angezeigt werden.",
+ "다른 낱말의 일부로 들어간 기록": "Nur als Teil eines anderen Wortes",
+ "다른 사람의 기록": "Aufzeichnungen anderer Personen",
+ "모두가 함께 쓰는 기록": "Von allen gemeinsam genutzte Aufzeichnungen",
+ "이어서 찾기": "Weitersuchen"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7691,7 +7701,15 @@
  "기록 {0}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "{0} gelöscht. Den Status von Bereinigung und Backup findest du im Löschverlauf.",
  "{0}개는 지우지 못했어요. {1}": "{0} ließen sich nicht löschen. {1}",
  "기록 {0}개는 지우지 못했어요.": "{0} ließen sich nicht löschen.",
- "오류 ({0})": "Fehler ({0})"
+ "오류 ({0})": "Fehler ({0})",
+ "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "Auch {0} ursprüngliche Unterhaltungsprotokolle und die weiteren Erinnerungen aus denselben Originalen werden gelöscht. Wie viele das sind, ließ sich nicht prüfen.",
+ "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Die Suche ist stehen geblieben ({0}). Bisher gefunden: {1}. Einige Stellen wurden noch nicht durchsucht.",
+ "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} davon werden von allen gemeinsam genutzt.",
+ "같은 원본에서 나와 함께 지워지는 기록: {0}": "Wird mitgelöscht, aus denselben Originalen: {0}",
+ "함께 지워질 기록을 확인하는 중… {0}/{1}": "Es wird geprüft, was mitgelöscht würde… {0}/{1}",
+ "{0}개는 지울 수 없어요. {1}": "{0} können nicht gelöscht werden. {1}",
+ "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Es wurde nichts gelöscht, weil sich nicht prüfen ließ, was mitgelöscht würde ({0}).",
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} unter Legal Hold können nicht gelöscht werden."
  },
  "fallback": [
  "현재 순위 기준 보기",

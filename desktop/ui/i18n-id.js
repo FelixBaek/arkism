@@ -6396,7 +6396,6 @@
  "이름이나 메일 주소를 넣으면 그 말이 들어간 내 기억과 원본 기록을 찾아 드려요. 규칙이나 대화 같은 다른 기록까지 찾으려면 서버를 업데이트하세요.": "Masukkan nama atau alamat email untuk menemukan memori dan catatan asli Anda yang memuatnya. Untuk mencari juga di catatan lain seperti aturan dan percakapan, perbarui server.",
  "그만 찾기": "Berhenti mencari",
  "지울 기록": "Catatan yang akan dihapus",
- "다른 사람의 기록도 지우기": "Hapus juga catatan orang lain",
  "볼 권한이 없어 찾지 못했어요": "Tidak dicari karena tidak ada izin",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Hanya admin yang bisa mencari catatan orang lain.",
  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Tidak dicari: lampiran asli, struktur kode, akun dan kunci akses, cadangan server, dan file percakapan yang tersisa di tiap komputer.",
@@ -6407,7 +6406,18 @@
  "개인정보를 지웠어요.": "Data pribadi sudah dihapus.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Sebagian mungkin sudah terhapus. Cari lagi untuk memeriksanya.",
  "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Sudah diubah lebih dulu di tempat lain, jadi versi terbaru dimuat. Pilihan Anda masih ada: periksa lalu simpan lagi.",
- "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Ruang lain sudah memakainya sebagai ID atau alias. Tulis alias lain."
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Ruang lain sudah memakainya sebagai ID atau alias. Tulis alias lain.",
+ "대화와 문서는 전체가 지워져요.": "Percakapan dan dokumen dihapus seluruhnya.",
+ "법적 보존 중인 기록이에요.": "Catatan ini sedang dalam penahanan hukum.",
+ "지우다가 멈춘 기록이에요. 서버 관리자에게 알려 주세요.": "Penghapusannya berhenti di tengah jalan. Beri tahu administrator server.",
+ "서버가 바빠요. 잠시 뒤 다시 시도하세요.": "Server sedang sibuk. Coba lagi sebentar lagi.",
+ "함께 지워질 기록을 확인하는 중…": "Memeriksa apa saja yang ikut terhapus…",
+ "아직 찾아보지 않은 곳이 있어요. 다시 찾아 주세요.": "Masih ada tempat yang belum dicari. Cari lagi.",
+ "내용을 여기서 보여 줄 수 없는 기록이에요.": "Isinya tidak bisa ditampilkan di sini.",
+ "다른 낱말의 일부로 들어간 기록": "Hanya sebagai bagian dari kata lain",
+ "다른 사람의 기록": "Catatan orang lain",
+ "모두가 함께 쓰는 기록": "Catatan yang dipakai bersama",
+ "이어서 찾기": "Lanjutkan pencarian"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7691,7 +7701,15 @@
  "기록 {0}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "{0} catatan dihapus. Cek status pembersihan dan pencadangan di riwayat pemrosesan penghapusan.",
  "{0}개는 지우지 못했어요. {1}": "{0} tidak bisa dihapus. {1}",
  "기록 {0}개는 지우지 못했어요.": "{0} catatan tidak bisa dihapus.",
- "오류 ({0})": "Kesalahan ({0})"
+ "오류 ({0})": "Kesalahan ({0})",
+ "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "{0} catatan percakapan asli dan memori lain dari sumber yang sama juga ikut terhapus. Jumlah memori lainnya tidak dapat diperiksa.",
+ "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Pencarian berhenti ({0}). Sejauh ini ditemukan {1}, dan masih ada tempat yang belum dicari.",
+ "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} di antaranya dipakai bersama oleh semua orang.",
+ "같은 원본에서 나와 함께 지워지는 기록: {0}": "Ikut terhapus, dari sumber yang sama: {0}",
+ "함께 지워질 기록을 확인하는 중… {0}/{1}": "Memeriksa apa saja yang ikut terhapus… {0}/{1}",
+ "{0}개는 지울 수 없어요. {1}": "{0} tidak dapat dihapus. {1}",
+ "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Tidak ada yang dihapus karena apa saja yang ikut terhapus tidak dapat diperiksa ({0}).",
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} dalam penahanan hukum tidak dapat dihapus."
  },
  "fallback": [
  "현재 순위 기준 보기",

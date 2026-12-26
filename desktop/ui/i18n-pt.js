@@ -6396,7 +6396,6 @@
  "이름이나 메일 주소를 넣으면 그 말이 들어간 내 기억과 원본 기록을 찾아 드려요. 규칙이나 대화 같은 다른 기록까지 찾으려면 서버를 업데이트하세요.": "Digite um nome ou endereço de e-mail para encontrar suas memórias e registros originais que o contêm. Para buscar também em outros registros, como regras e conversas, atualize o servidor.",
  "그만 찾기": "Parar a busca",
  "지울 기록": "Registros a apagar",
- "다른 사람의 기록도 지우기": "Apagar também registros de outras pessoas",
  "볼 권한이 없어 찾지 못했어요": "Não pesquisado: sem permissão",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Só um administrador pode buscar nos registros de outras pessoas.",
  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "A busca não inclui os anexos originais, a estrutura do código, contas e chaves de acesso, backups do servidor nem arquivos de conversa que ficaram em cada computador.",
@@ -6407,7 +6406,18 @@
  "개인정보를 지웠어요.": "Dados pessoais apagados.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Alguns podem já ter sido apagados. Busque de novo para conferir.",
  "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Alguém alterou antes em outro lugar, então carregamos a versão nova. Suas escolhas continuam aqui: confira e salve de novo.",
- "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Outro espaço já usa isso como ID ou apelido. Digite outro apelido."
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Outro espaço já usa isso como ID ou apelido. Digite outro apelido.",
+ "대화와 문서는 전체가 지워져요.": "As conversas e os documentos são apagados por inteiro.",
+ "법적 보존 중인 기록이에요.": "Estão sob retenção legal.",
+ "지우다가 멈춘 기록이에요. 서버 관리자에게 알려 주세요.": "A exclusão parou no meio. Avise o administrador do servidor.",
+ "서버가 바빠요. 잠시 뒤 다시 시도하세요.": "O servidor está ocupado. Tente de novo daqui a pouco.",
+ "함께 지워질 기록을 확인하는 중…": "Verificando o que mais seria apagado…",
+ "아직 찾아보지 않은 곳이 있어요. 다시 찾아 주세요.": "Ainda há lugares não pesquisados. Pesquise de novo.",
+ "내용을 여기서 보여 줄 수 없는 기록이에요.": "O conteúdo não pode ser mostrado aqui.",
+ "다른 낱말의 일부로 들어간 기록": "Só dentro de outra palavra",
+ "다른 사람의 기록": "Registros de outras pessoas",
+ "모두가 함께 쓰는 기록": "Registros que todos compartilham",
+ "이어서 찾기": "Continuar a busca"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7691,7 +7701,15 @@
  "기록 {0}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "Apagados: {0}. Veja o andamento da limpeza e do backup no histórico de exclusões.",
  "{0}개는 지우지 못했어요. {1}": "Não foi possível apagar {0}. {1}",
  "기록 {0}개는 지우지 못했어요.": "Não foi possível apagar {0}.",
- "오류 ({0})": "Erro ({0})"
+ "오류 ({0})": "Erro ({0})",
+ "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "Os {0} registros da conversa original e as outras memórias da mesma origem também serão apagados. Não foi possível verificar quantas são.",
+ "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "A busca parou ({0}). Até agora encontrou {1}, e ainda há lugares não pesquisados.",
+ "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} deles são compartilhados por todos.",
+ "같은 원본에서 나와 함께 지워지는 기록: {0}": "Também apagados, da mesma origem: {0}",
+ "함께 지워질 기록을 확인하는 중… {0}/{1}": "Verificando o que mais seria apagado… {0}/{1}",
+ "{0}개는 지울 수 없어요. {1}": "{0} não podem ser apagados. {1}",
+ "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Nada foi apagado, porque não foi possível verificar o que mais seria apagado ({0}).",
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} sob retenção legal não podem ser apagados."
  },
  "fallback": [
  "현재 순위 기준 보기",
