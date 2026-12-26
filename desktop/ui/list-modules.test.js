@@ -85,6 +85,7 @@ function syncFixture(over = {}) {
     request: async (path) => { calls.push(["request", path]); return path.startsWith("/v1/providers") ? { providers: [{ id: "p" }] } : { items: [{ id: path, skill_id: "s" }] }; },
     query: (o) => new URLSearchParams(o || {}).toString(),
     loadTools: async () => ({ fresh: true }), loadDrafts: async () => [{ id: "v2", skill_id: "s" }], loadUsage: (g) => calls.push(["usage", g]), loadPairs: async () => { calls.push(["pairs"]); return [{ p: { id: "r" } }]; },
+    loadConnects: async () => { calls.push(["connects"]); return [{ id: "q" }]; },
     render: (reset) => calls.push(["render", reset]), invalidateVersions: () => calls.push(["invalidate"]),
     panels: () => ({}), digests: { refresh: () => calls.push(["digests"]) },
     ...over.deps
@@ -120,6 +121,17 @@ test("visible sync reads the marked pairs with the review lists, but only once a
   Date.now = () => clock() + 61000;
   await sync();
   assert.equal(reads(), 2);
+});
+
+test("visible sync asks for waiting connections on 검토 only", async () => {
+  const { createVisibleSync } = await import("./modules/visibleSync.mjs");
+  document.body.replaceChildren(); document.activeElement = document.body;
+  const { state, deps, calls } = syncFixture({ state: { view: "todo" } }), sync = createVisibleSync(deps);
+  await sync();
+  assert.deepEqual(state.data.connects, [{ id: "q" }]);
+  state.view = "memories";
+  await sync();
+  assert.equal(calls.filter(([k]) => k === "connects").length, 1);
 });
 
 test("a planned skill change holds back only the refresh of the skill list", async () => {

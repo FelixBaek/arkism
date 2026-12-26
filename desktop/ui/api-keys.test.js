@@ -73,6 +73,7 @@ test("the group lists the space's keys, revokes after asking, and says when only
   const g = K.section({ el: node, button, group, request, query: () => "workspace_id=w&project_id=p", notice: (m) => notes.push(m), scope: () => ({ workspace_id: "w", project_id: "p" }) });
   await new Promise((r) => setImmediate(r));
   assert.match(text(g), /연결된 앱 · API 키.*휴대폰 비서.*키 만들기/);
+  assert.equal(typeof g.reload, "function");
   const revoke = all(g, (x) => x.tag === "button" && x.textContent === "폐기")[0];
   await revoke.on();
   assert.match(asked[0], /^이 키를 폐기할까요\?/);
@@ -80,9 +81,12 @@ test("the group lists the space's keys, revokes after asking, and says when only
   assert.deepEqual(notes, ["키를 폐기했어요."]);
   // The OAuth app is listed and revoked in the same group.
   assert.match(text(g), /Chat app.*OAuth.*읽기만.*사용 중/);
-  await all(g, (x) => x.tag === "button" && x.textContent === "폐기")[0].on();
+  await all(g, (x) => x.tag === "button" && x.textContent === "연결 끊기")[0].on();
+  assert.match(asked[1], /^이 앱의 연결을 끊을까요\?/);
+  assert.equal(notes[1], "연결을 끊었어요.");
+  assert.match(text(g), /Chat app.*끊김/);
   assert.equal(calls.at(-2), 'POST /v1/oauth/grants/g1/revoke {"scope":{"workspace_id":"w","project_id":"p"}}');
-  assert.equal(all(g, (x) => x.tag === "button" && x.textContent === "폐기").length, 0);
+  assert.equal(all(g, (x) => x.tag === "button" && /폐기|끊기/.test(x.textContent)).length, 0);
 
   const off = K.section({ el: node, button, group, request: async (url) => { if (url.startsWith("/v1/oauth/")) throw Object.assign(new Error("x"), { status: 404 }); return { items: [] }; },
     query: () => "", notice() {}, scope: () => ({}) });

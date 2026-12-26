@@ -8156,3 +8156,22 @@ Object.assign(window.ArkismI18nEN.strings, {
   "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Open this screen in the Arkism app on your PC to see what to do in Hermes." });
 Object.assign(window.ArkismI18nEN.strings, {
   "허용 필요": "Needs permission" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "연결 요청": "Connection requests",
+  "직접 시작한 연결인지 번호를 확인하고 답해 주세요": "Check the number to be sure you started it, then answer",
+  "연결을 시작한 컴퓨터의 프로그램이에요.": "A program on the computer that started the connection.",
+  "공간": "Space",
+  "확인 번호": "Number to compare",
+  "답을 받는 곳": "Answer goes to",
+  "거절하기": "Refuse",
+  "허용하기": "Allow",
+  "연결 화면의 번호와 같을 때만 허용하세요. 직접 시작한 연결이 아니면 거절하세요.": "Allow it only if the number matches the one on the connection page. If you didn't start this connection, refuse it.",
+  "이미 끝났거나 시간이 지난 요청이에요.": "This request has already ended or expired.",
+  "연결 요청은 이 공간의 주인만 답할 수 있어요.": "Only the owner of this space can answer connection requests.",
+  "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Connection allowed. The connection page finishes by itself in a moment.",
+  "연결을 거절했어요.": "Connection refused.",
+  "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "Disconnect this app?\nIt can no longer read or save memories, starting now. To use it again, connect it anew.",
+  "연결을 끊지 못했어요.": "Couldn't disconnect." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "연결 요청 {0}개": "Connection requests: {0}",
+  "답을 보내지 못했어요 ({0}).": "Couldn't send the answer ({0})." });

@@ -657,7 +657,7 @@ export function startApp() {
       const usageReq = appApi.request(`/v1/skills/usage?${appApi.query({ days: 60 })}`).then((r) => new Map((r.items || []).map((u) => [u.skill_id, u])), () => null);
       // Each list fails on its own and keeps its empty rows; only the memory list fails the whole load.
       const listErrors = {}, settle = (name, req, empty) => req.catch((e) => { listErrors[name] = loadFailure(e); return empty; });
-      const [memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash, skillDrafts] = await Promise.all([
+      const [memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash, skillDrafts, connects] = await Promise.all([
         memoryPaging.memoryPages.load(memoryPaging.memoryKey()),
         canReview ? settle("candidates", collectionPaging.read("candidates"), []) : [],
         canReview ? settle("conflicted", collectionPaging.read("conflicted"), []) : [],
@@ -669,11 +669,11 @@ export function startApp() {
         settle("designSystems", appApi.request(`/v1/design_systems?${appApi.query()}`).then((r) => r.items || [], (e) => (e?.status === 404 ? null : Promise.reject(e))), []),
         toolViews.loadTools(),
         settle("crew", crew.load(), []),
-        models.load(), usageReq, reviewsReq, trashReq, draftsReq
+        models.load(), usageReq, reviewsReq, trashReq, draftsReq, loadConnects()
       ]);
       if (g !== state.connection.generation) return;
       skillDataOwner = loadingSkillsFor;
-      state.data = { memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash, skillDrafts };
+      state.data = { memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash, skillDrafts, connects };
       window.ArkismPerf?.note("load.all", performance.now() - t0, memories.length);
       void memoryPaging.hydrateMaintenance(g);
       state.loading = false;
@@ -696,6 +696,8 @@ export function startApp() {
       if (state.loadError.reached && (state.view !== "todo" || homePage().kind === "start")) stateNotice("loadFailed", { retry: () => { notice(""); void loadAll(); } }, { note: state.loadError.text });
     }
   }
+  // Assistants waiting to be connected (connect-requests.js); null when this server has no such list.
+  const loadConnects = window.ArkismConnectRequests?.reader({ request: appApi.request, query: appApi.query, generation: () => state.connection.generation }) || (async () => null);
   // Server-wide totals (POST /v1/memories/query, one row each): every active memory and the idle ones, with kinds.
   // A server without the query keeps memoryTotals null and screens say "loaded so far" instead.
   let totalsRead = 0; // only the newest reading counts: an older answer that comes late still has what was decided since
@@ -759,7 +761,7 @@ export function startApp() {
 
   const syncVisible = createVisibleSync({
     state, memoryPaging, collectionPaging, catalogQuery, request: appApi.request, query: appApi.query,
-    loadTools: () => toolViews.loadTools(), loadDrafts: () => skillViews.loadDrafts(), loadUsage, loadPairs: () => loadPairs(), render,
+    loadTools: () => toolViews.loadTools(), loadDrafts: () => skillViews.loadDrafts(), loadUsage, loadPairs: () => loadPairs(), loadConnects, render,
     get digests() { return digests; },
     panels: () => ({ relations, traits, reflections }),
     invalidateVersions: () => { versionsLoading = -1; }
@@ -1258,7 +1260,7 @@ export function startApp() {
         action: "훑어보기", go: ["memories", "active"], preview: fresh.slice(0, 5).map((m) => m.text) }
     ];
     // "blocked" stays off Home: a skill left out of an agent may be on purpose, and Tools › 일부 에이전트에서 꺼짐 lists it (owner request)
-    const ORDER = ["lists", "extractor", "stalled", "flaky", "review", "conflicted", "maintenance", "changes", "notes", "suggest", "updates", "similar", "unused", "idle", "fresh", "blocked"];
+    const ORDER = ["connect", "lists", "extractor", "stalled", "flaky", "review", "conflicted", "maintenance", "changes", "notes", "suggest", "updates", "similar", "unused", "idle", "fresh", "blocked"];
     // a broken extractor is the reason processing stalled: its card says how to fix it, so the stall row waits.
     // On a fresh install the 시작하기 checklist carries the same card.
     const extractor = homeStart.issueItem();
@@ -1267,6 +1269,7 @@ export function startApp() {
     if (extractor && !homeStart.fresh()) items.push(extractor);
     const lists = failedListsItem();
     if (lists) items.push(lists);
+    if (d.connects?.length) items.push(window.ArkismConnectRequests.todo(d.connects, () => { state.settingsTab = "connect"; go("settings"); }));
     const drafts = skillViews.draftsTodo();
     if (drafts) items.push(drafts);
     // a count still loading or partial keeps its row; a failed one is not a to-do (불러오지 못한 목록 names a failed list, #186)
@@ -1593,7 +1596,7 @@ export function startApp() {
       cell.append(raw(el("div", "text", tr(t.title))));
       if (t.sub) cell.append(el("div", `sub${t.warn ? " warn-text" : ""}`, t.sub));
       item.append(cell, todoAct(t, id));
-      item.addEventListener("click", () => (t.id === "stalled" ? t.run() : pickTodo(id)));
+      item.addEventListener("click", () => (t.id === "stalled" || t.id === "connect" ? t.run() : pickTodo(id)));
       list.append(item);
     }
     return list;

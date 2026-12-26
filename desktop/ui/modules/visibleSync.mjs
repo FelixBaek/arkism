@@ -28,6 +28,7 @@ export function createVisibleSync(deps) {
         add("maintenance", items("/v1/maintenance_proposals", { status: "open" }));
       }
     }
+    if (view === "todo") add("connects", deps.loadConnects());
     if (["todo", "skills"].includes(view)) {
       for (const key of ["skills", "skillTrash"]) add(key, collectionPaging.read(key, true));
       add("skillUse", items("/v1/skills/usage", { days: 60 }).then(rows => new Map(rows.map(row => [row.skill_id, row]))));

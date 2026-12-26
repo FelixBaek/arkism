@@ -689,3 +689,23 @@ test("cold palette finds and opens a skill beyond every loaded page", async () =
     assert.ok(palRows().some(r => text(r).includes(skill.id) && text(r).includes("보안 주의")));
   } finally {offVersion(); off(); if(pal()?.open)pal().close();}
 });
+
+test("검토 names an assistant that waits to be connected, and its row opens the request in 설정 › 연결", async () => {
+  const asks = [{ id: "r1", number: "482 913", client_name: "Chat app", redirect_host: "chat.example", redirect_uri: "https://chat.example/cb", access: "write", expires_at: new Date(Date.now() + 600000).toISOString() }], sent = [];
+  const off = [route("GET", "/v1/oauth/requests", () => ok({ items: asks })), route("POST", "/v1/oauth/requests/r1/decide", (a) => { sent.push(JSON.parse(a.body)); asks.length = 0; return ok({}); })];
+  const again = async () => { const saved = new app.window.Event("storage"); saved.key = "arkism.popout-saved"; app.window.dispatchEvent(saved); await app.settle(1500); };
+  await home();
+  await again();
+  const row = app.$('.todo-item[data-id="todo:connect"]');
+  assert.match(text(row), /연결 요청 1개/);
+  row.click(); await app.settle(50);
+  assert.equal(text(app.$(".cr-number")), "482 913");
+  await app.settle(1000);
+  await press("거절하기", app.$(".cr-card"), 50);
+  assert.deepEqual([sent.length, sent[0].decision], [1, "deny"]);
+  assert.ok(!app.$(".cr-card"));
+  await home();
+  await again();
+  assert.ok(!app.$('.todo-item[data-id="todo:connect"]'));
+  off.forEach((f) => f());
+});

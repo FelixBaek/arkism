@@ -49,6 +49,21 @@
 .ak-chip.off { background: var(--nc-amber-bg); color: var(--nc-amber); }
 .ak-hint { color: var(--nc-quiet); font: 400 calc(12px * var(--fs, 1))/1.5 var(--mono); }
 .ak-when { color: var(--nc-quiet); font: 400 calc(12.5px * var(--fs, 1))/1.5 var(--sans); }
+/* 설정 › 연결 › 연결 요청 (connect-requests.js): the number and the address are what the owner compares, so they are the large text. */
+.cr-list { display: flex; flex-direction: column; gap: 8px; }
+.cr-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--nc-line); border-radius: 8px; }
+.cr-name { margin: 0; color: var(--nc-text); font: 600 calc(15px * var(--fs, 1))/1.4 var(--sans); overflow-wrap: anywhere; }
+.cr-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; align-items: baseline; margin: 0; color: var(--nc-text); font: 400 calc(13.5px * var(--fs, 1))/1.5 var(--sans); }
+.cr-facts dt { color: var(--nc-muted); }
+.cr-facts dd { display: flex; flex-direction: column; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.cr-number { font: 600 calc(24px * var(--fs, 1))/1.3 var(--mono); }
+.cr-host { font: 600 calc(17px * var(--fs, 1))/1.4 var(--sans); }
+.cr-facts small { color: var(--nc-muted); font-size: calc(12.5px * var(--fs, 1)); }
+.cr-access { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.cr-access label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+.cr-warn { margin: 0; color: var(--nc-text); font: 500 calc(13.5px * var(--fs, 1))/1.5 var(--sans); }
+.cr-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.cr-until { margin-right: auto; color: var(--nc-muted); font: 400 calc(12.5px * var(--fs, 1))/1.5 var(--sans); }
 .ak-dialog .ak-field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; color: var(--nc-muted); font: 500 calc(12.5px * var(--fs, 1))/1.4 var(--sans); }
 .ak-dialog .ak-field input, .ak-dialog .ak-field select { padding: 7px 10px; border: 1px solid var(--nc-line); border-radius: 8px; background: var(--nc-raised); color: var(--nc-text); font: 400 calc(13px * var(--fs, 1))/1.4 var(--sans); }
 .ak-dialog .ak-key { width: 100%; font-family: var(--mono); }

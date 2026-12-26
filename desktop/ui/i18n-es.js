@@ -6476,7 +6476,22 @@
  "Hermes에서 허용해야 해요": "Necesita tu permiso en Hermes",
  "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Por ahora no se guardan las conversaciones de Hermes. Ejecuta hermes chat en una terminal de este PC, responde y cada vez que pregunte si permites un hook y abre un chat nuevo.",
  "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Abre esta pantalla en la aplicación Arkism de tu PC para ver qué hacer en Hermes.",
- "허용 필요": "Falta el permiso"
+ "허용 필요": "Falta el permiso",
+ "연결 요청": "Solicitudes de conexión",
+ "직접 시작한 연결인지 번호를 확인하고 답해 주세요": "Comprueba el número para asegurarte de que la iniciaste tú y responde",
+ "연결을 시작한 컴퓨터의 프로그램이에요.": "Un programa del ordenador que inició la conexión.",
+ "공간": "Espacio",
+ "확인 번호": "Número para comparar",
+ "답을 받는 곳": "La respuesta se envía a",
+ "거절하기": "Rechazar",
+ "허용하기": "Permitir",
+ "연결 화면의 번호와 같을 때만 허용하세요. 직접 시작한 연결이 아니면 거절하세요.": "Permítela solo si el número coincide con el de la página de conexión. Si no iniciaste tú esta conexión, recházala.",
+ "이미 끝났거나 시간이 지난 요청이에요.": "Esta solicitud ya terminó o caducó.",
+ "연결 요청은 이 공간의 주인만 답할 수 있어요.": "Solo el propietario de este espacio puede responder a las solicitudes de conexión.",
+ "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Conexión permitida. La página de conexión terminará sola en un momento.",
+ "연결을 거절했어요.": "Conexión rechazada.",
+ "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "¿Desconectar esta aplicación?\nDejará de poder leer o guardar recuerdos de inmediato. Para volver a usarla, tendrás que conectarla de nuevo.",
+ "연결을 끊지 못했어요.": "No se pudo desconectar."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7774,7 +7789,9 @@
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "Se limpiaron {0} candidatos; los demás no se pudieron limpiar ({1}).",
  "자동 {0}건": "automático {0}",
  "통계를 불러오지 못했어요 ({0}).": "No se pudieron cargar las estadísticas ({0}).",
- "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Las ediciones, eliminaciones, restauraciones y aprobaciones de skills se cuentan desde el {0}."
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Las ediciones, eliminaciones, restauraciones y aprobaciones de skills se cuentan desde el {0}.",
+ "연결 요청 {0}개": "Solicitudes de conexión: {0}",
+ "답을 보내지 못했어요 ({0}).": "No se pudo enviar la respuesta ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

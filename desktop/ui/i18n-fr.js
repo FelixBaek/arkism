@@ -6476,7 +6476,22 @@
  "Hermes에서 허용해야 해요": "Votre autorisation est requise dans Hermes",
  "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Les conversations dans Hermes ne sont pas encore conservées. Lancez hermes chat dans un terminal sur ce PC, répondez y chaque fois qu’il demande d’autoriser un hook, puis ouvrez une nouvelle conversation.",
  "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Ouvrez cet écran dans l’application Arkism sur votre PC pour voir quoi faire dans Hermes.",
- "허용 필요": "Autorisation requise"
+ "허용 필요": "Autorisation requise",
+ "연결 요청": "Demandes de connexion",
+ "직접 시작한 연결인지 번호를 확인하고 답해 주세요": "Vérifiez le numéro pour être sûr de l’avoir lancée vous-même, puis répondez",
+ "연결을 시작한 컴퓨터의 프로그램이에요.": "Un programme de l’ordinateur qui a lancé la connexion.",
+ "공간": "Espace",
+ "확인 번호": "Numéro à comparer",
+ "답을 받는 곳": "La réponse est envoyée à",
+ "거절하기": "Refuser",
+ "허용하기": "Autoriser",
+ "연결 화면의 번호와 같을 때만 허용하세요. 직접 시작한 연결이 아니면 거절하세요.": "N’autorisez que si le numéro est le même que sur la page de connexion. Si vous n’avez pas lancé cette connexion, refusez-la.",
+ "이미 끝났거나 시간이 지난 요청이에요.": "Cette demande est déjà terminée ou a expiré.",
+ "연결 요청은 이 공간의 주인만 답할 수 있어요.": "Seul le propriétaire de cet espace peut répondre aux demandes de connexion.",
+ "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Connexion autorisée. La page de connexion se termine d’elle-même dans un instant.",
+ "연결을 거절했어요.": "Connexion refusée.",
+ "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "Déconnecter cette application ?\nElle ne pourra plus lire ni enregistrer de souvenirs dès maintenant. Pour l’utiliser à nouveau, il faudra la reconnecter.",
+ "연결을 끊지 못했어요.": "Impossible de déconnecter."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7774,7 +7789,9 @@
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} candidat(s) nettoyé(s) ; les autres n'ont pas pu l'être ({1}).",
  "자동 {0}건": "automatique {0}",
  "통계를 불러오지 못했어요 ({0}).": "Impossible de charger les statistiques ({0}).",
- "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Les modifications, suppressions, restaurations et approbations de compétences sont comptées depuis le {0}."
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Les modifications, suppressions, restaurations et approbations de compétences sont comptées depuis le {0}.",
+ "연결 요청 {0}개": "Demandes de connexion : {0}",
+ "답을 보내지 못했어요 ({0}).": "Impossible d’envoyer la réponse ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",
