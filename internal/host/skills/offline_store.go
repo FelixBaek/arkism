@@ -28,11 +28,14 @@ CREATE TABLE IF NOT EXISTS sync_cursor (name TEXT PRIMARY KEY, cursor TEXT NOT N
 CREATE TABLE IF NOT EXISTS pending_mutations (seq INTEGER PRIMARY KEY AUTOINCREMENT, mutation_id TEXT NOT NULL UNIQUE,
  kind TEXT NOT NULL, token_file TEXT NOT NULL, payload TEXT NOT NULL, base_revision INTEGER, created_at TEXT NOT NULL,
  state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS queue_target (name TEXT PRIMARY KEY, base_url TEXT NOT NULL, scope TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS space_tools (name TEXT PRIMARY KEY, lists TEXT NOT NULL, updated_at TEXT NOT NULL);`
 
 type offlineDB struct {
-	conn *sqlite.Conn
-	path string
+	conn  *sqlite.Conn
+	path  string
+	base  string         // the server this cache belongs to
+	scope map[string]any // and the scope
 }
 
 // offlineCachePath names the cache of this router's server, token and scope; the
@@ -62,6 +65,15 @@ func openOfflineDB(create bool) (*offlineDB, error) {
 	} else if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
+	db, err := openOfflineFile(path)
+	if err == nil {
+		db.base, db.scope = routerBaseURL, host.Scope()
+	}
+	return db, err
+}
+
+// openOfflineFile opens any cache file of this computer; its server and scope are not known yet (queueTarget).
+func openOfflineFile(path string) (*offlineDB, error) {
 	conn, err := sqlite.Open(path)
 	if err != nil {
 		return nil, err
@@ -179,8 +191,43 @@ func (d *offlineDB) enqueue(m offlineMutation) error {
 	if m.BaseRevision != nil {
 		base = *m.BaseRevision
 	}
+	scope, err := host.Dumps(d.scope, host.DumpOpts{SortKeys: true})
+	if err != nil {
+		return err
+	}
+	// Where the queue goes, for an arkism sync that runs with other settings than the agent (pushOtherQueues).
+	if err := d.exec(`INSERT INTO queue_target (name,base_url,scope) VALUES ('push',?,?)
+ON CONFLICT(name) DO UPDATE SET base_url=excluded.base_url, scope=excluded.scope`, d.base, scope); err != nil {
+		return err
+	}
 	return d.exec(`INSERT INTO pending_mutations (mutation_id,kind,token_file,payload,base_revision,created_at) VALUES (?,?,?,?,?,?)`,
 		m.MutationID, m.Kind, m.TokenFile, m.Payload, base, isoMillis(time.Now()))
+}
+
+// readQueueTarget takes the server and scope the queued writes were made for; false when none is known.
+func (d *offlineDB) readQueueTarget() (bool, error) {
+	err := d.each(`SELECT base_url, scope FROM queue_target WHERE name='push'`, nil, func(s *sqlite.Stmt) error {
+		scope, err := host.Loads(s.ColumnText(1))
+		d.base, d.scope = s.ColumnText(0), asMap(scope)
+		return err
+	})
+	return d.base != "" && d.scope != nil, err
+}
+
+// rejectedWrite is a queued write the server refused for good; its text is never shown.
+type rejectedWrite struct{ mutationID, kind, queuedAt, reason string }
+
+func (d *offlineDB) rejected() ([]rejectedWrite, error) {
+	var out []rejectedWrite
+	err := d.each(`SELECT mutation_id,kind,created_at,last_error FROM pending_mutations WHERE state='rejected' ORDER BY seq`, nil, func(s *sqlite.Stmt) error {
+		out = append(out, rejectedWrite{s.ColumnText(0), s.ColumnText(1), s.ColumnText(2), s.ColumnText(3)})
+		return nil
+	})
+	return out, err
+}
+
+func (d *offlineDB) clearRejected() error {
+	return d.exec(`DELETE FROM pending_mutations WHERE state='rejected'`)
 }
 
 // pending lists the queued writes still to push, oldest first.

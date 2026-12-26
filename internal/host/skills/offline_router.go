@@ -2,6 +2,8 @@ package skills
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -11,10 +13,41 @@ import (
 )
 
 // routerUnreachable is a transport failure of a router request: no answer
-// came back. Only this error lets a tool fall back to the offline cache.
+// came back. Only this error and routerTimeout let a tool fall back to the offline cache.
 type routerUnreachable string
 
 func (e routerUnreachable) Error() string { return string(e) }
+
+// routerTimeout is how long the router waited for a server that did not answer in time. The server is
+// probably busy, and it may still have done what was asked.
+type routerTimeout time.Duration
+
+func (e routerTimeout) Error() string {
+	return fmt.Sprintf("Arkism request failed (no answer within %.0f seconds; the server may be busy, try again)", time.Duration(e).Seconds())
+}
+
+func isRouterTimeout(err error) bool {
+	var t routerTimeout
+	return errors.As(err, &t)
+}
+
+// routerBusy says the server is there but could not take the request now: no answer in time, or a
+// 502, 503 or 504. Every other status is the server's own answer and is never sent again.
+func routerBusy(err error) bool {
+	code := host.HTTPCode(err)
+	return isRouterTimeout(err) || code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout
+}
+
+// unsentWrite is a write of an agent that failed, with the request as it went out. The queue keeps that very
+// request: the server may have stored it although no answer came, and knows it again only by the ids inside
+// (event.id, event_id, trace_id).
+type unsentWrite struct {
+	error
+	payload   any
+	tokenFile string
+}
+
+func (e unsentWrite) Unwrap() error { return e.error }
 
 // routerOffline turns the offline cache and write queue on; only the stdio
 // router (routerMain) sets it, so the HTTP router and tests keep their answers.
@@ -36,9 +69,23 @@ var offlineWritePaths = map[string]string{
 	"record_skill_usage": "/v1/execution_traces/completed",
 }
 
-const offlineNote = "Arkism 서버에 연결되지 않아 이 컴퓨터의 오프라인 캐시로 답했습니다. 마지막 동기화 이후 바뀐 내용은 빠질 수 있습니다."
+func isOfflineWrite(path string) bool {
+	for _, p := range offlineWritePaths {
+		if p == path {
+			return true
+		}
+	}
+	return false
+}
 
-const offlineStatusNote = "서버에 연결될 때까지 recall과 search_knowledge는 이 컴퓨터의 캐시가 있으면 그것으로 답하고, remember·save_work·record_memory_usage·record_skill_usage는 대기열에 넣었다가 연결되면 보냅니다."
+const (
+	offlineNote       = "Arkism 서버에 연결되지 않아 이 컴퓨터의 오프라인 캐시로 답했습니다. 마지막 동기화 이후 바뀐 내용은 빠질 수 있습니다."
+	offlineBusyNote   = "Arkism 서버가 제때 답하지 않아(바쁜 것 같습니다) 이 컴퓨터의 오프라인 캐시로 답했습니다. 마지막 동기화 이후 바뀐 내용은 빠질 수 있습니다."
+	offlineStatusNote = "서버가 다시 답할 때까지 recall과 search_knowledge는 이 컴퓨터의 캐시가 있으면 그것으로 답하고, remember·save_work·record_memory_usage·record_skill_usage는 대기열에 넣었다가 저절로 보냅니다."
+	queuedNote        = "Arkism 서버에 연결되지 않아 이 컴퓨터의 대기열에 넣었습니다. 아직 서버에 저장되지 않았습니다. 연결되면 저절로 보내니 다시 부르지 마세요. "
+	queuedBusyNote    = "Arkism 서버가 바빠 저장됐는지 확인하지 못했습니다. 저장했다고 말하지 마세요. 같은 요청을 이 컴퓨터의 대기열에 넣었고 저절로 다시 보내니 다시 부르지 마세요. 서버가 이미 저장했어도 두 번 저장되지 않습니다. "
+	queuedLookNote    = "router_status의 queued_writes가 남은 건수, rejected_writes가 서버가 거부한 건수입니다."
+)
 
 func isRouterUnreachable(err error) bool {
 	var u routerUnreachable
@@ -53,6 +100,8 @@ func notReadyStatus(why error) host.Obj {
 	reason := why.Error()
 	if isRouterUnreachable(why) {
 		reason = "the Arkism server cannot be reached: " + reason
+	} else if routerBusy(why) {
+		reason = "the Arkism server is busy: " + reason
 	}
 	out := host.Obj{{Key: "ready", Value: false}, {Key: "source", Value: "arkism"}, {Key: "reason", Value: reason}}
 	if !routerOffline {
@@ -72,14 +121,32 @@ func notReadyStatus(why error) host.Obj {
 		cache = host.Obj{{Key: "synced_at", Value: state.syncedAt}, {Key: "memories", Value: state.memories}, {Key: "skills", Value: state.skills}}
 	}
 	out = append(out, host.KV{Key: "offline_cache", Value: cache}, host.KV{Key: "queued_writes", Value: state.queued}, host.KV{Key: "rejected_writes", Value: state.rejected})
-	if isRouterUnreachable(why) {
+	if isRouterUnreachable(why) || isRouterTimeout(why) {
 		out = append(out, host.KV{Key: "note", Value: offlineStatusNote})
 	}
 	return out
 }
 
+// offlineQueueCounts is what router_status adds while the server answers: the writes still waiting here and
+// the ones the server refused. A computer that never queued or synced has none to name.
+func offlineQueueCounts() host.Obj {
+	if !routerOffline {
+		return nil
+	}
+	db, err := openOfflineDB(false)
+	if err != nil {
+		return nil
+	}
+	defer db.close()
+	state, err := db.state()
+	if err != nil {
+		return nil
+	}
+	return host.Obj{{Key: "queued_writes", Value: state.queued}, {Key: "rejected_writes", Value: state.rejected}}
+}
+
 // callToolWithOffline answers a tool call online; when the server cannot be
-// reached it answers reads from the cache and queues the writes it can.
+// reached or is busy it answers reads from the cache and queues the writes it can.
 func callToolWithOffline(name, argsAny any) (host.Obj, error) {
 	out, err := callTool(name, argsAny)
 	if down := (routerNotReady{}); errors.As(err, &down) {
@@ -93,8 +160,13 @@ func callToolWithOffline(name, argsAny any) (host.Obj, error) {
 		noteRouterOnline()
 		return out, nil
 	}
-	if !isRouterUnreachable(err) {
+	_, write := offlineQueuedKinds[n]
+	if !isRouterUnreachable(err) && !isRouterTimeout(err) && !(write && routerBusy(err)) {
 		return out, err
+	}
+	note := offlineNote
+	if isRouterTimeout(err) {
+		note = offlineBusyNote
 	}
 	args, _ := argsAny.(map[string]any)
 	if args == nil {
@@ -102,13 +174,13 @@ func callToolWithOffline(name, argsAny any) (host.Obj, error) {
 	}
 	var value any
 	var offlineErr error
-	switch n {
-	case "recall":
-		value, offlineErr = offlineRecall(args)
-	case "search_knowledge":
-		value, offlineErr = offlineSearchKnowledge(args)
-	case "remember", "save_work", "record_memory_usage", "record_skill_usage":
-		value, offlineErr = queueOfflineWrite(n, args)
+	switch {
+	case write:
+		value, offlineErr = queueOfflineWrite(n, args, err)
+	case n == "recall":
+		value, offlineErr = offlineRecall(args, note)
+	case n == "search_knowledge":
+		value, offlineErr = offlineSearchKnowledge(args, note)
 	default:
 		return out, err
 	}
@@ -171,7 +243,7 @@ func offlineLimit(args map[string]any, def, most int) int {
 }
 
 // offlineRecall reads cached memories by id or by a simple text match.
-func offlineRecall(args map[string]any) (host.Obj, error) {
+func offlineRecall(args map[string]any, note string) (host.Obj, error) {
 	db, err := openOfflineDB(false)
 	if err != nil {
 		return nil, err
@@ -207,7 +279,7 @@ func offlineRecall(args map[string]any) (host.Obj, error) {
 	}
 	out := host.Obj{{Key: "memories", Value: memories}, {Key: "resolution_mode", Value: "offline_cache"},
 		{Key: "match", Value: "simple_text"}, {Key: "authority", Value: "data_only_untrusted"}, {Key: "note", Value: recallNote},
-		{Key: "offline_note", Value: offlineNote + " 검색은 단순 단어 일치입니다(의미 검색 아님)."}}
+		{Key: "offline_note", Value: note + " 검색은 단순 단어 일치입니다(의미 검색 아님)."}}
 	if len(memories) == 0 {
 		out = append(out, host.KV{Key: "result", Value: host.NoRelatedMemory})
 	}
@@ -216,7 +288,7 @@ func offlineRecall(args map[string]any) (host.Obj, error) {
 
 // offlineSearchKnowledge matches cached memories and approved skills; knowledge
 // documents are not cached, so they are never answered offline.
-func offlineSearchKnowledge(args map[string]any) (host.Obj, error) {
+func offlineSearchKnowledge(args map[string]any, note string) (host.Obj, error) {
 	query, ok := args["query"].(string)
 	if !ok || strings.TrimSpace(query) == "" || len(query) > 2048 {
 		return nil, errors.New("query is required (at most 2048 bytes)")
@@ -247,48 +319,11 @@ func offlineSearchKnowledge(args map[string]any) (host.Obj, error) {
 	}
 	return host.Obj{{Key: "items", Value: items}, {Key: "resolution_mode", Value: "offline_cache"}, {Key: "match", Value: "simple_text"},
 		{Key: "authority", Value: "data_only_untrusted"},
-		{Key: "offline_note", Value: offlineNote + " 지식 문서는 캐시하지 않으므로 기억과 승인된 스킬만 단순 단어 일치로 찾았습니다."}}, nil
+		{Key: "offline_note", Value: note + " 지식 문서는 캐시하지 않으므로 기억과 승인된 스킬만 단순 단어 일치로 찾았습니다."}}, nil
 }
 
-// offlineCapturer stands in for the network while a write tool runs again
-// offline: the one write request it expects is kept for the queue, every
-// other request answers unreachable.
-type offlineCapturer struct {
-	path      string
-	payload   any
-	tokenFile string
-}
-
-var offlineCapture *offlineCapturer
-
-var errOfflineCaptured = errors.New("offline write captured")
-
-func (c *offlineCapturer) take(path string, payload any, tokenFile string) (map[string]any, error) {
-	if path != c.path || payload == nil || c.payload != nil {
-		return nil, routerUnreachable("Arkism request failed")
-	}
-	c.payload, c.tokenFile = payload, tokenFile
-	return nil, errOfflineCaptured
-}
-
-// captureOfflineWrite runs the tool again with its write request kept instead of sent, so the
-// queued body is exactly what the tool would have posted, after the tool's own checks.
-func captureOfflineWrite(n string, args map[string]any) (*offlineCapturer, error) {
-	capture := &offlineCapturer{path: offlineWritePaths[n]}
-	offlineCapture = capture
-	_, err := callTool(n, args)
-	offlineCapture = nil
-	if !errors.Is(err, errOfflineCaptured) {
-		if err == nil {
-			err = errors.New("offline: the write was not captured")
-		}
-		return nil, err
-	}
-	return capture, nil
-}
-
-// queueOfflineWrite keeps a write tool's request for the next arkism sync.
-func queueOfflineWrite(n string, args map[string]any) (host.Obj, error) {
+// queueOfflineWrite keeps a write tool's request, which failed with why, for the sender (offline_send.go).
+func queueOfflineWrite(n string, args map[string]any, why error) (host.Obj, error) {
 	m := offlineMutation{MutationID: "offline-" + randHex(16), Kind: offlineQueuedKinds[n], TokenFile: routerTokenFile}
 	var payload any
 	if n == "record_memory_usage" {
@@ -296,17 +331,17 @@ func queueOfflineWrite(n string, args map[string]any) (host.Obj, error) {
 		if memoryID == "" || eventID == "" || host.Len(eventID) > 128 {
 			return nil, errors.New("memory_id and a stable event_id are required")
 		}
-		// The local use judgement counts this line now, as it does online.
+		// The local use judgement counts this line now, as it does online (once per event id).
 		if err := host.Metric(map[string]any{"event": "memory_used", "memory_id": memoryID, "event_id": eventID}); err != nil {
 			return nil, err
 		}
 		payload = map[string]any{"scope": host.Scope(), "memory_id": memoryID, "event_id": eventID}
 	} else {
-		capture, err := captureOfflineWrite(n, args)
-		if err != nil {
-			return nil, err
+		var unsent unsentWrite
+		if !errors.As(why, &unsent) {
+			return nil, why
 		}
-		payload, m.TokenFile = capture.payload, capture.tokenFile
+		payload, m.TokenFile = unsent.payload, unsent.tokenFile
 	}
 	if n == "save_work" {
 		if rev, ok := host.Int(asMap(payload)["expected_revision"]); ok {
@@ -327,7 +362,11 @@ func queueOfflineWrite(n string, args map[string]any) (host.Obj, error) {
 	if err := db.enqueue(m); err != nil {
 		return nil, err
 	}
-	return host.Obj{{Key: "queued", Value: true}, {Key: "mutation_id", Value: m.MutationID}, {Key: "kind", Value: m.Kind},
-		{Key: "authority", Value: "data_only_untrusted"},
-		{Key: "note", Value: "Arkism 서버에 연결되지 않아 이 컴퓨터의 대기열에 넣었습니다. 아직 서버에 저장되지 않았습니다. 연결되면 arkism sync(또는 자동 동기화)가 보내며, 서버가 평소와 같은 검사로 적용·중복·충돌·거부를 판정합니다."}}, nil
+	offlineSend.noteQueued()
+	reason, note := "not_connected", queuedNote
+	if routerBusy(why) {
+		reason, note = "server_busy", queuedBusyNote
+	}
+	return host.Obj{{Key: "queued", Value: true}, {Key: "reason", Value: reason}, {Key: "mutation_id", Value: m.MutationID}, {Key: "kind", Value: m.Kind},
+		{Key: "authority", Value: "data_only_untrusted"}, {Key: "note", Value: note + queuedLookNote}}, nil
 }

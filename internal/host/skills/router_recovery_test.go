@@ -95,8 +95,9 @@ func TestRouterTellsAConnectedClientItsToolsChanged(t *testing.T) {
 	spaceTools.at = time.Now().Add(-2 * spaceToolsTTL)
 	spaceTools.mu.Unlock()
 	in <- status
-	if msg := <-out; strings.Count(msg, notice) != 1 || strings.Index(msg, `"id":2`) > strings.Index(msg, notice) {
-		t.Fatalf("want the answer, then one notice: %s", msg)
+	// The answer goes out before the lists are read again: a busy server must not hold it up.
+	if msg, then := <-out, <-out; !strings.Contains(msg, `"id":2`) || strings.Contains(msg, notice) || strings.Count(then, notice) != 1 {
+		t.Fatalf("want the answer, then one notice: %s %s", msg, then)
 	}
 	in <- status
 	if msg := <-out; strings.Contains(msg, notice) {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/processlock"
 )
 
 func init() { host.Register("sync", offlineSyncMain) }
@@ -22,8 +23,8 @@ const (
 	offlinePushBatch  = 50  // the server's per-request maximum
 	offlinePullLimit  = 200 // records per pull page
 	offlinePullPages  = 1000
-	offlineSyncWait   = 30 * time.Second
-	offlineRefreshGap = 2 * time.Minute // opportunistic refresh at most this often
+	offlineSyncWait   = 50 * time.Second // past the 45 seconds the server gives a request, so its own answer comes back
+	offlineRefreshGap = 2 * time.Minute  // opportunistic refresh at most this often
 )
 
 // offlineSyncInterval is ARKISM_SYNC_INTERVAL: the stdio router's periodic sync.
@@ -47,7 +48,7 @@ func offlineSyncInterval() time.Duration {
 // offlineSyncReport is what one sync did.
 type offlineSyncReport struct {
 	Pushed, Applied, Duplicate, Conflicts, Rejected, Retry int
-	Rejections                                             []string
+	Sending                                                bool // another arkism process is sending the queue
 	Memories, Skills, Tombstones, Pages                    int
 	Cacheable                                              bool
 	Cursor                                                 string
@@ -55,7 +56,7 @@ type offlineSyncReport struct {
 
 // syncRequest calls the server outside the tool path (never the offline write
 // capture): GET when payload is nil. A transport failure is routerUnreachable.
-func syncRequest(path string, payload any, tokenFile string) (map[string]any, error) {
+func syncRequest(ctx context.Context, base, path string, payload any, tokenFile string) (map[string]any, error) {
 	tok, err := readToken(tokenFile)
 	if err != nil {
 		return nil, err
@@ -68,9 +69,9 @@ func syncRequest(path string, payload any, tokenFile string) (map[string]any, er
 		}
 		method, body = http.MethodPost, strings.NewReader(raw)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), offlineSyncWait)
+	ctx, cancel := context.WithTimeout(ctx, offlineSyncWait)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(routerBaseURL, "/")+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(base, "/")+path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func runOfflineSync(reset bool) (offlineSyncReport, error) {
 			return rep, err
 		}
 	}
-	if err := pushOffline(db, &rep); err != nil {
+	if err := pushOffline(context.Background(), db, &rep); err != nil {
 		return rep, err
 	}
 	if err := pullOffline(db, &rep); err != nil {
@@ -124,7 +125,17 @@ func runOfflineSync(reset bool) (offlineSyncReport, error) {
 	return rep, keepOfflineSpaceTools(db, rep.Cacheable)
 }
 
-func pushOffline(db *offlineDB, rep *offlineSyncReport) error {
+// pushOffline sends the queue, one process at a time: agents run several routers over one queue.
+func pushOffline(ctx context.Context, db *offlineDB, rep *offlineSyncReport) error {
+	if n, err := db.countPending(); err != nil || n == 0 {
+		return err
+	}
+	unlock, err := processlock.Acquire(db.path + ".push")
+	if err != nil {
+		rep.Sending = true
+		return nil
+	}
+	defer unlock()
 	pending, err := db.pending()
 	if err != nil || len(pending) == 0 {
 		return err
@@ -139,7 +150,7 @@ func pushOffline(db *offlineDB, rep *offlineSyncReport) error {
 		for end < len(pending) && end-start < offlinePushBatch && pending[end].TokenFile == pending[start].TokenFile {
 			end++
 		}
-		if err := pushOfflineBatch(db, node, pending[start:end], rep); err != nil {
+		if err := pushOfflineBatch(ctx, db, node, pending[start:end], rep); err != nil {
 			return err
 		}
 		start = end
@@ -147,7 +158,7 @@ func pushOffline(db *offlineDB, rep *offlineSyncReport) error {
 	return nil
 }
 
-func pushOfflineBatch(db *offlineDB, node string, batch []offlineMutation, rep *offlineSyncReport) error {
+func pushOfflineBatch(ctx context.Context, db *offlineDB, node string, batch []offlineMutation, rep *offlineSyncReport) error {
 	mutations := make([]any, 0, len(batch))
 	for _, m := range batch {
 		payload, err := host.Loads(m.Payload)
@@ -160,7 +171,7 @@ func pushOfflineBatch(db *offlineDB, node string, batch []offlineMutation, rep *
 		}
 		mutations = append(mutations, item)
 	}
-	res, err := syncRequest("/v1/sync/push", host.Obj{{Key: "scope", Value: host.Scope()}, {Key: "origin_node", Value: node}, {Key: "mutations", Value: mutations}}, batch[0].TokenFile)
+	res, err := syncRequest(ctx, db.base, "/v1/sync/push", host.Obj{{Key: "scope", Value: db.scope}, {Key: "origin_node", Value: node}, {Key: "mutations", Value: mutations}}, batch[0].TokenFile)
 	if err != nil {
 		return err
 	}
@@ -175,13 +186,15 @@ func pushOfflineBatch(db *offlineDB, node string, batch []offlineMutation, rep *
 
 func settleOffline(db *offlineDB, r map[string]any, rep *offlineSyncReport) error {
 	id, status, reason := str(r["mutation_id"]), str(r["status"]), str(r["reason"])
+	if status == "duplicate" && r["original_status"] == "rejected" { // refused by a push whose answer never came
+		status, reason = "rejected", "refused_before"
+	}
 	switch {
 	case status == "rejected" && truthy(r["retryable"]):
 		rep.Retry++
 		return db.retryLater(id, reason)
 	case status == "rejected":
 		rep.Rejected++
-		rep.Rejections = append(rep.Rejections, id+": "+reason)
 	case status == "applied":
 		rep.Applied++
 	case status == "duplicate":
@@ -201,7 +214,7 @@ func pullOffline(db *offlineDB, rep *offlineSyncReport) error {
 	}
 	hub, _ := newRouterClient() // seeds load_skill's own offline cache; nil leaves it alone
 	for rep.Pages < offlinePullPages {
-		page, err := syncRequest("/v1/sync/pull?"+scopeQueryAll()+"&cursor="+url.QueryEscape(cursor)+"&limit="+fmt.Sprint(offlinePullLimit), nil, routerTokenFile)
+		page, err := syncRequest(context.Background(), db.base, "/v1/sync/pull?"+scopeQueryAll()+"&cursor="+url.QueryEscape(cursor)+"&limit="+fmt.Sprint(offlinePullLimit), nil, routerTokenFile)
 		if err != nil {
 			return err
 		}
@@ -318,8 +331,8 @@ func backgroundOfflineSync() {
 	_, _ = runOfflineSync(false)
 }
 
-// noteRouterOnline refreshes an existing cache (and sends queued writes) in the
-// background after a call reached the server; without a cache it does nothing.
+// noteRouterOnline sends the queued writes and refreshes an existing cache (at most every
+// offlineRefreshGap) in the background after a call reached the server; without a cache it does nothing.
 func noteRouterOnline() {
 	path, err := offlineCachePath()
 	if err != nil {
@@ -328,6 +341,7 @@ func noteRouterOnline() {
 	if _, err := os.Stat(path); err != nil {
 		return
 	}
+	offlineSend.noteOnline()
 	offlineLastMu.Lock()
 	due := time.Since(offlineLastSync) >= offlineRefreshGap
 	if due {
@@ -339,13 +353,14 @@ func noteRouterOnline() {
 	}
 }
 
-// startOfflineSync turns the offline cache on for the stdio router and starts
-// the periodic sync when ARKISM_SYNC_INTERVAL asks for one.
-func startOfflineSync() {
+// startOfflineSync turns the offline cache on for the stdio router, starts the sender of the
+// write queue, and the periodic sync when ARKISM_SYNC_INTERVAL asks for one. stop ends the sender.
+func startOfflineSync() (stop func()) {
 	routerOffline = true
+	offlineSend, stop = startOfflineSender()
 	every := offlineSyncInterval()
 	if every <= 0 {
-		return
+		return stop
 	}
 	go func() {
 		backgroundOfflineSync()
@@ -353,31 +368,36 @@ func startOfflineSync() {
 			backgroundOfflineSync()
 		}
 	}()
+	return stop
 }
 
 func offlineSyncMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	reset := false
+	reset, clear := false, false
 	for _, a := range args {
 		switch a {
 		case "--reset":
 			reset = true
+		case "--clear-rejected":
+			clear = true
 		case "-h", "--help":
-			fmt.Fprintln(stdout, "usage: arkism sync [--reset]\n\nSends the writes queued while Arkism was unreachable, then pulls changed memories and approved skills into this computer's offline cache.\n--reset drops the cached records first and pulls everything again (the queue is kept).\nARKISM_SYNC_INTERVAL (for example 15m) also syncs the MCP router periodically; it is off by default.")
+			fmt.Fprintln(stdout, "usage: arkism sync [--reset] [--clear-rejected]\n\nSends the writes queued while Arkism was unreachable or busy, then pulls changed memories and approved skills into this computer's offline cache. A running MCP router sends its queue by itself; this sends it now.\n--reset drops the cached records first and pulls everything again (the queue is kept).\n--clear-rejected forgets the writes the server refused.\nARKISM_SYNC_INTERVAL (for example 15m) also syncs the MCP router periodically; it is off by default.")
 			return 0
 		default:
-			fmt.Fprintln(stderr, "usage: arkism sync [--reset]")
+			fmt.Fprintln(stderr, "usage: arkism sync [--reset] [--clear-rejected]")
 			return 2
 		}
 	}
 	offlineSyncMu.Lock()
 	rep, err := runOfflineSync(reset)
 	offlineSyncMu.Unlock()
+	othersErr := pushOtherQueues(context.Background(), &rep)
 	fmt.Fprintf(stdout, "pushed %d (applied %d, duplicate %d, conflict %d, rejected %d, retry later %d)\n",
 		rep.Pushed, rep.Applied, rep.Duplicate, rep.Conflicts, rep.Rejected, rep.Retry)
-	for _, r := range rep.Rejections {
-		fmt.Fprintln(stdout, "  rejected "+r)
+	if rep.Sending {
+		fmt.Fprintln(stdout, "a running agent session is sending the queue now")
 	}
-	if err != nil {
+	refusedErr := showRejected(stdout, clear)
+	if err = errors.Join(err, othersErr, refusedErr); err != nil {
 		fmt.Fprintln(stderr, "arkism sync: "+err.Error())
 		return 1
 	}

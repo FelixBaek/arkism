@@ -335,7 +335,7 @@ func TestOfflineWritesQueueThenFlushInOrder(t *testing.T) {
 	}
 	// The retryable write is sent again (same id); a final rejection is kept aside, not resent.
 	retry = false
-	if rep, err := runOfflineSync(false); err != nil || rep.Pushed != 1 || rep.Rejected != 1 || len(rep.Rejections) != 1 {
+	if rep, err := runOfflineSync(false); err != nil || rep.Pushed != 1 || rep.Rejected != 1 {
 		t.Fatalf("second flush = %+v %v", rep, err)
 	}
 	if asMap(asList(srv.pushes[1]["mutations"])[0])["mutation_id"] != ids[2] {

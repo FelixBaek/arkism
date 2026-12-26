@@ -252,14 +252,17 @@ var routerRefusalHints = map[int]string{
 
 func (e routerRefusal) Unwrap() error { return &host.HTTPError{Code: int(e)} }
 
+// routerReadWait and routerWriteWait are how long a request may take. The server lets one capture wait 15 seconds for
+// its embedder alone (MEMORY_CAPTURE_GATE_BUDGET), so what an agent writes (offlineWritePaths) gets longer: a little
+// less than the 45 seconds the server gives a request, and with the space settings read before it still under the
+// 60 seconds some clients give a tool call.
+var routerReadWait, routerWriteWait = 15 * time.Second, 40 * time.Second
+
 // postJSON sends payload (GET when nil); a non-2xx answer becomes refused(status, body).
 func postJSON(path string, payload any, tokenFile string, refused func(int, []byte) error) (map[string]any, error) {
 	tok, err := readToken(tokenFile)
 	if err != nil {
 		return nil, err
-	}
-	if capture := offlineCapture; capture != nil { // offline_router.go: a write being queued
-		return capture.take(path, payload, tokenFile)
 	}
 	method, body := http.MethodGet, io.Reader(nil)
 	if payload != nil {
@@ -269,7 +272,11 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 		}
 		method, body = http.MethodPost, strings.NewReader(raw)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	wait, write := routerReadWait, isOfflineWrite(path)
+	if write {
+		wait = routerWriteWait
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, routerBaseURL+path, body)
 	if err != nil {
@@ -283,16 +290,20 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 	req.Header.Set("X-Arkism-Host", host.MachineKind()) // the saved-from label's machine
 	req.Header.Set("Content-Type", "application/json")
 	res, err := host.DoJSON(http.DefaultClient, req)
+	if err == nil {
+		return res, nil
+	}
 	if failed := (*host.HTTPError)(nil); errors.As(err, &failed) {
-		return nil, refused(failed.Code, failed.Body)
+		err = refused(failed.Code, failed.Body)
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		err = routerTimeout(wait)
+	} else {
+		err = routerUnreachable("Arkism request failed")
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, routerUnreachable("Arkism request failed (no answer within 15 seconds; the server may be busy, try again)")
+	if write {
+		err = unsentWrite{err, payload, tokenFile} // offline_router.go: the queue may keep it
 	}
-	if err != nil {
-		return nil, routerUnreachable("Arkism request failed")
-	}
-	return res, nil
+	return nil, err
 }
 
 func newRouterClient() (*hubClient, error) {
@@ -928,7 +939,7 @@ func recordSkillUsage(ref, status, taskType, errorCode string) (host.Obj, error)
 		"agent_run": map[string]any{"task_type": taskType, "outcome": outcome, "started_at": isoMillis(loaded.started), "finished_at": isoMillis(finished),
 			"text": fmt.Sprintf("skill usage %s %s", ref, status)},
 		"events": []any{event}}
-	stored, err := postJSON("/v1/execution_traces/completed", body, agentTokenFile, func(code int, _ []byte) error { return fmt.Errorf("usage refused: http_%d", code) })
+	stored, err := postJSON("/v1/execution_traces/completed", body, agentTokenFile, func(code int, _ []byte) error { return fmt.Errorf("usage refused: %w", routerRefusal(code)) })
 	if err != nil {
 		return nil, err
 	}
@@ -1812,7 +1823,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 		if down != nil {
 			return nil, routerNotReady{down}
 		}
-		value = host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}
+		value = append(host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}, offlineQueueCounts()...)
 	default:
 		return nil, errors.New("unknown tool")
 	}
@@ -2338,7 +2349,8 @@ func routerMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 2 && args[0] == "--http" {
 		return serveRouterHTTP(args[1], stderr) // router_http.go: remote MCP over Streamable HTTP
 	}
-	startOfflineSync() // offline_sync.go: the local cache and write queue serve this stdio router
+	stop := startOfflineSync() // offline_sync.go: the local cache and write queue serve this stdio router
+	defer stop()
 	return serveRouter(routerLines(stdin), stdout, spaceToolsRetry)
 }
 
@@ -2393,6 +2405,7 @@ func serveRouter(lines <-chan string, stdout io.Writer, retry time.Duration) int
 				return 0
 			}
 			handleRouterMessage(out, line, client)
+			_ = out.Flush() // the check below may wait for a busy server; the answer does not
 			check, client.called = client.called, false
 		case <-client.recovery:
 			client.recovery = nil
