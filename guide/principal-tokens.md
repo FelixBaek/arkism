@@ -28,7 +28,7 @@ $tokenFile = Join-Path $adminDir 'owner-token'
 memory-principal.exe --generate-token-file $tokenFile
 $env:MEMORY_PRINCIPAL_TOKEN = (Get-Content -Raw -LiteralPath $tokenFile).Trim()
 memory-principal.exe --principal management:owner --role human `
-  --organization default --project default --actions '*' --expires-in 2160h
+  --organization default --project default --actions '*' --users '*' --expires-in 2160h
 Remove-Item Env:MEMORY_PRINCIPAL_TOKEN
 ```
 
@@ -82,13 +82,15 @@ the project-level scope.
 
 The service checks this for every request and forced RLS checks it again on
 every row. Operations on a whole space across its users (erase, clearing its
-memories, rename, the space-wide retrieval trace list) need `as_user:*`; a space
-export by a member leaves other people's files out. Migration 0020 keeps
-single-person installs working: in a project with exactly one human member,
-that person receives `as_user:*` and each agent of the project
-`as_user:<that person>`; `management:owner` receives `as_user:*` in every
-project it belongs to. Agents of projects shared by several people need an
-explicit `--users` grant after the upgrade.
+memories, rename, the space-wide retrieval trace list) need `as_user:*`; without
+it they answer `403` and name it in `detail`. An export or a copy of a space by a
+member leaves other people's records out and says so. When migration 0020 ran, it
+kept single-person installs working: in a project with exactly one human member,
+that person received `as_user:*` and each agent of the project
+`as_user:<that person>`; `management:owner` received `as_user:*` in every
+project it belonged to. Everybody registered since then, and the agents of
+projects shared by several people, get theirs from `--users`. An owner registered
+without it is registered again with the current token and `--users '*'` added.
 
 ## Inspect and rotate
 

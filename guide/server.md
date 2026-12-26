@@ -108,7 +108,7 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    go run ./cmd/memoryd --check-indexes
    ```
 
-3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `--actions '*'` grants every action in that project; list actions (for example `read:memories,search:memories,context:read`) to narrow it. [sso.md](sso.md#roles) has the list for a person who may only read. `--users '*'` lets the owner open every person's and agent's memories there; without it the owner sees only its own and cannot rename, clear or delete the space.
+3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `--actions '*'` grants every action in that project; list actions (for example `read:memories,search:memories,context:read`) to narrow it. [sso.md](sso.md#roles) has the list for a person who may only read. `--users '*'` lets the owner open every person's and agent's memories there; without it the owner sees only its own and cannot rename, clear or delete the space ([user scopes](principal-tokens.md#user-scopes)).
 
    ```bash
    install -d -m 700 "$HOME/.local/share/arkism-admin"
