@@ -425,3 +425,52 @@ func TestATokenFileIsReplacedBeforeTheTokenEnds(t *testing.T) {
 		t.Fatal("files left behind", entries, err)
 	}
 }
+
+// A project the worker has no grant in works but is never indexed: every grant there says so, with the command
+// that mends it, until a worker is registered.
+func TestGrantNamesTheMissingWorker(t *testing.T) {
+	dsn := testDatabase(t)
+	tokens := map[string]string{}
+	register := func(principal, role, project, actions string) string {
+		t.Helper()
+		if tokens[principal] == "" {
+			tokens[principal], _ = memory.NewPrincipalToken()
+		}
+		out, notes, code := runBinary(t, []string{"MEMORY_DATABASE_URL=" + dsn, "MEMORY_PRINCIPAL_TOKEN=" + tokens[principal]},
+			"--principal", principal, "--role", role, "--organization", "w", "--project", project, "--actions", actions)
+		if code != 0 || out != "" {
+			t.Fatal(principal, project, code, out, notes)
+		}
+		for _, token := range tokens {
+			if strings.Contains(notes, token) {
+				t.Fatal("a token was printed")
+			}
+		}
+		return notes
+	}
+	wantNote := func(notes, worker, project string) {
+		t.Helper()
+		if !strings.Contains(notes, "No worker has access to project \""+project+"\"") ||
+			!strings.Contains(notes, "--principal '"+worker+"' --role service --organization 'w' --project '"+project+"' --actions '*'") {
+			t.Fatalf("missing worker not named: %q", notes)
+		}
+	}
+	wantNote(register("owner", "human", "first", "*"), "worker", "first")
+	if notes := register("indexer", "service", "first", "*"); notes != "" {
+		t.Fatal("the worker's own registration complained", notes)
+	}
+	if notes := register("owner", "human", "first", "*"); notes != "" {
+		t.Fatal("a project with a worker complained", notes)
+	}
+	// The next project names the worker this server already has.
+	wantNote(register("owner", "human", "second", "*"), "indexer", "second")
+	// Another service principal, such as the reviewer, is no worker.
+	wantNote(register("reviewer", "service", "second", "db:read,db:write,review:memory_candidates"), "indexer", "second")
+	if notes := register("indexer", "service", "second", "db:read,db:write,embed:document,external:transfer"); notes != "" {
+		t.Fatal("a worker with listed actions complained", notes)
+	}
+	if _, _, code := runBinary(t, []string{"MEMORY_DATABASE_URL=" + dsn}, "--revoke", "--principal", "indexer"); code != 0 {
+		t.Fatal("revoke")
+	}
+	wantNote(register("owner", "human", "second", "*"), "worker", "second")
+}

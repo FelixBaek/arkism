@@ -105,6 +105,10 @@ test("the list shows every space with its count, the current one as accent text;
   t.sent.length = 0;
   await t.press("대표로");
   assert.deepEqual(t.sent.map(([m, p, b]) => [m, p, b]), [["POST", "/v1/spaces/w/p/aliases", { alias: "front" }]], "web becomes first, and front is never without its name");
+  const taken = setup({ refuse: ["/aliases", new Error("handle_taken")] }); await dom.flush(); await dom.flush();
+  globalThis.askText = async () => "orbit";
+  await taken.press("별칭 추가");
+  assert.match(taken.box.textContent, /다른 공간이 ID나 별칭으로 쓰고 있어요/); assert.equal(taken.notices.length, 0);
 });
 
 test("clone sends the target and the picked parts after asking; a template import shows the file first and goes in as_template", async () => {
@@ -234,7 +238,7 @@ test("another space opens from the list, and a copy from its answer, which says 
   const name = taken.box.querySelectorAll("input").find((n) => n.getAttribute("aria-label") === "새 프로젝트 이름");
   name.value = "orbit"; name.dispatchEvent(new dom.Event("input"));
   await taken.press("복제하기");
-  assert.match(taken.box.textContent, /이미 있는 공간인데 이 계정으로는 쓸 수 없어요/);
+  assert.match(taken.box.textContent, /쓰고 있거나 전에 쓴 ID예요/);
   const closed = setup({ refuse: ["open", new Error("access_denied")] }); await dom.flush(); await dom.flush();
   await closed.press("열기");
   assert.match(closed.box.textContent, /이 일을 할 권한이 없어요/); assert.equal(closed.notices.length, 0);

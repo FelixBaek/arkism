@@ -65,6 +65,7 @@ var (
 	spaceHistory      = []string{"audit_events", colLLMRequests}
 	spaceParts        = []string{spaceSectionConfig, "data", colObservations, "history", spaceSectionKnowledge, spaceSectionAttachments, spaceSectionDocuments}
 	spaceDefinitions  = []string{colDirectives, colMentalModels}
+	spaceListed       = append(slices.Clone(spaceExportable), colSpaceConfigs) // a project with a row of these is a space
 	spaceAliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
 	spaceSchedules    = []string{"off", "daily", "weekly"}
 	spaceGenerator    = Generator{Model: "none", PromptVersion: "space-bundle-v1", PipelineVersion: "space-import-v1"}
@@ -433,7 +434,7 @@ func (s *Service) ListSpaces(ctx context.Context, token string, scope Scope, aft
 	if !ok {
 		return SpacePage{}, ErrUnavailable
 	}
-	rows, err := store.SpaceCounts(ctx, scope.WorkspaceID, after, append(slices.Clone(spaceExportable), colSpaceConfigs), limit+1)
+	rows, err := store.SpaceCounts(ctx, scope.WorkspaceID, after, spaceListed, limit+1)
 	if err != nil {
 		return SpacePage{}, err
 	}
@@ -637,23 +638,32 @@ func (s *Service) changeSpaceConfig(ctx context.Context, scope Scope, d Decision
 	return spaceView(scope, out, err)
 }
 
-// spaceNamed is the space whose project id is name, as far as the caller may see it: one that holds
-// settings or content, as the list of spaces does. An id with only access records left (renamed,
-// deleted) is free, so own comes back for it.
-func (s *Service) spaceNamed(ctx context.Context, own Scope, name string) (Scope, error) {
+// aliasFree refuses an alias that is an alias or the project id of another space of the caller: "@x" and "x" would
+// lead to two different spaces.
+func (s *Service) aliasFree(ctx context.Context, scope Scope, alias string) error {
 	store, ok := s.Repo.(spaceStore)
 	if !ok {
-		return Scope{}, ErrUnavailable
+		return ErrUnavailable
 	}
-	named := Scope{WorkspaceID: own.WorkspaceID, ProjectID: name}
-	subs, err := store.SpaceSubScopes(ctx, named, append(slices.Clone(spaceExportable), colSpaceConfigs), 1)
-	if err != nil || len(subs) == 0 {
-		return own, err
+	owners, err := store.SpaceAliasOwners(ctx, scope.WorkspaceID, alias)
+	if err != nil {
+		return err
 	}
-	return named, nil
+	if slices.ContainsFunc(owners, func(r Record) bool { return spaceScope(r.Scope) != scope }) {
+		return reasonError{ErrHandleTaken, "alias: another space has it as an alias"}
+	}
+	if alias == scope.ProjectID {
+		return nil
+	}
+	levels, err := store.SpaceSubScopes(ctx, Scope{WorkspaceID: scope.WorkspaceID, ProjectID: alias}, spaceListed, 1)
+	if err == nil && len(levels) > 0 {
+		err = reasonError{ErrHandleTaken, "alias: another space has it as its project id"}
+	}
+	return err
 }
 
-// SetSpaceAlias adds (add) or removes an alias; an alias names one space per workspace and is no other space's id.
+// SetSpaceAlias adds (add) or removes an alias; an alias names one space per workspace. Adding one the space already
+// carries moves it to the end, also one from before that rule: the app makes another alias the first that way.
 func (s *Service) SetSpaceAlias(ctx context.Context, token string, scope Scope, alias string, add bool) (SpaceView, error) {
 	scope, err := s.resolveSpace(ctx, scope)
 	if err != nil {
@@ -666,22 +676,21 @@ func (s *Service) SetSpaceAlias(ctx context.Context, token string, scope Scope, 
 	if err != nil {
 		return SpaceView{}, err
 	}
-	if add {
-		owner, err := s.resolveSpace(ctx, Scope{WorkspaceID: scope.WorkspaceID, ProjectID: "@" + alias})
-		if errors.Is(err, ErrNotFound) {
-			owner, err = s.spaceNamed(ctx, scope, alias)
-		}
-		if err == nil && owner != scope || errors.Is(err, ErrConflict) {
-			return SpaceView{}, ErrHandleTaken
-		}
-		if err != nil {
+	rec, err := spaceConfigDoc(ctx, s.Repo, scope)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return SpaceView{}, err
+	}
+	var aliases []string
+	if rec.SpaceConfig != nil {
+		aliases = rec.SpaceConfig.Aliases
+	}
+	at, end := slices.Index(aliases, alias), len(aliases)-1
+	if !add && at < 0 || add && at >= 0 && at == end {
+		return spaceView(scope, rec, err) // nothing to change: the space as it is stored, with its revision
+	}
+	if add && at < 0 {
+		if err = s.aliasFree(ctx, scope, alias); err != nil {
 			return SpaceView{}, err
-		}
-	} else {
-		rec, err := spaceConfigDoc(ctx, s.Repo, scope)
-		view, err := spaceView(scope, rec, err)
-		if err != nil || !slices.Contains(view.Config.Aliases, alias) {
-			return view, err // nothing to take off, so no new revision
 		}
 	}
 	return s.changeSpaceConfig(ctx, scope, d, -1, func(c *SpaceConfig) error {

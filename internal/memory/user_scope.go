@@ -1,6 +1,9 @@
 package memory
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // User scope isolation (migration 0020). A project grant opens the project-level scope (user_id
 // empty), which every member shares. A scope with a user_id opens only to that user's own
@@ -21,6 +24,9 @@ func allUsersScope(scope Scope) Scope {
 // authorizeAllUsers checks that the caller may act on every user scope of the space for action.
 func (s *Service) authorizeAllUsers(ctx context.Context, token, action string, scope Scope) error {
 	_, err := s.authorize(ctx, token, action, allUsersScope(scope), "", "")
+	if errors.Is(err, ErrDenied) { // its callers hold the action itself, so this is what they lack
+		return reasonError{ErrDenied, "this covers every user's records of the space and needs the grant " + AsUserAction + allUsers + " there (memory-principal --users '*')"}
+	}
 	return err
 }
 

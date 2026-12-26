@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"net/http"
@@ -157,11 +158,27 @@ func validUsageDay(day string, models map[string]UsageTokens) bool {
 	return true
 }
 
-func usageSessionID(u UsageSession) string {
+// usageSessionKey names a session in whatever scope it is reported to. A row of an older server has it as its id.
+func usageSessionKey(u UsageSession) string {
 	return ContentHash(strings.Join([]string{u.Device, u.Agent, u.SessionID}, "\x00"))
 }
 
-// RecordUsageSessions upserts each session by device+agent+session id.
+// usageSessionID is the id of a session's row in one scope. A session may go on in another space, which counts it too.
+func usageSessionID(scope Scope, u UsageSession) string {
+	return ContentHash("arkism/usage-session/v2\n" + structuredText(scope) + "\n" + usageSessionKey(u))
+}
+
+// usageSessionRow is the row a scope has for a session, under either id.
+func (s *Service) usageSessionRow(ctx context.Context, scope Scope, u UsageSession) (Record, error) {
+	r, err := s.Repo.Get(ctx, colUsageSessions, scope, usageSessionID(scope, u))
+	if errors.Is(err, ErrNotFound) {
+		return s.Repo.Get(ctx, colUsageSessions, scope, usageSessionKey(u))
+	}
+	return r, err
+}
+
+// RecordUsageSessions upserts each session by device+agent+session id. A row another report changed at the same time
+// does not keep the others out; the answer is the conflict then, and the host sends the batch again.
 func (s *Service) RecordUsageSessions(ctx context.Context, token string, in UsageSessionsInput) (map[string]int, error) {
 	if !validScope(in.Scope) || len(in.Items) == 0 || len(in.Items) > usageBatchMax {
 		return nil, ErrInvalid
@@ -175,21 +192,20 @@ func (s *Service) RecordUsageSessions(ctx context.Context, token string, in Usag
 	if err != nil {
 		return nil, err
 	}
-	saved := 0
+	saved, conflicts := 0, 0
 	for _, u := range in.Items {
 		u := u
 		if containsSecret(u.Title) || containsSecret(u.Project) {
 			u.Title, u.Project = "", "" // a pasted key in a title must not stop the rest of the batch
 		}
-		id := usageSessionID(u)
-		if s.usageSessionDeleted(ctx, in.Scope, id) {
+		if s.usageSessionDeleted(ctx, in.Scope, u) {
 			continue // the user deleted this session (세션 지우기); the collector must not bring it back
 		}
 		now := time.Now().UTC().Truncate(time.Millisecond)
-		cur, err := s.Repo.Get(ctx, colUsageSessions, in.Scope, id)
+		cur, err := s.usageSessionRow(ctx, in.Scope, u)
 		switch {
 		case errors.Is(err, ErrNotFound):
-			r := Record{ID: id, Scope: in.Scope, Kind: colUsageSessions, Status: statusActive, Revision: 1, Text: u.Title, UsageSession: &u,
+			r := Record{ID: usageSessionID(in.Scope, u), Scope: in.Scope, Kind: colUsageSessions, Status: statusActive, Revision: 1, Text: u.Title, UsageSession: &u,
 				CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
 			err = s.Repo.Insert(ctx, colUsageSessions, r)
 		case err == nil:
@@ -197,10 +213,17 @@ func (s *Service) RecordUsageSessions(ctx context.Context, token string, in Usag
 			cur.UsageSession, cur.Text, cur.UpdatedAt, cur.Revision = &u, u.Title, now, prev+1
 			err = s.Repo.Replace(ctx, colUsageSessions, cur, prev)
 		}
+		if errors.Is(err, ErrConflict) {
+			conflicts++
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		saved++
+	}
+	if conflicts > 0 {
+		return nil, reasonError{ErrConflict, fmt.Sprintf("%d of %d sessions changed at the same time and were not saved; send them again", conflicts, len(in.Items))}
 	}
 	return map[string]int{"saved": saved}, nil
 }

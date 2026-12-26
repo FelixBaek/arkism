@@ -309,6 +309,21 @@ ON CONFLICT(organization_id,project_id,principal_id) DO UPDATE SET active=true`,
 	})
 }
 
+// ProjectWorker names a service principal that may index the project (indexAction). Without one here is
+// false, and the name is a worker of another project of this server, if it has any. Needs the arkism_init
+// connection, like ProvisionPrincipal.
+func (p *Postgres) ProjectWorker(ctx context.Context, organization, project string) (worker string, here bool, err error) {
+	err = p.q().QueryRow(ctx, `SELECT x.principal_id,x.organization_id=$1 AND x.project_id=$2 FROM principal_permissions x
+JOIN principals p ON p.id=x.principal_id AND p.active AND p.role='service'
+JOIN organization_memberships o ON o.organization_id=x.organization_id AND o.principal_id=x.principal_id AND o.active
+JOIN project_memberships m ON m.organization_id=x.organization_id AND m.project_id=x.project_id AND m.principal_id=x.principal_id AND m.active
+WHERE x.allowed AND x.action IN ($3,'*') ORDER BY 2 DESC,1 LIMIT 1`, strings.TrimSpace(organization), strings.TrimSpace(project), indexAction).Scan(&worker, &here)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return worker, here, pgErr(err)
+}
+
 func (p *Postgres) SetPrincipalActive(ctx context.Context, principalID string, active bool) error {
 	if err := checkPrincipalID(principalID); err != nil {
 		return err

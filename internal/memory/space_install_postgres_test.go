@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -180,6 +181,43 @@ func TestPostgresSpaceListCountsOwnMemories(t *testing.T) {
 		if got != want {
 			t.Fatalf("memories counted = %d, want %d", got, want)
 		}
+	}
+}
+
+// The list and the bulk delete are about a workspace: nobody has to know one of its projects first.
+func TestPostgresSpacesOfAWorkspaceWithoutAProject(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	e.remember(t, e.owner, e.owner, e.project, "The team quokka board lives in the shared wiki")
+	bare := "?workspace_id=" + e.project.WorkspaceID
+	list := func(token, query string) (page SpacePage, code int) {
+		code = e.call(t, token, "GET", "/v1/spaces"+query, nil, &page)
+		return page, code
+	}
+	named, _ := list(e.owner, "?"+userScopeQuery(e.project))
+	if page, code := list(e.owner, bare); code != 200 || len(page.Items) != 1 || !reflect.DeepEqual(page, named) {
+		t.Fatalf("list = %d %+v, with a project %+v", code, page, named)
+	}
+
+	reader := testPrincipalToken("workspace reader")
+	e.grant(t, Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "a-first"}, "team:reader", roleHuman, reader, "db:read", "read:space_configs")
+	for token, query := range map[string]string{reader: bare, testPrincipalToken("nobody"): bare, e.owner: "?workspace_id=ws-other"} {
+		if _, code := list(token, query); code != 403 {
+			t.Fatalf("list %s = %d", query, code)
+		}
+	}
+	e.grant(t, e.project, "team:reader", roleHuman, reader, "db:read", "read:space_configs", "read:memories")
+	if page, code := list(reader, bare); code != 200 || len(page.Items) != 1 {
+		t.Fatalf("list of a reader = %d %+v", code, page)
+	}
+	if code, detail := e.refusal(t, e.owner, "GET", "/v1/spaces", ""); code != 400 || !strings.Contains(detail, "workspace_id") {
+		t.Fatalf("list without a workspace = %d %q", code, detail)
+	}
+
+	gone := SpaceDeleteBatchInput{Spaces: []SpaceDeleteItem{{ProjectID: e.project.ProjectID, Confirm: e.project.ProjectID}}}
+	e.want(t, 403, reader, "POST", "/v1/spaces/delete"+bare, gone)
+	e.want(t, 200, e.owner, "POST", "/v1/spaces/delete"+bare, gone)
+	if page, code := list(e.owner, bare); code != 200 || len(page.Items) != 0 {
+		t.Fatalf("list after the delete = %d %+v", code, page)
 	}
 }
 

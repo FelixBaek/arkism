@@ -288,6 +288,12 @@ func TestSpaceAliasResolution(t *testing.T) {
 	if _, err := f.svc.SetSpaceAlias(testCtx, f.human, scopeB, "front", true); !errors.Is(err, ErrHandleTaken) {
 		t.Fatalf("duplicate alias err = %v", err)
 	}
+	if _, err := f.svc.SetSpaceAlias(testCtx, f.human, scopeB, scopeA.ProjectID, true); !errors.Is(err, ErrHandleTaken) {
+		t.Fatalf("another space's project id as an alias err = %v", err)
+	}
+	if view, err := f.svc.SetSpaceAlias(testCtx, f.human, scopeA, "nobody", false); err != nil || view.Revision != 1 {
+		t.Fatalf("removing an unknown alias = %+v %v", view, err)
+	}
 	req := httptest.NewRequest("GET", "/v1/spaces/ws-a/@front/config", nil)
 	req.Header.Set("Authorization", "Bearer "+f.human)
 	w := httptest.NewRecorder()
