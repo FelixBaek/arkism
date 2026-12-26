@@ -462,7 +462,7 @@ func TestShippedComposeTakesEverySettingOfTheExample(t *testing.T) {
 // two that others hold not before their last day. A failure there stops nothing.
 func TestShippedEntrypointLooksAfterTheTokens(t *testing.T) {
 	const renewed = "postgres://arkism_init:init-pass [--principal %s --renew-token-file %s.token%s]\n"
-	want := fmt.Sprintf(renewed, "management:owner", "owner", " --renew-within 25h") + fmt.Sprintf(renewed, "worker", "worker", "") + fmt.Sprintf(renewed, "agent", "agent", " --renew-within 25h")
+	want := fmt.Sprintf(renewed, "worker", "worker", "") + fmt.Sprintf(renewed, "management:owner", "owner", " --renew-within 25h") + fmt.Sprintf(renewed, "agent", "agent", " --renew-within 25h")
 	registered := map[string]string{"pg_isready": `for name in owner worker agent; do : > "$ARKISM_SECRETS/$name.registered"; done`}
 	for _, action := range []string{"setup", "api"} {
 		programs := maps.Clone(registered)

@@ -410,7 +410,7 @@ func zcodeLines(res *readResult, data map[string]any, parts []map[string]any) {
 }
 
 // chat is one conversation reflect can read: key in reflect.json, which agent, session id, how
-// far it goes (bytes, or messages for ZCode), when it last changed, and how to read it.
+// far it goes (bytes, or messages for ZCode and Hermes), when it last changed, and how to read it.
 type chat struct {
 	key, origin, sid string
 	size             int64
@@ -422,8 +422,8 @@ type chat struct {
 // own included.
 func (c chat) filter(rules *captureRules, cwd string) *recordFilter {
 	source := c.key
-	if c.origin == "zcode" {
-		source = capZcodeDB
+	if db := relayDatabase(c.origin); db != "" {
+		source = db
 	}
 	return &recordFilter{rules: rules, cwd: cwd, current: true, folders: []string{archivePathDir(source)}}
 }
@@ -469,7 +469,8 @@ func chats() ([]chat, error) {
 			return nil, err
 		}
 	}
-	return out, nil
+	hermes, err := hermesChats()
+	return append(out, hermes...), err
 }
 
 // tail is the last whole lines that fit in limit chars.

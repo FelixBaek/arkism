@@ -32,8 +32,8 @@ func TestHermesNativeHookRequiresItsOwnReaderAndLocalEndpoint(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out, diagnostics strings.Builder
-		payload := strings.NewReader(`{"hook_event_name":"pre_llm_call","extra":{"user_message":"private fixture marker"}}`)
-		if code := winHookMain("hermes", payload, &out, &diagnostics); code != 0 || out.Len() != 0 || diagnostics.Len() == 0 || strings.Contains(diagnostics.String(), "private fixture marker") {
+		payload := []byte(`{"hook_event_name":"pre_llm_call","extra":{"user_message":"private fixture marker"}}`)
+		if code := winHermesTurn(payload, &out, &diagnostics); code != 0 || out.Len() != 0 || diagnostics.Len() == 0 || strings.Contains(diagnostics.String(), "private fixture marker") {
 			t.Fatal("invalid connection must return no context and a content-free diagnostic")
 		}
 	}
@@ -156,6 +156,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "capture.json"))
 	os.Setenv("ARKISM_AGY_BIN", filepath.Join(dir, "no-agy")) // nor start this computer's program
+	os.Setenv("HERMES_HOME", filepath.Join(dir, "no-hermes")) // nor read this computer's conversations
 	host.AgentsState, capState = dir, filepath.Join(dir, "state")
 	code := m.Run()
 	os.RemoveAll(dir)

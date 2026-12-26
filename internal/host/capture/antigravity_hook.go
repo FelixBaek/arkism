@@ -87,22 +87,25 @@ func agyHookEvent(raw []byte) (event host.Obj, mine bool) {
 	return nil, true
 }
 
+// hookSaid reads one line of the shared hook's answer; a line of another shape says nothing.
+func hookSaid(line []byte) (said struct {
+	Hook struct {
+		Context string `json:"additionalContext"`
+	} `json:"hookSpecificOutput"`
+	Decision string `json:"decision"`
+	Reason   string `json:"reason"`
+}) {
+	_ = json.Unmarshal(line, &said)
+	return said
+}
+
 // agyAnswer is the hook's answer in Antigravity's shape, nil when there is none: context goes in as a system message,
 // and an ark: command's answer is shown and ends the turn before the model is called.
 func agyAnswer(out []byte) host.Obj {
 	var steps []any
 	answer := host.Obj{}
 	for _, line := range winSplitLines(out) {
-		var said struct {
-			Hook struct {
-				Context string `json:"additionalContext"`
-			} `json:"hookSpecificOutput"`
-			Decision string `json:"decision"`
-			Reason   string `json:"reason"`
-		}
-		if json.Unmarshal(line, &said) != nil {
-			continue
-		}
+		said := hookSaid(line)
 		if said.Hook.Context != "" {
 			steps = append(steps, host.Obj{{Key: "systemMessage", Value: host.Obj{{Key: "systemMessage", Value: said.Hook.Context}}}})
 		}

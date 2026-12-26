@@ -35,8 +35,8 @@ import (
 // and the server captures its queued prompts without a source link, as for a private transcript of
 // its own: the PC's word is also all that backs a relayed transcript.
 //
-// A ZCode session is rows in a database, not a file that only grows: its snapshot travels whole,
-// compressed, and replaces the server's copy.
+// A ZCode or Hermes session is rows in a database, not a file that only grows: its snapshot travels
+// whole, compressed, and replaces the server's copy.
 
 const (
 	relayVersion  = 1
@@ -52,7 +52,7 @@ var relaySessionRE = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$`)
 
 // relayOrigin reports the agents whose transcripts the relay carries.
 func relayOrigin(origin string) bool {
-	return origin == "claude_code" || origin == "codex" || origin == "zcode"
+	return origin == "claude_code" || origin == "codex" || origin == "zcode" || origin == "hermes"
 }
 
 // relayLogicalOK accepts a slash-separated relative .jsonl path with no hidden, empty or parent part.
@@ -418,8 +418,8 @@ type relaySent struct {
 // relayChunkFor builds the next chunk of one transcript, or nil when the server holds all of it,
 // the transcript is not the session's own, or it is private or excluded (reported, never relayed).
 func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
-	if origin == "zcode" {
-		return relaySnapshotFor(sid)
+	if source := relayDatabase(origin); source != "" {
+		return relaySnapshotFor(origin, sid, source)
 	}
 	root := relayPCRoot(origin)
 	context := evidenceFileContext(transcript, root, sid, "pc", true, origin)
@@ -477,10 +477,22 @@ func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 		{Key: "data_sha256", Value: sha256Hex(chunk)}, {Key: "data", Value: base64.StdEncoding.EncodeToString(chunk)}}, &relaySent{logical: logical, complete: complete}
 }
 
-// relaySnapshotFor is the current snapshot of one ZCode session, or nil when the server holds it,
+// relayDatabase is the database origin keeps its sessions in, or "".
+func relayDatabase(origin string) string {
+	switch origin {
+	case "zcode":
+		return capZcodeDB
+	case "hermes":
+		return hermesDB()
+	}
+	return ""
+}
+
+// relaySnapshotFor is the current snapshot of one session in a database, or nil when the server holds it,
 // it is marked private or excluded (reported), or it does not fit one hook.
-func relaySnapshotFor(sid string) (item host.Obj, sent *relaySent) {
-	_ = zcodeSnapshot(capZcodeDB, sid, func(snapshot string, _ float64, _ any) error {
+func relaySnapshotFor(origin, sid, source string) (item host.Obj, sent *relaySent) {
+	format := map[string]string{"zcode": "reconstructed_zcode", "hermes": "jsonl"}[origin]
+	send := func(snapshot string) error {
 		marked, err := evidenceZcodeReadable(snapshot)
 		if err != nil {
 			return err
@@ -489,7 +501,7 @@ func relaySnapshotFor(sid string) (item host.Obj, sent *relaySent) {
 			sent = &relaySent{private: true}
 			return nil
 		}
-		if policy := newArchivePolicy(capZcodeDB); policy.inspect(snapshot, "reconstructed_zcode") != nil || policy.check() != nil {
+		if policy := newArchivePolicy(source); policy.inspect(snapshot, format) != nil || policy.check() != nil {
 			sent = &relaySent{excluded: true}
 			return nil
 		}
@@ -498,7 +510,7 @@ func relaySnapshotFor(sid string) (item host.Obj, sent *relaySent) {
 			return err
 		}
 		logical, sum := sha256Hex([]byte(sid))+".jsonl", sha256Hex(raw)
-		if state := relayLoad(relayStatePath("zcode", logical)); state["sha256"] == sum && eq(state["offset"], int64(len(raw))) {
+		if state := relayLoad(relayStatePath(origin, logical)); state["sha256"] == sum && eq(state["offset"], int64(len(raw))) {
 			return nil
 		}
 		var data bytes.Buffer
@@ -509,12 +521,17 @@ func relaySnapshotFor(sid string) (item host.Obj, sent *relaySent) {
 		if err := w.Close(); err != nil || data.Len() > relayChunk {
 			return err
 		}
-		item = host.Obj{{Key: "origin", Value: "zcode"}, {Key: "session_id", Value: sid}, {Key: "logical", Value: logical},
+		item = host.Obj{{Key: "origin", Value: origin}, {Key: "session_id", Value: sid}, {Key: "logical", Value: logical},
 			{Key: "offset", Value: 0}, {Key: "size", Value: len(raw)}, {Key: "prefix_sha256", Value: sha256Hex(nil)},
 			{Key: "data_sha256", Value: sum}, {Key: "encoding", Value: "gzip"}, {Key: "data", Value: base64.StdEncoding.EncodeToString(data.Bytes())}}
 		sent = &relaySent{logical: logical, complete: int64(len(raw)), sum: sum}
 		return nil
-	})
+	}
+	if origin == "hermes" {
+		_ = hermesSnapshot(sid, func(snapshot string, _ float64) error { return send(snapshot) })
+	} else {
+		_ = zcodeSnapshot(source, sid, func(snapshot string, _ float64, _ any) error { return send(snapshot) })
+	}
 	return item, sent
 }
 
@@ -523,8 +540,8 @@ func relayFind(origin, sid string) string {
 	if !relaySessionRE.MatchString(sid) {
 		return ""
 	}
-	if origin == "zcode" {
-		return capZcodeDB
+	if source := relayDatabase(origin); source != "" {
+		return source
 	}
 	var found []string
 	if origin == "codex" {
@@ -586,8 +603,8 @@ func relayItems(origin string, event host.Obj, server map[string]any) (items, pr
 		return item != nil
 	}
 	transcript, _ := event.Get("transcript_path")
-	if origin == "zcode" {
-		transcript = capZcodeDB
+	if source := relayDatabase(origin); source != "" {
+		transcript = source
 	}
 	if p, ok := transcript.(string); ok && relaySessionRE.MatchString(current) {
 		add(current, p)
