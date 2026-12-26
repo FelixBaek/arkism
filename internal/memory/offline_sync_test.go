@@ -197,6 +197,49 @@ func TestSyncPushRememberIsIdempotentPerMutationID(t *testing.T) {
 	}
 }
 
+// A client that gave up waiting queues the request it had already sent. The server may have done it all the same: the
+// push of the same event makes no second candidate and no second revision.
+func TestSyncPushOfARequestTheServerAlreadyDidChangesNothing(t *testing.T) {
+	f, _ := newSyncFixture(t)
+	in := captureInput(scopeA, "gave-up", explicit("릴리스 노트는 한국어로 쓴다"))
+	f.capture(f.agent, in)
+	if r := pushOne(t, f, f.agent, SyncMutation{MutationID: "m-gave-up", Kind: SyncKindRemember, Payload: rawJSON(t, in)}); r.Status != SyncApplied {
+		t.Fatalf("%+v", r)
+	}
+	if n := len(f.repo.rows("memory_candidates")); n != 1 {
+		t.Fatalf("%d candidates, want 1", n)
+	}
+	work := WorkCheckpointSaveInput{Scope: scopeA, ID: "gave-up", EventID: "evt-gave-up", Package: workCheckpointPackage()}
+	saved, err := f.svc.SaveWorkCheckpoint(testCtx, f.agent, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := pushOne(t, f, f.agent, SyncMutation{MutationID: "m-work", Kind: SyncKindSaveWork, Payload: rawJSON(t, work)}); r.Status != SyncApplied {
+		t.Fatalf("%+v", r)
+	}
+	if now, err := f.svc.GetWorkCheckpoint(testCtx, f.agent, WorkCheckpointGetInput{Scope: scopeA, ID: work.ID}); err != nil || now.Revision != saved.Revision {
+		t.Fatalf("revision %d after the push, want %d (%v)", now.Revision, saved.Revision, err)
+	}
+}
+
+// What the server could not store for lack of a dependency is sent again, not refused for good.
+func TestSyncPushOfARememberTheServerCouldNotStoreIsRetryable(t *testing.T) {
+	f, store := newSyncFixture(t)
+	failing := &captureFailureRepo{Repository: f.repo, pointerError: ErrUnavailable}
+	f.svc.Repo = struct {
+		*captureFailureRepo
+		*MemorySync
+	}{failing, store}
+	m := SyncMutation{MutationID: "m-busy", Kind: SyncKindRemember, Payload: rawJSON(t, captureInput(scopeA, "busy", explicit("바쁜 서버에도 남아야 한다")))}
+	if r := pushOne(t, f, f.agent, m); r.Status != SyncRejected || !r.Retryable {
+		t.Fatalf("%+v", r)
+	}
+	failing.pointerError = nil
+	if r := pushOne(t, f, f.agent, m); r.Status != SyncApplied || len(f.repo.rows("memory_candidates")) != 1 {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestSyncPushRejectsSecretsAndBadMutations(t *testing.T) {
 	f, store := newSyncFixture(t)
 	secret := SyncMutation{MutationID: "m-secret", Kind: SyncKindRemember,
