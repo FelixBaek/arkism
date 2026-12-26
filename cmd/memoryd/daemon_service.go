@@ -105,33 +105,44 @@ func configureDaemonPolicies(svc *memory.Service) error {
 	if e != nil {
 		return during("the skill automation policies", e, "MEMORY_SKILL_AUTOMATION_POLICIES")
 	}
-	if svc.SessionArchiveKey, e = hexKeyFromEnv("MEMORY_SESSION_ARCHIVE_KEY"); e != nil {
-		return e
-	}
-	if e = configureWebhookKey(svc); e != nil {
+	if e = configureSealingKeys(svc); e != nil {
 		return e
 	}
 	svc.WebhookAllowPrivate = os.Getenv("ARKISM_WEBHOOK_ALLOW_PRIVATE") == "1"
 	svc.URLAllowPrivate = os.Getenv("ARKISM_URL_ALLOW_PRIVATE") == "1"
-	return configureConnectors(svc)
+	configureConnectors(svc)
+	return nil
 }
 
-// configureWebhookKey takes MEMORY_WEBHOOK_KEY, or derives a key from the session-archive key, so webhooks
-// work on the desktop app's server and in Docker without a key of their own. A server that gets
-// MEMORY_WEBHOOK_KEY later still opens what the derived key sealed.
-func configureWebhookKey(svc *memory.Service) error {
-	own, err := hexKeyFromEnv("MEMORY_WEBHOOK_KEY")
-	if err != nil {
+// configureSealingKeys reads the key that encrypts kept conversations and the ones that seal webhook secrets and
+// connector grants. Those two are derived from the first when they have no variable of their own, so webhooks and
+// connectors work on the desktop app's server and in Docker without another secret. A server that gets a variable
+// later still opens what the derived key sealed.
+func configureSealingKeys(svc *memory.Service) (err error) {
+	if svc.SessionArchiveKey, err = hexKeyFromEnv("MEMORY_SESSION_ARCHIVE_KEY"); err != nil {
 		return err
 	}
-	var derived []byte
-	if svc.SessionArchiveKey != nil {
-		if derived, err = memory.DeriveWebhookKey(svc.SessionArchiveKey); err != nil {
+	for _, k := range []struct {
+		name        string
+		derive      func(archiveKey []byte) ([]byte, error)
+		key, before *[]byte
+	}{
+		{"MEMORY_WEBHOOK_KEY", memory.DeriveWebhookKey, &svc.WebhookKey, &svc.WebhookKeyBefore},
+		{"MEMORY_CONNECTOR_KEY", memory.DeriveConnectorKey, &svc.ConnectorKey, &svc.ConnectorKeyBefore},
+	} {
+		if *k.key, err = hexKeyFromEnv(k.name); err != nil {
 			return err
 		}
-	}
-	if svc.WebhookKey, svc.WebhookKeyBefore = own, derived; own == nil {
-		svc.WebhookKey, svc.WebhookKeyBefore = derived, nil
+		if svc.SessionArchiveKey == nil {
+			continue
+		}
+		place := k.key
+		if *k.key != nil {
+			place = k.before
+		}
+		if *place, err = k.derive(svc.SessionArchiveKey); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -149,14 +160,9 @@ func hexKeyFromEnv(name string) ([]byte, error) {
 	return key, nil
 }
 
-// configureConnectors reads the connector settings: the sealing key, the OAuth
-// callback and each provider app's client. Without them no connector can connect.
-func configureConnectors(svc *memory.Service) error {
-	key, err := hexKeyFromEnv("MEMORY_CONNECTOR_KEY")
-	if err != nil {
-		return err
-	}
-	svc.ConnectorKey = key
+// configureConnectors reads the connector settings: the OAuth callback and each
+// provider app's client. Without them no connector can connect.
+func configureConnectors(svc *memory.Service) {
 	svc.ConnectorRedirectURL = strings.TrimSpace(os.Getenv("ARKISM_CONNECTOR_REDIRECT_URL"))
 	svc.ConnectorSchedule = os.Getenv("MEMORY_CONNECTOR_SYNC") == "on"
 	svc.ConnectorApps = map[string]memory.ConnectorApp{}
@@ -164,7 +170,6 @@ func configureConnectors(svc *memory.Service) error {
 		prefix := "ARKISM_" + strings.ToUpper(app) + "_"
 		svc.ConnectorApps[app] = memory.ConnectorApp{ClientID: strings.TrimSpace(os.Getenv(prefix + "CLIENT_ID")), ClientSecret: strings.TrimSpace(os.Getenv(prefix + "CLIENT_SECRET"))}
 	}
-	return nil
 }
 func configureDaemonStorage(ctx context.Context, svc *memory.Service, cfg daemonOptions, store string) error {
 	blobReady, cancelBlobReady := context.WithTimeout(ctx, 10*time.Second)

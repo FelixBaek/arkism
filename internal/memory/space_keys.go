@@ -2,7 +2,6 @@ package memory
 
 import (
 	"context"
-	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -71,10 +70,7 @@ func (k *SpaceKeys) CurrentKEKID() string { return k.current }
 
 // DeriveSpaceKEK derives the KEK from the session-archive key under its own label.
 func DeriveSpaceKEK(archiveKey []byte) ([]byte, error) {
-	if len(archiveKey) != spaceKeySize {
-		return nil, ErrInvalid
-	}
-	return hkdf.Key(sha256.New, archiveKey, nil, spaceKEKInfo, spaceKeySize)
+	return deriveSealingKey(archiveKey, spaceKEKInfo)
 }
 
 // ParseSpaceKEK reads a base64 32-byte KEK (standard or URL alphabet, padding optional).

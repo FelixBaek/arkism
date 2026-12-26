@@ -21,11 +21,11 @@
 
 | 이름 | 뜻 |
 |---|---|
-| `MEMORY_CONNECTOR_KEY` | 연결 권한을 봉인하는 32바이트 hex 키(`openssl rand -hex 32`). 없으면 아무것도 연결할 수 없습니다. 다른 서버 키와 함께 보관하세요. 잃어버리면 다시 연결해야 합니다 |
 | `ARKISM_CONNECTOR_REDIRECT_URL` | 모든 앱에 등록하는 콜백 주소. 한 컴퓨터에서는 `http://localhost:8080/v1/connectors/oauth/callback`, 서버에서는 `https://arkism.example.com/v1/connectors/oauth/callback` 처럼 씁니다. 앱에 등록한 주소와 글자까지 같아야 합니다 |
 | `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET` | Google OAuth 클라이언트 (Google Drive와 Gmail이 함께 씀) |
 | `ARKISM_NOTION_CLIENT_ID`, `ARKISM_NOTION_CLIENT_SECRET` | Notion OAuth 클라이언트 |
 | `MEMORY_CONNECTOR_SYNC` | `on`이면 워커가 일정이 켜진 커넥터를 돌립니다. 때가 된 커넥터가 있는지 5분마다 봅니다. 기본은 꺼짐이고, 그때는 주인이 **지금 동기화**를 누를 때만 돕니다 |
+| `MEMORY_CONNECTOR_KEY` | 선택: 연결 권한을 봉인할 키를 따로 둘 때 넣는 32바이트 hex 키(`openssl rand -hex 32`). 없으면 데스크톱 앱과 Docker 이미지가 이미 넣어 두는 `MEMORY_SESSION_ARCHIVE_KEY`에서 만든 키(HKDF-SHA256, 이름표 `arkism/connector-key/v1`)를 씁니다. 둘 다 없으면 아무것도 연결할 수 없습니다. 나중에 넣으면 그때부터 이 키로 봉인하고, 그전 것은 만든 키로 계속 엽니다. API와 워커에 같은 값을 넣으세요 |
 
 클라이언트가 없는 서비스는 "사용할 수 없음"으로 보이고 연결할 수 없습니다.
 
@@ -33,8 +33,9 @@
 
 - 공간과 서비스마다 기록 하나(`connectors` 모음): 설정, 상태, 봉인한 권한,
   서비스의 변경 커서, 이미 가져온 항목 목록, 아직 읽지 않은 항목의 제목과 링크.
-- 권한(접근·갱신 토큰)은 `MEMORY_CONNECTOR_KEY`로 AES-256-GCM 봉인하고, 공간과
+- 권한(접근·갱신 토큰)은 연결 키(위의 설정)로 AES-256-GCM 봉인하고, 공간과
   서비스에 묶습니다. API로 보이지 않고, 로그에 남지 않고, 내보내지 않습니다.
+  봉인한 키가 없어지면 다음 실행 때 주인에게 다시 연결해 달라고 합니다.
 - OAuth state와 PKCE 검증값은 서버 메모리에만 10분 동안 있고 한 번만 씁니다.
 - 가져온 글은 근거 출처로 저장하고(공간의 `store_document_text`가 꺼져 있으면
   저장하지 않음), 후보는 검토로 갑니다.

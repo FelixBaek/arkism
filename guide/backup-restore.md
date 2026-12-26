@@ -17,7 +17,7 @@ A server backup has three parts, and a restore needs all of them:
 
 - the **database**,
 - the **folder with the attached files** (`MEMORY_BLOB_DIRECTORY`),
-- the **keys and tokens**: `MEMORY_SESSION_ARCHIVE_KEY`, `MEMORY_KEK` if you set one, and the tokens of the owner and the worker. Without the archive key nobody can open the saved session originals or the encrypted spaces again.
+- the **keys and tokens**: `MEMORY_SESSION_ARCHIVE_KEY`, `MEMORY_KEK`, `MEMORY_WEBHOOK_KEY` and `MEMORY_CONNECTOR_KEY` if you set them, and the tokens of the owner and the worker. Without the archive key nobody can open the saved session originals or the encrypted spaces again.
 
 The commands below put the first two into one encrypted archive. Save the keys and tokens yourself, once and again after every change, and not next to the archives. An archive opens only with the private key you make here. Keep that key away from the server too; the server needs just the certificate, which can only encrypt:
 
@@ -124,7 +124,7 @@ export INIT_DATABASE_URL="postgres://arkism_init@127.0.0.1:5432/$NEW_DATABASE?ss
 export APP_DATABASE_URL="postgres://arkism_app:$APP_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
 export OLD_DATABASE_URL='postgres://arkism_init:PASSWORD@127.0.0.1:5432/arkism?sslmode=disable'   # the old database, for step 4
 export MEMORY_WORKER_TOKEN="$(cat worker-token)"           # the worker's token of the old server
-export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; set its MEMORY_KEK too, if it had one
+export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; set its other keys too, if it had any
 ```
 
 1. Decrypt and unpack the archive:
@@ -223,7 +223,7 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
 
    It says whether the server can start now. It leaves the server closed in one case: the database holds native dynamics records, which exist only where the server ran with the experimental `--dynamics-runtime-config`. There is no command yet that reconciles those with the old database.
 
-6. Start the API and the worker as usual: `MEMORY_DATABASE_URL` is now `$APP_DATABASE_URL`, `MEMORY_BLOB_DIRECTORY` is the restored folder, and `MEMORY_SESSION_ARCHIVE_KEY` and `MEMORY_KEK` are the ones of the old server. The folder may move to another place first; it must belong to the user that runs `memoryd` and be closed to everyone else (`chmod 700`).
+6. Start the API and the worker as usual: `MEMORY_DATABASE_URL` is now `$APP_DATABASE_URL`, `MEMORY_BLOB_DIRECTORY` is the restored folder, and `MEMORY_SESSION_ARCHIVE_KEY` and the other keys you had set are the ones of the old server. The folder may move to another place first; it must belong to the user that runs `memoryd` and be closed to everyone else (`chmod 700`).
 
 While any of these steps is unfinished, `memoryd` stops with a message that
 names the next command: `--adopt-restored-blobs --restored-dump` for a file

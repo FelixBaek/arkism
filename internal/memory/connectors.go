@@ -5,7 +5,7 @@ package memory
 // secret gates, becomes an extraction document, and its candidates wait for
 // review. A connector is off until the space's owner connects it and turns its
 // schedule on; the operator also has to configure the provider's OAuth app
-// (ARKISM_<PROVIDER>_CLIENT_ID/_SECRET), the redirect URL and the sealing key.
+// (ARKISM_<PROVIDER>_CLIENT_ID/_SECRET) and the redirect URL.
 //
 // Arkism is the OAuth client here. The provider's tokens are sealed with
 // Service.ConnectorKey (AES-256-GCM, bound to the space and the provider) and
@@ -245,7 +245,7 @@ type ConnectorDisconnect struct {
 var (
 	errConnectorUnknown      = errors.New("connector_unknown")
 	errConnectorNotConnected = errors.New("connector_not_connected")
-	// errConnectorNotConfigured: the operator has not set the provider's OAuth app, the redirect URL or the key.
+	// errConnectorNotConfigured: the operator has not set the provider's OAuth app or the redirect URL, or the server holds no sealing key.
 	errConnectorNotConfigured = errors.New("connector_not_configured")
 	// errConnectorRunning: another run of this connector works right now.
 	errConnectorRunning = errors.New("connector_running")

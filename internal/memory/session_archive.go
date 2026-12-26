@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -261,6 +262,24 @@ func openAEAD(key []byte, sealed string, aad []byte, bad error) ([]byte, error) 
 		return nil, bad
 	}
 	return plain, nil
+}
+
+// openAEADEither opens a value sealed under key, or under the key that was in use before it (nil: none).
+func openAEADEither(key, before []byte, sealed string, aad []byte, bad error) ([]byte, error) {
+	plain, err := openAEAD(key, sealed, aad, bad)
+	if err != nil && len(before) > 0 {
+		return openAEAD(before, sealed, aad, bad)
+	}
+	return plain, err
+}
+
+// deriveSealingKey makes a 32-byte key for one use, named by info, from the session-archive key. The desktop
+// app and the Docker image already hold that key, so what needs a derived one works without a new secret.
+func deriveSealingKey(archiveKey []byte, info string) ([]byte, error) {
+	if len(archiveKey) != 32 {
+		return nil, ErrInvalid
+	}
+	return hkdf.Key(sha256.New, archiveKey, nil, info, 32)
 }
 
 func aeadFor(key []byte) (cipher.AEAD, error) {
