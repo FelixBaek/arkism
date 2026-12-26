@@ -1118,7 +1118,11 @@ func promptCapture(hook map[string]any) (skipped bool, err error) {
 	}
 	digest := sha256Hex([]byte(sid + "\x00" + text))[:24]
 	device := client()
-	locator, err := evPromptLocator(capOrigin, device, sid, hook["prompt"])
+	kept, source := head(text, 4000), hook["prompt"]
+	if capOrigin == "hermes" {
+		source = kept // proved by an archive of the kept words, not by a transcript
+	}
+	locator, err := evPromptLocator(capOrigin, device, sid, source)
 	if err != nil {
 		return false, err
 	}
@@ -1127,7 +1131,7 @@ func promptCapture(hook map[string]any) (skipped bool, err error) {
 		namespace += ":pc"
 	}
 	job := map[string]any{"type": "turn_completed", "session_id": sid, "cwd": or(hook["cwd"], ""),
-		"users": []any{map[string]any{"at": queued, "text": head(text, 4000)}}, "turns": 1,
+		"users": []any{map[string]any{"at": queued, "text": kept}}, "turns": 1,
 		"event_id": namespace + ":" + sid + ":prompt:" + digest, "queued_at": queued}
 	if truthy(locator) {
 		job["archive_locator"] = locator

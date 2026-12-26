@@ -934,6 +934,11 @@ func drain(allWorkOrigins bool) (err error) {
 			return err
 		}
 	}
+	if capOrigin == "hermes" && os.Getenv("ARKISM_PC_LOCAL") == "1" {
+		if err := hermesArchive(archiveClient{}); err != nil {
+			metric(kv("event", "hermes_archive_failure"), kv("error", errorCode(err)))
+		}
+	}
 	sessionTraces()
 	if err := hoDrain(allWorkOrigins); err != nil {
 		return err

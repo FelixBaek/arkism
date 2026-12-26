@@ -54,6 +54,7 @@ func archiveRoots() []archiveRoot {
 		{"antigravity-cli", "server", filepath.Join(h, ".gemini/antigravity-cli/conversations"), "*.db"},
 		{"claude_code", "pc", pcClaude, "*.jsonl"},
 		{"codex", "pc", pcCodex, "*.jsonl"},
+		{"hermes", "pc", filepath.Join(archivePC, "hermes-sessions"), "*.jsonl"},
 	}
 	if os.Getenv("ARKISM_PC_LOCAL") == "1" {
 		// On the PC the "server" Claude Code and Codex folders are the same folders as "pc";
@@ -384,6 +385,9 @@ func archiveSessionID(path, origin string) (string, error) {
 				}
 			}
 			continue
+		}
+		if id := obj(row["session"])["id"]; origin == "hermes" && truthy(id) {
+			return str(id), nil
 		}
 		if origin == "claude_code" && truthy(row["sessionId"]) {
 			return str(row["sessionId"]), nil
