@@ -259,6 +259,11 @@ func assistModel() (string, string, string) {
 	return defaultAssistModel(), "", ""
 }
 
+// onlyReads: these assists put approved SKILL.md files in front of the model.
+func onlyReads(kind any) bool { return kind == "merge_skills" || kind == "explain_skill" }
+
+var skillEnd = regexp.MustCompile(`(?i)<(\s*/\s*skill)`)
+
 // personaRun is a fill·polish·… assist: the fixed persona on the picked model (the default if it cannot run), inside work.
 func personaRun(a map[string]any, runner runFn, work string) (map[string]any, error) {
 	prompt := sOr(a["prompt"])
@@ -282,6 +287,9 @@ func personaRun(a map[string]any, runner runFn, work string) (map[string]any, er
 		model, provider, via = assistModel()
 	}
 	spec := map[string]any{"model": model, "effort": "medium", "instructions": persona, "task": prompt, "cwd": work}
+	if onlyReads(a["kind"]) { // the answer is text: what a SKILL.md says must not get it to change a file
+		spec["access"] = "read"
+	}
 	if provider != "" { // 직접 추가 keys are chosen by provider
 		spec["provider"] = provider
 	}
@@ -290,7 +298,7 @@ func personaRun(a map[string]any, runner runFn, work string) (map[string]any, er
 	}
 	fallback := defaultAssistModel()
 	// Keep approved skill content on the selected provider, including on failure.
-	if a["kind"] == "merge_skills" || a["kind"] == "explain_skill" || model == fallback && provider == "" {
+	if onlyReads(a["kind"]) || model == fallback && provider == "" {
 		return runner(spec)
 	}
 	out, err := runner(spec)
@@ -396,7 +404,7 @@ func approvedExplainPrompt(a, record map[string]any) (string, error) {
 	if cut != text {
 		note = " (only the beginning: the rest is too long to show)"
 	}
-	prompt := "Skill name: " + docs[0]["name"] + "\n\nSKILL.md" + note + ":\n<skill>\n" + cut + "\n</skill>\n\n"
+	prompt := "Skill name: " + docs[0]["name"] + "\n\nSKILL.md" + note + ":\n<skill>\n" + skillEnd.ReplaceAllString(cut, `<\$1`) + "\n</skill>\n\n"
 	if in.Talk != "" {
 		prompt += "Conversation so far:\n" + in.Talk + "\n\n"
 	}
