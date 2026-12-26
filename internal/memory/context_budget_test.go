@@ -213,7 +213,7 @@ func packedText(items []Hit) string {
 	return structuredText(packed)
 }
 
-func TestPackedHitKeepsWhatAModelReads(t *testing.T) {
+func TestContextPackedHitKeepsWhatAModelReads(t *testing.T) {
 	at := func(s string) *time.Time { v, _ := time.Parse(time.RFC3339, s); return &v }
 	h := Hit{
 		Collection: colMemories, ID: "m1", Revision: 3, Kind: "decision", Text: "결제사를 바꿨다.", Scope: scopeA, Status: "active", Digest: "d", Sources: []SourceRef{{SourceID: "s"}},

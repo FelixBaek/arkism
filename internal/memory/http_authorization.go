@@ -109,9 +109,7 @@ func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWri
 			respond(w, nil, ErrDenied)
 			return
 		}
-		captureBound := actor.PrincipalID == "pc-capture" && captureRuntimeWrite(r)
-		reviewBound := actor.PrincipalID == "pc-reviewer" && (policy.action == "review:memory_candidates" || policy.action == "classify:memory_candidates")
-		if m.service.CaptureRuntimeID != "" && (captureBound || reviewBound) && r.Header.Get(captureRuntimeHeader) == "" {
+		if m.service.CaptureRuntimeID != "" && runtimeBound(actor, policy.action, r) && r.Header.Get(captureRuntimeHeader) == "" {
 			rejectCaptureRuntime(w)
 			return
 		}
@@ -136,6 +134,12 @@ func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWri
 		}
 		response.flush(w)
 	}))
+}
+
+// runtimeBound: a write of the PC's own capture or reviewer, which names the runtime it comes from.
+func runtimeBound(actor Decision, action string, r *http.Request) bool {
+	return actor.PrincipalID == "pc-capture" && captureRuntimeWrite(r) ||
+		actor.PrincipalID == "pc-reviewer" && (action == "review:memory_candidates" || action == "classify:memory_candidates")
 }
 
 func (m *authorizationMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { m.mux.ServeHTTP(w, r) }

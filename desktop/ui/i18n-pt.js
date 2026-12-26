@@ -6518,7 +6518,8 @@
  "이 대화를 지울까요?": "Excluir esta conversa?",
  "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "A conversa guardada será excluída e não poderá ser restaurada. Os arquivos originais do agente e o conteúdo das memórias continuam.",
  "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Palavras latinas curtas e números só são encontrados quando aparecem sozinhos. Tente também o nome mais longo ou o número completo.",
- "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "A busca não inclui os motivos e conteúdos de solicitações guardados no registro de atividades, os anexos originais, a estrutura do código, contas e chaves de acesso, backups do servidor nem arquivos de conversa que ficaram em cada computador."
+ "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "A busca não inclui os motivos e conteúdos de solicitações guardados no registro de atividades, os anexos originais, a estrutura do código, contas e chaves de acesso, backups do servidor nem arquivos de conversa que ficaram em cada computador.",
+ "비교할 기억이 다른 기억과 맞지 않아, 그것부터 골라야 해요.": "A memória a comparar não bate com outra; resolva isso primeiro."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

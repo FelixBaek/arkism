@@ -105,7 +105,7 @@
   const DREAM_REASON = { reworded: "AI가 문장을 다듬었어요.", not_worth_keeping: "AI가 남길 만하지 않다고 봤어요.", triple_rule: WRITTEN, triple_model: WRITTEN, triple_causal: WRITTEN, "instant (undo window)": STATED,
     low_confidence: UNSURE, triple_needs_review: UNSURE, awaiting_review: UNJUDGED, not_classified: UNJUDGED, no_verdict: UNJUDGED, needs_person: PERSON, would_retire_user_statement: "사용자가 직접 한 말을 바꾸게 돼서 사람이 정해야 해요.",
     memory_missing: MOVED, member_missing: MOVED, contradicted_memory_gone: MOVED, replaced_memory_gone: MOVED, merge_refused: MOVED, insight_refused: MOVED, supersede_refused: MOVED, changed: MOVED, memory_changed: MOVED,
-    review_refused: "저장할 수 없는 내용이거나 그사이 바뀌었어요.", contradiction_undecidable: "어느 쪽이 맞는지 알 수 없어 사람이 골라야 해요.", usage_unavailable: "사용 기록을 읽지 못했어요.",
+    review_refused: "저장할 수 없는 내용이거나 그사이 바뀌었어요.", contradiction_undecidable: "어느 쪽이 맞는지 알 수 없어 사람이 골라야 해요.", contradicted_memory_in_conflict: "비교할 기억이 다른 기억과 맞지 않아, 그것부터 골라야 해요.", usage_unavailable: "사용 기록을 읽지 못했어요.",
     model_answer_unusable: BAD_ANSWER, merge_invalid: BAD_ANSWER, insight_invalid: BAD_ANSWER, transfer_denied: "이 기억은 모델에 보낼 수 없어요.", candidate_daily_limit: "오늘 새로 올릴 수 있는 수를 다 썼어요.",
     merge_mixed: "종류가 달라 합치지 않았어요.", merge_distinct_facts: "숫자나 이름이 달라 합치지 않았어요.", merge_unfaithful: "합치면 뜻이 달라져 합치지 않았어요.", insight_thin: "근거가 되는 기억이 모자라요.", insight_known: "이미 아는 내용이에요.",
     skill_already_promoted: LEARNED, lessons_already_promoted: LEARNED, lesson_external_source: "밖에서 가져온 내용이라 스킬로 만들지 않았어요.", skill_owned_by_person: "사람이 관리하는 스킬이라 고치지 않았어요." };

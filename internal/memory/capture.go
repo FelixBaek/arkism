@@ -502,9 +502,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 	}
 	ctx, scope := s.captureScope(ctx, in, c)
 	c, key, legacyKey := captureClaimKeys(in, c, scope)
-	if c.Rule != "" && !s.mayDirect(ctx, token, scope) {
-		c.labels = append(slices.Clone(c.labels), needsPersonTag)
-	}
+	c.labels = s.ruleLabels(ctx, token, scope, c)
 	item := CaptureItem{DedupeKey: key}
 	if _, err := s.authorize(ctx, token, "read:memory_candidates", scope, "", ""); err != nil {
 		return item, err
@@ -577,6 +575,14 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 		return item, nil
 	}
 	return s.captureSettle(ctx, token, in, scope, cand, item), nil
+}
+
+// ruleLabels are the claim's labels; a rule from who may not write one waits for a person.
+func (s *Service) ruleLabels(ctx context.Context, token string, scope Scope, c CaptureClaim) []string {
+	if c.Rule == "" || s.mayDirect(ctx, token, scope) {
+		return c.labels
+	}
+	return append(slices.Clone(c.labels), needsPersonTag)
 }
 
 func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c CaptureClaim) (CaptureItem, bool) {

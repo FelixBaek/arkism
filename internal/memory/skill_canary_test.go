@@ -448,7 +448,7 @@ func checkRouterCanary(t *testing.T, postgres bool) {
 		t.Fatalf("tool run: %+v", ran)
 	}
 	// Only Postgres keeps execution traces; the in-memory repository refuses them (503).
-	if postgres && (ran.UsageRunID == "" || ran.UsageError != "") || !postgres && !strings.Contains(ran.UsageError, "http_503") {
+	if postgres && (ran.UsageRunID == "" || ran.UsageError != "") || !postgres && !strings.Contains(ran.UsageError, "HTTP 503") {
 		t.Fatalf("tool run usage: %+v", ran)
 	}
 	if postgres {

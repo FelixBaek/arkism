@@ -132,18 +132,22 @@ func koreanHandled(words []string, more bool) bool {
 	return verb
 }
 
+// englishState reports words after "is" that say where a credential is or what happens to it, not what it is.
+func englishState(words []string) bool {
+	for len(words) > 0 && englishAdverb.MatchString(words[0]) { // "is always 4821"
+		words = words[1:]
+	}
+	return len(words) == 0 || englishBe.MatchString(words[0]) || englishPlace.MatchString(words[0]) ||
+		englishStates.MatchString(words[0]) && (len(words) == 1 || englishPlace.MatchString(words[1])) // not "is hidden sunshine"
+}
+
 func englishHandled(before string, words []string, more bool) bool {
 	stated := false
 	for i, w := range words {
 		if !englishBe.MatchString(w) {
 			continue
 		}
-		next := i + 1
-		for next < len(words) && englishAdverb.MatchString(words[next]) { // "is always 4821"
-			next++
-		}
-		stated = next == len(words) || englishBe.MatchString(words[next]) || englishPlace.MatchString(words[next]) ||
-			englishStates.MatchString(words[next]) && (next+1 == len(words) || englishPlace.MatchString(words[next+1])) // not "is hidden sunshine"
+		stated = englishState(words[i+1:])
 		if !stated || anyValue.MatchString(strings.Join(words[i:], " ")) {
 			return false
 		}

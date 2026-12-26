@@ -41,9 +41,9 @@ func TestReplaceFileKeepsLinksAndPermissions(t *testing.T) {
 	write(private, 0o600)
 	write(shared, 0o644)
 	// ~/.agent is itself a link into the dotfiles folder, and the file in it links to a file that is not there yet.
-	real := filepath.Join(root, "dots", "agent")
-	write(filepath.Join(real, "settings.json"), 0o640)
-	link(real, filepath.Join(root, "agent"))
+	dots := filepath.Join(root, "dots", "agent")
+	write(filepath.Join(dots, "settings.json"), 0o640)
+	link(dots, filepath.Join(root, "agent"))
 	linked := filepath.Join(root, "linked.json")
 	link("agent/settings.json", linked)
 	missing := filepath.Join(root, "agent", "missing.json")
@@ -56,7 +56,7 @@ func TestReplaceFileKeepsLinksAndPermissions(t *testing.T) {
 	check(private, 0o600)
 	check(shared, 0o644)
 	check(fresh, 0o600)
-	check(filepath.Join(real, "settings.json"), 0o640)
+	check(filepath.Join(dots, "settings.json"), 0o640)
 	check(filepath.Join(root, "dots", "missing.json"), 0o600)
 	for _, path := range []string{linked, missing} {
 		if st, err := os.Lstat(path); err != nil || st.Mode()&os.ModeSymlink == 0 {
@@ -70,7 +70,7 @@ func TestReplaceFileKeepsLinksAndPermissions(t *testing.T) {
 		}
 	}
 	check(shared, 0o600)
-	check(filepath.Join(real, "settings.json"), 0o600)
+	check(filepath.Join(dots, "settings.json"), 0o600)
 	if st, err := os.Lstat(linked); err != nil || st.Mode()&os.ModeSymlink == 0 {
 		t.Fatal(linked, "is not a link any more", err)
 	}

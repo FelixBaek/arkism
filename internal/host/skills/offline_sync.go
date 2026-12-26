@@ -460,13 +460,13 @@ func useAppConnection() {
 }
 
 func offlineSyncMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	reset, clear := false, false
+	reset, forget := false, false
 	for _, a := range args {
 		switch a {
 		case "--reset":
 			reset = true
 		case "--clear-rejected":
-			clear = true
+			forget = true
 		case "-h", "--help":
 			fmt.Fprintln(stdout, "usage: arkism sync [--reset] [--clear-rejected]\n\nSends the writes queued while Arkism was unreachable or busy, then pulls changed memories and approved skills into this computer's offline cache. A running MCP router sends its queue by itself; this sends it now.\n--reset drops the cached records first and pulls everything again (the queue is kept).\n--clear-rejected forgets the writes the server refused.\nARKISM_SYNC_INTERVAL (for example 15m) also syncs the MCP router periodically; it is off by default.")
 			return 0
@@ -485,7 +485,7 @@ func offlineSyncMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if rep.Sending {
 		fmt.Fprintln(stdout, "a running agent session is sending the queue now")
 	}
-	refusedErr := showRejected(stdout, clear)
+	refusedErr := showRejected(stdout, forget)
 	if err = errors.Join(err, othersErr, refusedErr); err != nil {
 		fmt.Fprintln(stderr, "arkism sync: "+err.Error())
 		return 1
