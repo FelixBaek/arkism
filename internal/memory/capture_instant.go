@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/secretscan"
@@ -104,7 +105,19 @@ func instantRefusal(cand Record) string {
 // userOrder: the user told the agent to remember this (event explicit_remember, basis explicit_user).
 // The agent vouches for it, as it does for the basis; a hook has matched the user's own message.
 func userOrder(in CaptureInput, basis string) bool {
-	return !in.Automated && in.Event.Type == "explicit_remember" && basis == "explicit_user"
+	return !in.Automated && in.Event.Type == "explicit_remember" && basis == "explicit_user" && !looseHook(in.Generator)
+}
+
+// looseHook: the claim comes from a hook that gave a whole batch the event explicit_remember when one of
+// its messages only held the word ("이제 기억해?", "I remember that"). Its event orders nothing. The hooks that
+// recognise an order and send it apart name the pipeline <agent>-hook-v2.
+func looseHook(g *Generator) bool {
+	return g != nil && strings.HasSuffix(g.PipelineVersion, "-hook-v1")
+}
+
+// orderedByUser is userOrder for a stored candidate.
+func orderedByUser(r Record) bool {
+	return slices.Contains(r.Tags, "event:explicit_remember") && claimBasis(r) == "explicit_user" && !looseHook(r.Generator)
 }
 
 // orderRefusal is why a claim the user ordered to be remembered still waits for review ("" when it

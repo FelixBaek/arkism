@@ -86,7 +86,7 @@ func savedFromChannel(pipeline, product string) string {
 		return savedFromMCP
 	case pipeline == "ark-command-v1":
 		return savedFromCLI
-	case strings.HasSuffix(pipeline, "-hook-v1") || strings.HasSuffix(pipeline, "-reflect-v1") || pipeline == "session-processor-v1":
+	case strings.HasSuffix(pipeline, "-hook-v1") || strings.HasSuffix(pipeline, "-hook-v2") || strings.HasSuffix(pipeline, "-reflect-v1") || pipeline == "session-processor-v1":
 		return savedFromHook
 	case strings.HasSuffix(pipeline, "-import-v1"):
 		return savedFromImport

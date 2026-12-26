@@ -12,7 +12,7 @@ const savedFromBackfillBatch = 500
 // each already holds (migration 0022). It mirrors savedFromFor, savedFromChannel and savedFromAgent:
 //   - created by an API key (app:<id>) -> api_key with the key's name; over OAuth (oauth:<grant>) ->
 //     connector with the client's name; by the PC capture service -> hook on the pc
-//   - generator pipeline memory-mcp-v1 -> mcp; ark-command-v1 -> cli; <agent>-hook-v1, -reflect-v1
+//   - generator pipeline memory-mcp-v1 -> mcp; ark-command-v1 -> cli; <agent>-hook-v1 or -v2, -reflect-v1
 //     and session-processor-v1 -> hook; <agent>-import-v1 -> import
 //   - agent: the <agent> of such a pipeline, else the origin_product of the capture source the record
 //     names (source_event_id), spellings folded as savedFromAgent
@@ -41,14 +41,14 @@ const savedFromBackfillSQL = `WITH base AS (
    WHEN product='arkism' THEN 'app'
    WHEN pipe='memory-mcp-v1' THEN 'mcp'
    WHEN pipe='ark-command-v1' THEN 'cli'
-   WHEN pipe ~ '-(hook|reflect)-v1$' OR pipe='session-processor-v1' THEN 'hook'
+   WHEN pipe ~ '-(hook-v[12]|reflect-v1)$' OR pipe='session-processor-v1' THEN 'hook'
    WHEN pipe ~ '-import-v1$' THEN 'import'
    WHEN created_by_type='human' AND pipe='' THEN 'app'
    ELSE '' END AS channel,
   CASE
    WHEN created_by LIKE 'app:%' OR created_by LIKE 'oauth:%' THEN ''
-   WHEN pipe ~ '^[a-z][a-z0-9-]*-(hook|reflect|import)-v1$' AND pipe<>'agent-memory-import-v1'
-    THEN replace(regexp_replace(pipe,'-(hook|reflect|import)-v1$',''),'-','_')
+   WHEN pipe ~ '^[a-z][a-z0-9-]*-(hook-v[12]|reflect-v1|import-v1)$' AND pipe<>'agent-memory-import-v1'
+    THEN replace(regexp_replace(pipe,'-(hook-v[12]|reflect-v1|import-v1)$',''),'-','_')
    ELSE product END AS agent_raw,
   CASE WHEN created_by='pc-capture' THEN 'pc' ELSE '' END AS host
  FROM base
