@@ -6407,7 +6407,8 @@
  "이 계정에 지울 권한이 없어요.": "Akun ini tidak punya izin untuk menghapusnya.",
  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "Catatan itu baru saja berubah, masih dipakai, atau harus disimpan.",
  "개인정보를 지웠어요.": "Data pribadi sudah dihapus.",
- "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Sebagian mungkin sudah terhapus. Cari lagi untuk memeriksanya."
+ "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Sebagian mungkin sudah terhapus. Cari lagi untuk memeriksanya.",
+ "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Sudah diubah lebih dulu di tempat lain, jadi versi terbaru dimuat. Pilihan Anda masih ada: periksa lalu simpan lagi."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

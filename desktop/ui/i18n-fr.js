@@ -6407,7 +6407,8 @@
  "이 계정에 지울 권한이 없어요.": "Ce compte n'a pas l'autorisation de les effacer.",
  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "Ils ont changé entre-temps, sont encore utilisés ou doivent être conservés.",
  "개인정보를 지웠어요.": "Données personnelles effacées.",
- "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Certains sont peut-être déjà effacés. Relancez la recherche pour vérifier."
+ "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Certains sont peut-être déjà effacés. Relancez la recherche pour vérifier.",
+ "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Cela a d’abord été modifié ailleurs, la nouvelle version a donc été chargée. Vos choix sont toujours là : vérifiez-les et enregistrez à nouveau."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

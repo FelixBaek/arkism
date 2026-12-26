@@ -142,6 +142,7 @@
       const [view, list] = await Promise.allSettled([request(`${spacePath()}/config`), request(`/v1/spaces?${query({ limit: 50 })}`)]);
       if (key !== scopeKey()) return;
       S.view = view.status === "fulfilled" ? view.value : false;
+      if (S.view) state.spaceStored = { key, ...S.view }; // for the settings card above, which writes the same record
       S.list = list.status === "fulfilled" ? list.value.items || [] : []; S.next = list.status === "fulfilled" ? list.value.next || "" : "";
       S.listErr = list.status === "rejected" ? "공간 목록을 불러오지 못했어요. 이 계정의 읽기 권한을 확인해 주세요." : "";
       redraw();
@@ -444,6 +445,8 @@
 
     function groups(kit) {
       if (S.key !== scopeKey()) { Object.assign(S, { view: null, list: null, preview: null, line: "", review: [], target: "", find: "", picked: new Set(), newID: "", plan: null, docs: null, pickedDocs: new Set() }); void load().catch(() => {}); }
+      const last = state.spaceStored;
+      if (S.view && last?.key === S.key && last.revision > S.view.revision) S.view = last; // the settings card saved since
       return [nameGroup(kit), moveGroup(kit), cloneGroup(kit), listGroup(kit)];
     }
     return { groups };

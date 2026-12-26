@@ -6407,7 +6407,8 @@
  "이 계정에 지울 권한이 없어요.": "Tài khoản này không có quyền xóa.",
  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "Chúng vừa thay đổi, vẫn đang được dùng hoặc phải được giữ lại.",
  "개인정보를 지웠어요.": "Đã xóa dữ liệu cá nhân.",
- "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Một số có thể đã bị xóa. Hãy tìm lại để kiểm tra."
+ "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Một số có thể đã bị xóa. Hãy tìm lại để kiểm tra.",
+ "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Nơi khác đã thay đổi trước nên bản mới đã được tải. Các lựa chọn của bạn vẫn còn: hãy kiểm tra rồi lưu lại."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

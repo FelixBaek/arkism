@@ -8060,3 +8060,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}개는 지우지 못했어요. {1}": "Couldn't erase {0}. {1}",
   "기록 {0}개는 지우지 못했어요.": "Couldn't erase {0}.",
   "오류 ({0})": "Error ({0})" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "It was changed somewhere else first, so the new version was loaded. Your choices are still here: check them and save again." });
