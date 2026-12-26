@@ -7664,7 +7664,12 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 에이전트는 아직 켜고 끄기를 지원하지 않아요": "This agent can't be toggled yet",
   "헤더가 필요한 서버는 Codex에 직접 추가해야 해요": "A server that needs headers has to be added to Codex by hand",
   "설정 파일을 안전하게 고칠 수 없어서 그대로 두었어요": "The settings file couldn't be changed safely, so it was left as it is",
-  "이 서버 설정은 TOML로 옮길 수 없어요": "This server's settings can't be written as TOML" });
+  "이 서버 설정은 TOML로 옮길 수 없어요": "This server's settings can't be written as TOML",
+  "이 에이전트는 앱에서 로그인할 수 없어요. 서버에서 직접 로그인해 주세요": "You can't sign in for this agent from the app. Sign in on the server itself",
+  "로그인 주소를 받지 못했어요": "No sign-in address came back",
+  "로그인을 끝내지 못했어요": "The sign-in couldn't be finished",
+  "로그인 창에서 10분 안에 돌아오지 않았어요": "The sign-in page didn't come back within 10 minutes",
+  "로그인 주소가 이 서버로 돌아오지 않아요": "The sign-in address doesn't lead back to this server" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7767,7 +7772,8 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "The skill {1} is already in {0}. Choose the update option and install again",
   "{0}에서 아직 켜져 있어요. 먼저 꺼 주세요": "Still on in {0}. Turn it off first",
   "설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: {0}": "It couldn't be put back, so it is off now. Press Turn on: {0}",
-  "{0}가 이 컴퓨터에 없어요": "{0} isn't on this computer" });
+  "{0}가 이 컴퓨터에 없어요": "{0} isn't on this computer",
+  "로그인 프로그램을 시작하지 못했어요: {0}": "The sign-in program couldn't be started: {0}" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

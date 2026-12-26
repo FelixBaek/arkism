@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,18 +146,72 @@ func TestCodexLoginMark(t *testing.T) {
 	}
 }
 
+// Under systemd a sign-in is a unit of its own, in the service manager that runs the sync: the account's own one,
+// or the system's when the sync runs as root.
 func TestLoginRunsInItsOwnUnitUnderSystemd(t *testing.T) {
 	t.Setenv("INVOCATION_ID", "x")
-	lp, sd, st := lookPath, startDetached, agentsState
+	run, lp, sd, st, id := agentRun, lookPath, startDetached, agentsState, geteuid
 	agentsState = t.TempDir()
 	var argv []string
 	lookPath = func(string) (string, error) { return "/usr/bin/systemd-run", nil }
-	startDetached = func(a []string) error { argv = a; return nil }
-	t.Cleanup(func() { lookPath, startDetached, agentsState = lp, sd, st })
-	startLogin(map[string]any{"id": "r1", "agent": "codex", "name": "cloudflare-api"})
-	if strings.Join(argv[:4], " ") != "systemd-run --quiet --collect --unit=arkism-login-r1" ||
-		strings.Join(argv[len(argv)-5:], " ") != "agents login r1 codex cloudflare-api" || argv[len(argv)-6] != host.Executable() {
-		t.Fatal(argv)
+	startDetached = func([]string) error { t.Fatal("started without a unit"); return nil }
+	agentRun = func(_ time.Duration, a ...string) (string, error) { argv = a; return "", nil }
+	t.Cleanup(func() { agentRun, lookPath, startDetached, agentsState, geteuid = run, lp, sd, st, id })
+	for uid, manager := range map[int]string{0: "", 1000: "--user "} {
+		geteuid = func() int { return uid }
+		if err := startLogin(map[string]any{"id": "r1", "agent": "codex", "name": "cloudflare-api"}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(strings.Join(argv, " "), "systemd-run "+manager+"--quiet --collect --unit=arkism-login-r1 ") ||
+			strings.Join(argv[len(argv)-5:], " ") != "agents login r1 codex cloudflare-api" || argv[len(argv)-6] != host.Executable() {
+			t.Fatal(uid, argv)
+		}
+	}
+}
+
+// A sign-in that could not start ends with the reason: the app would wait two minutes for a page that never opens.
+func TestALoginThatCannotStartFailsWithTheReason(t *testing.T) {
+	run, lp, sd, st := agentRun, lookPath, startDetached, agentsState
+	agentsState = t.TempDir()
+	t.Cleanup(func() { agentRun, lookPath, startDetached, agentsState = run, lp, sd, st })
+	agentRun = func(time.Duration, ...string) (string, error) {
+		return "", runtimeError{"Failed to start transient service unit: Interactive authentication required."}
+	}
+	startDetached = func([]string) error { return errors.New("no such file") }
+	apply := func(agent, name string) string {
+		t.Helper()
+		results, done, failed, err := syncAgentsApply(map[string]any{"requests": []any{
+			map[string]any{"id": "r1", "status": "pending", "kind": "mcp_login", "agent": agent, "name": name, "enabled": true}}})
+		if err != nil || done != 0 || failed != len(results) || failed > 1 {
+			t.Fatal(results, done, failed, err)
+		}
+		if failed == 0 {
+			return ""
+		}
+		res := results[0].(host.Obj)
+		if objGet(res, "id") != "r1" || objGet(res, "status") != "failed" {
+			t.Fatal(res)
+		}
+		return str(objGet(res, "error"))
+	}
+	lookPath = func(string) (string, error) { return "", errors.New("not here") }
+	if got := apply("codex", "tracker"); got != "로그인 프로그램을 시작하지 못했어요: no such file" {
+		t.Fatal(got)
+	}
+	t.Setenv("INVOCATION_ID", "x")
+	lookPath = func(string) (string, error) { return "/usr/bin/systemd-run", nil }
+	if got := apply("codex", "tracker"); !strings.HasPrefix(got, "로그인 프로그램을 시작하지 못했어요: ") || !strings.Contains(got, "authentication required") {
+		t.Fatal(got)
+	}
+	if got := apply("gemini", "tracker"); !strings.Contains(got, "앱에서 로그인할 수 없어요") {
+		t.Fatal(got)
+	}
+	if got := apply("codex", "bad name"); got == "" {
+		t.Fatal("a name no agent takes was ignored")
+	}
+	write(t, filepath.Join(agentsState, "login-r1"), "")
+	if got := apply("codex", "tracker"); got != "" {
+		t.Fatal("a sign-in that is running was ended", got)
 	}
 }
 

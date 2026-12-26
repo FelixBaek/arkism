@@ -6374,7 +6374,12 @@
  "이 에이전트는 아직 켜고 끄기를 지원하지 않아요": "Agen ini belum bisa diaktifkan atau dinonaktifkan",
  "헤더가 필요한 서버는 Codex에 직접 추가해야 해요": "Server yang membutuhkan header harus ditambahkan langsung di Codex",
  "설정 파일을 안전하게 고칠 수 없어서 그대로 두었어요": "File pengaturan tidak bisa diubah dengan aman, jadi dibiarkan apa adanya",
- "이 서버 설정은 TOML로 옮길 수 없어요": "Pengaturan server ini tidak bisa ditulis sebagai TOML"
+ "이 서버 설정은 TOML로 옮길 수 없어요": "Pengaturan server ini tidak bisa ditulis sebagai TOML",
+ "이 에이전트는 앱에서 로그인할 수 없어요. 서버에서 직접 로그인해 주세요": "Anda tidak bisa login untuk agen ini dari aplikasi. Login langsung di server",
+ "로그인 주소를 받지 못했어요": "Alamat login tidak diterima",
+ "로그인을 끝내지 못했어요": "Login tidak bisa diselesaikan",
+ "로그인 창에서 10분 안에 돌아오지 않았어요": "Halaman login tidak kembali dalam 10 menit",
+ "로그인 주소가 이 서버로 돌아오지 않아요": "Alamat login tidak kembali ke server ini"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7620,7 +7625,8 @@
  "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "Skill {1} sudah ada di {0}. Pilih opsi perbarui lalu pasang lagi",
  "{0}에서 아직 켜져 있어요. 먼저 꺼 주세요": "Masih aktif di {0}. Nonaktifkan dulu",
  "설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: {0}": "Tidak bisa dipasang lagi, jadi sekarang nonaktif. Klik Aktifkan: {0}",
- "{0}가 이 컴퓨터에 없어요": "{0} tidak ada di komputer ini"
+ "{0}가 이 컴퓨터에 없어요": "{0} tidak ada di komputer ini",
+ "로그인 프로그램을 시작하지 못했어요: {0}": "Program login tidak bisa dijalankan: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

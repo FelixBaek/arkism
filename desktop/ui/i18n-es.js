@@ -6374,7 +6374,12 @@
  "이 에이전트는 아직 켜고 끄기를 지원하지 않아요": "Este agente aún no se puede activar ni desactivar",
  "헤더가 필요한 서버는 Codex에 직접 추가해야 해요": "Un servidor que necesita cabeceras hay que añadirlo directamente en Codex",
  "설정 파일을 안전하게 고칠 수 없어서 그대로 두었어요": "El archivo de configuración no se podía cambiar con seguridad, así que se dejó como estaba",
- "이 서버 설정은 TOML로 옮길 수 없어요": "La configuración de este servidor no se puede escribir en TOML"
+ "이 서버 설정은 TOML로 옮길 수 없어요": "La configuración de este servidor no se puede escribir en TOML",
+ "이 에이전트는 앱에서 로그인할 수 없어요. 서버에서 직접 로그인해 주세요": "No puedes iniciar sesión para este agente desde la app. Hazlo directamente en el servidor",
+ "로그인 주소를 받지 못했어요": "No se recibió la dirección de inicio de sesión",
+ "로그인을 끝내지 못했어요": "No se pudo terminar el inicio de sesión",
+ "로그인 창에서 10분 안에 돌아오지 않았어요": "La página de inicio de sesión no volvió en 10 minutos",
+ "로그인 주소가 이 서버로 돌아오지 않아요": "La dirección de inicio de sesión no vuelve a este servidor"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7620,7 +7625,8 @@
  "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "El skill {1} ya está en {0}. Elige la opción de actualizar y vuelve a instalar",
  "{0}에서 아직 켜져 있어요. 먼저 꺼 주세요": "Sigue activado en {0}. Desactívalo primero",
  "설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: {0}": "No se pudo volver a añadir y ahora está desactivado. Pulsa Activar: {0}",
- "{0}가 이 컴퓨터에 없어요": "{0} no está en este equipo"
+ "{0}가 이 컴퓨터에 없어요": "{0} no está en este equipo",
+ "로그인 프로그램을 시작하지 못했어요: {0}": "No se pudo iniciar el programa de inicio de sesión: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

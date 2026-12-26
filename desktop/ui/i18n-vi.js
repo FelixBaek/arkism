@@ -6374,7 +6374,12 @@
  "이 에이전트는 아직 켜고 끄기를 지원하지 않아요": "Agent này chưa thể bật/tắt được",
  "헤더가 필요한 서버는 Codex에 직접 추가해야 해요": "Máy chủ cần header phải được thêm trực tiếp vào Codex",
  "설정 파일을 안전하게 고칠 수 없어서 그대로 두었어요": "Không thể sửa tệp cài đặt một cách an toàn nên đã giữ nguyên",
- "이 서버 설정은 TOML로 옮길 수 없어요": "Không thể chuyển cài đặt của máy chủ này sang TOML"
+ "이 서버 설정은 TOML로 옮길 수 없어요": "Không thể chuyển cài đặt của máy chủ này sang TOML",
+ "이 에이전트는 앱에서 로그인할 수 없어요. 서버에서 직접 로그인해 주세요": "Không thể đăng nhập cho agent này từ ứng dụng. Hãy đăng nhập trực tiếp trên máy chủ",
+ "로그인 주소를 받지 못했어요": "Không nhận được địa chỉ đăng nhập",
+ "로그인을 끝내지 못했어요": "Không hoàn tất được việc đăng nhập",
+ "로그인 창에서 10분 안에 돌아오지 않았어요": "Trang đăng nhập không quay lại trong 10 phút",
+ "로그인 주소가 이 서버로 돌아오지 않아요": "Địa chỉ đăng nhập không quay lại máy chủ này"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7620,7 +7625,8 @@
  "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "Skill {1} đã có trong {0}. Hãy chọn cập nhật rồi cài lại",
  "{0}에서 아직 켜져 있어요. 먼저 꺼 주세요": "Vẫn đang bật trong {0}. Hãy tắt trước",
  "설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: {0}": "Không thêm lại được nên hiện đang tắt. Hãy bấm Bật: {0}",
- "{0}가 이 컴퓨터에 없어요": "{0} không có trên máy tính này"
+ "{0}가 이 컴퓨터에 없어요": "{0} không có trên máy tính này",
+ "로그인 프로그램을 시작하지 못했어요: {0}": "Không khởi động được chương trình đăng nhập: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",
