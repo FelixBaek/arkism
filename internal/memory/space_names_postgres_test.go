@@ -313,9 +313,13 @@ func TestPostgresSpaceRenameKeepsWhatIsBoundToTheName(t *testing.T) {
 	if !sameLevels(e.levelRows(t, colMemories, e.project), before) || len(e.grants(t, renamed)) != 0 {
 		t.Fatal("a refused rename changed something")
 	}
+	// The keys were changed since: what the ones before sealed is sealed with the ones in use.
+	e.svc.WebhookKeyBefore, e.svc.ConnectorKeyBefore = e.svc.WebhookKey, e.svc.ConnectorKey
+	e.svc.WebhookKey, e.svc.ConnectorKey = bytes.Repeat([]byte{4}, 32), bytes.Repeat([]byte{5}, 32)
 	if done, code := e.renameSpace(t, e.owner, e.project, renamed.ProjectID, true); code != 200 || !done.Executed {
 		t.Fatalf("rename = %d %+v", code, done)
 	}
+	e.svc.WebhookKeyBefore, e.svc.ConnectorKeyBefore = nil, nil
 	e.wantNothingLeft(t, e.project)
 	b.check(t, e, renamed, worker)
 }
