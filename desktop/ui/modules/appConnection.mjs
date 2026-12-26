@@ -1,7 +1,7 @@
 // Owns lock and server connections. Dependencies are explicit live ports, never a global scope.
 import { createServerBanner } from "./serverVersion.mjs";
 import { loadFailure } from "./appApi.mjs";
-import { beginWebSignIn, cleanToken, finishWebSignIn, readWebToken, saveWebToken, takeWebSignIn, webSignInProvider } from "./webMode.mjs";
+import { beginWebSignIn, cleanToken, finishWebSignIn, readWebAccount, readWebToken, saveWebToken, takeWebSignIn, webSignInProvider } from "./webMode.mjs";
 
 export function createAppConnection(deps) {
   let appVersion = "";
@@ -36,6 +36,7 @@ export function createAppConnection(deps) {
     deps.generation++;
     deps.state.token = "";
     deps.state.caps = null;
+    leaveAccount();
     deps.forgetAccount?.();
     serverBanner.reset();
     serverBanner.draw();
@@ -263,6 +264,13 @@ export function createAppConnection(deps) {
   // A browser cannot open SSH tunnels: the person pastes an access token instead. It is kept in
   // sessionStorage only and goes out as a Bearer header to this same origin.
   const web = () => !!deps.state.defaults.web;
+  // The user id the server named at an account sign-in. It belongs to this tab's token and is kept beside it only: as the
+  // stored scope it would put the next person on this computer into somebody else's memories.
+  let account = "", typedUser = "";
+  function leaveAccount() {
+    if (account) deps.state.scope = { ...deps.state.scope, user_id: typedUser };
+    account = "";
+  }
 
   function tokenFields() {
     const box = deps.el("div", "ssh-rows");
@@ -278,10 +286,12 @@ export function createAppConnection(deps) {
     const user = row(more, "사용자", "비우면 기본값을 써요.", currentUser === deps.defaults.user_id ? "" : currentUser || "");
     user.placeholder = deps.defaults.user_id;
     more.open = !!(ws.value || project.value || user.value);
+    let named = ""; // the account of the token filled in; another token typed over it has its own
+    token.addEventListener("input", () => { named = ""; });
     return {
       node: box,
-      read: () => ({ token: token.value, workspace_id: ws.value.trim() || "default", project_id: project.value.trim() || "default", user_id: user.value.trim() || deps.defaults.user_id }),
-      fill: (value) => { token.value = value; },
+      read: () => ({ account: named, token: token.value, workspace_id: ws.value.trim() || "default", project_id: project.value.trim() || "default", user_id: user.value.trim() || deps.defaults.user_id }),
+      fill: (value, who = "") => { token.value = value; named = who; },
       focus: () => token.focus()
     };
   }
@@ -292,21 +302,24 @@ export function createAppConnection(deps) {
     deps.state.mode = "remote";
     deps.state.server = location.origin;
     deps.state.token = token;
-    deps.state.scope = { ...deps.defaults, workspace_id: form.workspace_id, project_id: form.project_id, user_id: form.user_id };
+    account = form.account || ""; typedUser = form.user_id;
+    const user = account || typedUser;
+    deps.state.scope = { ...deps.defaults, workspace_id: form.workspace_id, project_id: form.project_id, user_id: user };
     try {
       await open(showHome).catch((err) => {
         // An account that may not act for the owner still reaches what the project shares: no user in the scope.
-        if (err.status !== 403 || form.user_id !== deps.defaults.user_id) throw err;
+        if (err.status !== 403 || user !== deps.defaults.user_id) throw err;
         deps.state.scope = { ...deps.state.scope, user_id: "" };
         return open(showHome);
       });
     } catch (err) {
       deps.state.token = "";
+      leaveAccount();
       saveWebToken(globalThis.sessionStorage, "");
       const f = loadFailure(err);
       throw new Error(f.text ? `${f.title}. ${f.text}` : `${f.title}. 서버 주소와 네트워크를 확인하세요.`, { cause: err });
     }
-    saveWebToken(globalThis.sessionStorage, token);
+    saveWebToken(globalThis.sessionStorage, token, account);
     deps.store("arkism.scope", JSON.stringify({ workspace_id: form.workspace_id, project_id: form.project_id, user_id: form.user_id }));
   }
 
@@ -344,7 +357,7 @@ export function createAppConnection(deps) {
       if (answer.error) throw Object.assign(new Error(answer.error), { status: answer.error });
       const r = await finishWebSignIn(location.origin, answer);
       const scope = deps.state.scope;
-      await webConnect({ token: r.token, workspace_id: r.workspace_id || scope.workspace_id, project_id: r.project_id || scope.project_id, user_id: r.principal_id || scope.user_id }, true); // the server names the account; an older one does not
+      await webConnect({ token: r.token, workspace_id: r.workspace_id || scope.workspace_id, project_id: r.project_id || scope.project_id, user_id: scope.user_id, account: r.principal_id }, true); // the server names the account; an older one does not
     } catch (err) {
       deps.$("#unlock-error").textContent = err.message === "sign_in_failed" || answer.error ? signInErrorText(err.status) : err.message;
       unlocked(false);
@@ -359,7 +372,7 @@ export function createAppConnection(deps) {
     if (answer) return finishSignIn(answer);
     const token = readWebToken(globalThis.sessionStorage);
     if (!token) return;
-    unlockSSH().fill(token);
+    unlockSSH().fill(token, readWebAccount(globalThis.sessionStorage));
     return unlockConnect();
   }
 

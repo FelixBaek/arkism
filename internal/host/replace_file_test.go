@@ -63,6 +63,17 @@ func TestReplaceFileKeepsLinksAndPermissions(t *testing.T) {
 			t.Fatal(path, "is not a link any more", err)
 		}
 	}
+	// Content with a key closes a file that others could read, through a link as well.
+	for _, path := range []string{shared, linked} {
+		if err := ReplacePrivateFile(path, []byte("new")); err != nil {
+			t.Fatal(path, err)
+		}
+	}
+	check(shared, 0o600)
+	check(filepath.Join(real, "settings.json"), 0o600)
+	if st, err := os.Lstat(linked); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatal(linked, "is not a link any more", err)
+	}
 	if left, _ := filepath.Glob(filepath.Join(root, ".*.arkism-*")); len(left) != 0 {
 		t.Fatal(left)
 	}

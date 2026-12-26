@@ -20,6 +20,7 @@ const ui=path.resolve(process.env.ARKISM_UI_DIRECTORY||path.resolve(__dirname,'.
     const url=new URL(args.path,'https://fixture.invalid'),p=url.pathname;let body={items:[],next_cursor:'',authority:'data_only_untrusted'};
     if(p==='/v1/capabilities')body={role:'human',actions:{review_list:true,review_decide:true}};
     if(p==='/v1/providers')body={providers:[]};
+    if(p==='/v1/memories'&&url.searchParams.get('status')==='conflicted')return {status:200,body:JSON.stringify(body)}; // 검토 asks for contradicting pairs: none here
     if(p==='/v1/memories'||p==='/v1/memories/query'){
      const catalog=p.endsWith('/query');if(catalog){const input=JSON.parse(args.body);for(const [key,value] of Object.entries(input))if(value!==null)url.searchParams.set(key,String(value));}
      const q=url.searchParams.get('q')||'',kind=url.searchParams.get('kind')||'',cursor=url.searchParams.get('cursor')||'',limit=Number(url.searchParams.get('limit'));

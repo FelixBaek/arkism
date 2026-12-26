@@ -6,6 +6,7 @@ require("./browser-modules.cjs");
 const dom = require("./crew-dom.cjs");
 
 const UI = path.join(__dirname, "..");
+require("../failure.js"); // the words of a failed request
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 const iso = (min) => new Date(Date.UTC(2026, 9, 20, 9, 0, 0) + min * 60000).toISOString();
 

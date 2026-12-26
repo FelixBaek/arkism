@@ -65,9 +65,12 @@
     return age > 15 ? ["bad", "끊김", `서버 보고가 ${age}분째 없어요`] : null;
   }
 
-  // What 다시 연결 says: the command answers with the new result, and a failure is in that result, not an error.
-  const retryText = (setup) => setupSummary(setup)?.ok ? "에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요."
-    : "다시 연결하지 못했어요. 설정 › 고급 › 진단에서 점검해 보세요.";
+  // What 다시 연결 says. The command answers with the new record: a failure is in that record, not an error.
+  function retryText(rec) {
+    const now = setupSummary(rec);
+    if (!now?.ok) return "다시 연결하지 못했어요. 설정 › 더 보기 › 정보에서 점검해 보세요.";
+    return now.skipped.length ? "아직 연결하지 못한 에이전트가 있어요." : "에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요.";
+  }
   function setupSummary(rec) {
     if (!rec || typeof rec !== "object") return null;
     const list = (v) => (Array.isArray(v) ? v.map(String) : []);
@@ -143,12 +146,8 @@
         const retry = button("다시 연결", "small primary", null, async (e) => {
           const b = e.currentTarget;
           b.disabled = true;
-          try {
-            G.setup = await tauri.invoke("agents_setup_retry");
-            const now = setupSummary(G.setup);
-            notice(now?.ok && !now.skipped.length ? "에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요." : "아직 연결하지 못한 에이전트가 있어요.");
-          }
-          catch (_) { notice("다시 연결하지 못했어요. 설정 › 더 보기 › 정보에서 점검해 보세요."); }
+          try { G.setup = await tauri.invoke("agents_setup_retry"); notice(retryText(G.setup)); }
+          catch (_) { notice(retryText(null)); }
           render(false);
         });
         const parts = [setup.connected.length ? "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요." : "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요."];

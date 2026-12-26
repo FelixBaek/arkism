@@ -65,7 +65,7 @@ func TestInstOpenCodeAndCursorGetTheMCPServerAndUninstallTakesOnlyItOut(t *testi
 
 // An agent that was just installed has no settings file yet, or one without any MCP server.
 func TestInstOpenCodeAndCursorWithoutServersGetTheMCPServer(t *testing.T) {
-	for _, before := range []string{"", "{}", `{"theme": "dark"}`} {
+	for _, before := range []string{"", "{}", `{"theme": "dark"}`, `{"model":"x/y","theme":"dark"}`} {
 		root := instInstallFixture(t)
 		for file, key := range map[string]string{filepath.Join(".config", "opencode", "opencode.json"): "mcp", filepath.Join(".cursor", "mcp.json"): "mcpServers"} {
 			path := filepath.Join(root, file)
@@ -123,6 +123,24 @@ func testInstHermesRoundTrip(t *testing.T, marker, newline string) {
 	}
 	if raw, _ := os.ReadFile(cfg); string(raw) != before {
 		t.Fatalf("not restored:\n%s", raw)
+	}
+
+	// What the user wrote on our entry stays when the program moved; the program and its arguments are ours.
+	mine := "mcp_servers:\n    arkism: # memory\n        # off for now\n        enabled: false\n        command: /old/.config/arkism/arkism\n        args:\n        - windows\n        - mcp\n        - old\n" +
+		"        # one project\n        env:\n            ARKISM_PROJECT: p1\n        timeout: 60\n    web:\n        url: https://example.com/mcp\n"
+	os.WriteFile(cfg, []byte(mine), 0o644)
+	instRun(t, root)
+	kept := lfText(t, cfg)
+	instRun(t, root)
+	servers, err = host.YAMLMCPServers(kept)
+	if ours := servers["arkism"].Def; err != nil || lfText(t, cfg) != kept || ours["command"] != client || !eq(ours["args"], []any{"windows", "mcp", "hermes"}) ||
+		ours["_enabled"] != false || !eq(ours["env"], map[string]any{"ARKISM_PROJECT": "p1"}) || strings.Contains(kept, "old") {
+		t.Fatalf("%v\n%s", err, kept)
+	}
+	for _, line := range []string{"    arkism: # memory\n", "# off for now\n", "# one project\n", "timeout: 60\n"} {
+		if strings.Count(kept, line) != 1 {
+			t.Fatalf("%q lost:\n%s", line, kept)
+		}
 	}
 
 	flow := "mcp_servers: {web: {url: x}}\n"
@@ -255,28 +273,5 @@ func TestUsageReadsHermesDatabase(t *testing.T) {
 	}
 	if got := globAll(dir, glob); len(got) != 1 || filepath.Base(got[0]) != "state.db" {
 		t.Fatal(glob, got)
-	}
-}
-
-// An agent whose config has no server list yet, or no file at all, still gets the entry.
-func TestInstOpenCodeAndCursorWithoutServerListAreConnected(t *testing.T) {
-	for _, tc := range []struct{ dir, file, before, key string }{
-		{".cursor", "mcp.json", "", "mcpServers"},
-		{".cursor", "mcp.json", `{}`, "mcpServers"},
-		{".config/opencode", "opencode.json", "", "mcp"},
-		{".config/opencode", "opencode.json", `{"model":"x/y"}`, "mcp"},
-	} {
-		root := instInstallFixture(t)
-		path := filepath.Join(root, filepath.FromSlash(tc.dir), tc.file)
-		os.MkdirAll(filepath.Dir(path), 0o755)
-		if tc.before != "" {
-			os.WriteFile(path, []byte(tc.before), 0o644)
-		}
-		instRun(t, root)
-		data := instLoad(t, path)
-		servers, _ := data[tc.key].(map[string]any)
-		if servers["arkism"] == nil || strings.Contains(tc.before, "model") && data["model"] != "x/y" {
-			t.Errorf("%s from %q: %v", tc.file, tc.before, data)
-		}
 	}
 }

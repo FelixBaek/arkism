@@ -1,7 +1,7 @@
 // 설정 › 메신저: discord, telegram and slack cards driven through their buttons against a fake API.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./keep.js"); // errorText: a failed request in plain words
+require("./failure.js"); // the words of a failed request
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 
 const doc = createDocument();
@@ -110,7 +110,7 @@ test("connected bot and destinations: change, check, invite, test, disconnect", 
   assert.equal(s.notices.pop(), "보내지 못했어요 (403).");
   testReply = null;
   const tb = btn(v, "시험 보내기"); tb.click(); tb.click(); await flush(); // the second click lands while the first is busy
-  assert.equal(s.notices.pop(), "처리하지 못했어요. 다시 시도해 주세요. (boom)");
+  assert.equal(s.notices.pop(), "처리하지 못했어요 (알 수 없는 문제가 생겼어요).");
   const offs = all(v).filter((b) => b.textContent === "연결 끊기");
   answer = false; offs[0].click(); await flush();
   assert.ok(!s.calls.some(([, b]) => b?.archive));
@@ -154,7 +154,7 @@ test("unsupported servers, failed reads, retry and error texts", async () => {
   const s2 = setup({ "/v1/discord": () => { throw new Error(dErr); }, "/v1/messengers": () => { throw new Error(mErr); } });
   s2.view(); await flush();
   v = s2.view();
-  assert.ok(has(v, "디스코드 상태를 불러오지 못했어요. 다시 시도해 주세요. (down)") && has(v, "연결 상태를 불러오지 못했어요. 다시 시도해 주세요. (offline)"));
+  assert.ok(has(v, "디스코드 상태를 불러오지 못했어요 (알 수 없는 문제가 생겼어요).") && has(v, "연결 상태를 불러오지 못했어요 (알 수 없는 문제가 생겼어요)."));
   btn(v, "다시 불러오기").click(); await flush();
   assert.equal(s2.calls.length, 6); // two loads of discord, messengers and webhooks
   // errText: known codes, and a save failure reloads quietly

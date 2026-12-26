@@ -135,15 +135,16 @@ fs.mkdirSync(output,{recursive:true});
     assert.ok(flowOptions.length>1&&flowOptions.slice(1).every(n=>flowNames.has(n)),"workflow options translated: "+flowOptions);
     assert.equal(await page.locator("dialog[open] .ex-role").innerText(),"UI 시안 정리 · 디자인 검토");
     await page.keyboard.press("Escape");await page.locator("dialog[open]").waitFor({state:"detached"});
-    // a phone: nothing is wider than the screen, every MCP server keeps its name, and 한눈에 is a list
+    // a phone: nothing is wider than the screen, and every MCP server keeps its name
     await page.setViewportSize({width:390,height:844});
-    for(const menu of ["home","memory","skills","mcp"]){
+    for(const menu of ["home","memory","skills","plugin","settings"]){
       await page.locator(`[data-menu="${menu}"]`).click();await page.waitForTimeout(400);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,menu);
-      if(menu==="mcp")assert.ok((await page.locator(".cn-row .cn-row-title").evaluateAll(rows=>rows.map(r=>r.getBoundingClientRect().width))).every(w=>w>120),"a server name is squeezed out");
-      if(menu==="memory"){
-        await page.locator("#controls button",{hasText:/^(한눈에|Overview|At a glance)$/}).click();await page.locator(".ov-wrap.ov-list .ov-card").first().waitFor();
-        assert.ok(await page.locator(".ov-card-name").first().evaluate(n=>n.getBoundingClientRect().height)>=14);
+      if(menu==="plugin"){
+        await page.locator('.area-tab[data-tab="mcp"]').click();await page.waitForTimeout(400);
+        const names=await page.locator(".cn-row .cn-row-title").evaluateAll(rows=>rows.map(r=>r.getBoundingClientRect().width));
+        assert.ok(names.length&&names.every(w=>w>120),"a server name is squeezed out: "+names);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"mcp");
       }
     }
     await page.setViewportSize({width:1440,height:1000});

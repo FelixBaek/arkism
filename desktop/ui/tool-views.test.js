@@ -1,7 +1,7 @@
 // MCP·플러그인 (modules/toolViews.mjs): the list, details, switches, sign-in, reconnect and the add-server dialog.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./keep.js"); // errorText: a failed request in plain words
+require("./failure.js"); // the words of a failed request
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 const mod = import("./modules/toolViews.mjs");
 
@@ -375,9 +375,10 @@ test("login and broken callouts in the detail, and a plugin's contents, remove a
   btn(p, "제거").click(); btn(dialogs(s).at(-1), "제거").click(); await flush();
   answer = new Error("fail");
   btn(p, "제거").click(); btn(dialogs(s).at(-1), "제거").click();
-  await until(() => s.notices.some((x) => x === "요청하지 못했어요. 다시 시도해 주세요. (fail)"));
+  await until(() => s.notices.some((x) => x === "요청하지 못했어요 (알 수 없는 문제가 생겼어요)."));
+  s.notices.length = 0;
   btn(p, "끄기").click(); btn(dialogs(s).at(-1), "끄기").click();
-  await until(() => s.notices.some((x) => /요청하지 못했어요\. .*\(fail\)/.test(x)));
+  await until(() => s.notices.some((x) => x === "요청하지 못했어요 (알 수 없는 문제가 생겼어요)."));
   // A plugin with a note and nothing read yet.
   s.v.toolDetail(tools().plugins[1]);
   const q = s.doc.querySelectorAll(".detail")[3];
@@ -627,7 +628,7 @@ test("add server: presets, method switch, agent picks, validation, sends per age
   const address = (by) => { by("https://mcp.example.com/mcp").value = "https://mcp.notes.example.com/mcp"; };
   let [sent, kd] = await withKey((d, by) => { address(by); by("password").value = " k-1 "; });
   assert.deepEqual(sent, [{ name: "Authorization", value: "Bearer k-1" }]);
-  assert.equal(kd.querySelectorAll(".mcp-warn").length, 0);
+  assert.equal(kd.open, false, "sent, and the window is gone with the key");
   [sent] = await withKey((d, by) => { address(by); by("password").value = "Basic abc"; });
   assert.deepEqual(sent, [{ name: "Authorization", value: "Basic abc" }]);
   [sent] = await withKey((d, by) => { address(by); by("password").value = "k-2"; by("Authorization").value = "X-API-Key"; });
@@ -648,7 +649,7 @@ test("add server: presets, method switch, agent picks, validation, sends per age
   s.v.openAddServer();
   assert.deepEqual(dialogs(s).at(-1).querySelectorAll(".mcp-agent .switch").map((x) => x.getAttribute("aria-checked")), ["false", "false", "false"]);
   delete s.state.data.tools.agents;
-  for (const [f, re] of [["secret_detected", /키나 토큰처럼 보이는 값/], ["boom", /요청하지 못했어요\. .*\(boom\)/]]) {
+  for (const [f, re] of [["secret_detected", /키나 토큰처럼 보이는 값/], ["boom", /요청하지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     fail = f;
     s.v.openAddServer();
     const d3 = dialogs(s).at(-1);
@@ -686,6 +687,31 @@ test("a new server is asked for only at the agents in use", async () => {
   dlg.querySelectorAll("input").find((i) => i.placeholder.startsWith("https")).value = "https://mcp.example.com/mcp";
   await dlg.querySelector("form").fire("submit", { submitter: { value: "ok" }, preventDefault() {} });
   assert.deepEqual(s.calls.filter((c) => c[1]).map((c) => c[1].agent), ["claude_code"]);
+});
+
+test("a typed key goes into its request and is kept nowhere", async () => {
+  const s = await views(), secret = "typed-key-1";
+  const open = () => {
+    s.v.openAddServer();
+    const d = dialogs(s).at(-1), by = (p) => d.querySelectorAll("input").find((i) => i.placeholder === p || i.type === p);
+    return { d, key: () => by("password").value, fill: () => { by("https://mcp.example.com/mcp").value = "https://mcp.notes.example.com/mcp"; by("password").value = secret; },
+      send: () => d.querySelector("form").fire("submit", { submitter: { value: "ok" }, preventDefault() {} }) };
+  };
+  const nowhere = () => {
+    assert.ok(!JSON.stringify(s.state).includes(secret), "not in the page's state");
+    assert.ok(!JSON.stringify([s.notices, s.log, s.watched]).includes(secret), "not in a notice or a redraw");
+    const again = open(); assert.equal(again.key(), "", "the window opened again starts empty"); again.d.close();
+  };
+  const left = open(); left.fill(); left.d.close(); nowhere();
+  const refused = open(); refused.fill();
+  const real = s.deps.request; s.deps.request = async () => { throw new Error("invalid_request"); };
+  await refused.send();
+  assert.equal(refused.d.open, true); assert.equal(refused.key(), secret, "a refused request leaves the form as it was");
+  assert.match(s.notices.at(-1), /키 이름이나 값을 확인해 주세요/);
+  s.deps.request = real; refused.d.close(); nowhere();
+  const sent = open(); sent.fill(); await sent.send();
+  assert.deepEqual(s.calls.filter(([, b]) => b).at(-1)[1].secrets, [{ name: "Authorization", value: `Bearer ${secret}` }]);
+  nowhere();
 });
 
 test("an address without a word of its own still gives a name an agent takes", async () => {

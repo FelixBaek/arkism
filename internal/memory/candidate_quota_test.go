@@ -116,6 +116,10 @@ func TestDailyLimitNeverStopsThePersonInTheApp(t *testing.T) {
 		t.Fatal(got)
 	}
 	f.auth.actors[f.work] = actor("worker-1", "service", true, allVerbs...)
+	// What the user ordered still gets in after the AI used up the day, as often as the limit again.
+	if got := f.capture(f.agent, orderInput("ordered", explicit("The user asked to keep this one.")))[0]; got.Status != "accepted" {
+		t.Fatal("the AI's own notes used up the user's order", got)
+	}
 	for name, token := range map[string]string{"agent": f.agent, "service": f.work} {
 		if got := f.capture(token, app("posing-"+name, "Posing as the app: "+name))[0]; got.Reason != ErrCandidateQuota.Error() {
 			t.Fatal(name, "passed the limit by claiming to be the app", got)
@@ -128,7 +132,7 @@ func TestDailyLimitNeverStopsThePersonInTheApp(t *testing.T) {
 	for i, limit := range []int{1, 0} { // used up, and not configured at all
 		f.svc.CandidateDailyLimit = limit
 		in := app([]string{"typed-1", "typed-2"}[i], []string{"I typed this myself.", "And this one too."}[i])
-		if got := f.capture(f.human, in)[0]; got.Status != "candidate" || got.CandidateID == "" {
+		if got := f.capture(f.human, in)[0]; got.Status != "accepted" || got.MemoryID == "" {
 			t.Fatal("the person was refused with limit", limit, got)
 		}
 	}

@@ -1,7 +1,7 @@
 // 디자인 시스템 라이브러리 (modules/designViews.mjs): grouping, cards, detail, the editor dialog and its saves.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./keep.js"); // errorText: a failed request in plain words
+require("./failure.js"); // the words of a failed request
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 
 function setup({ systems = [], requests = {}, picking = false, pick = false, galleryOpen = false } = {}) {
@@ -166,7 +166,7 @@ test("a bare system detail and a non-link source show only what exists", async (
 test("duplicate and archive failures are explained", async () => {
   const fail = (m) => Object.assign(new Error(m));
   const sys = SYS("a", { title: "Orbit" });
-  for (const [err, re] of [["secret_detected", /비밀값|키나 토큰/], ["invalid_request", /이름과 색/], ["boom", /\(boom\)/]]) {
+  for (const [err, re] of [["secret_detected", /비밀값|키나 토큰/], ["invalid_request", /이름과 색/], ["boom", /\(알 수 없는 문제가 생겼어요\)/]]) {
     const s = await views({ systems: [sys], requests: { "/v1/design_systems": fail(err), "/v1/design_systems/a": fail(err) } });
     s.v.systemDetail(sys);
     const body = s.doc.querySelector(".detail");
@@ -175,7 +175,7 @@ test("duplicate and archive failures are explained", async () => {
     assert.match(s.notices.at(-1), re);
     await body.querySelectorAll(".btn").find((b) => b.textContent === "보관함에서 빼기").click();
     await flush();
-    assert.match(s.notices.at(-1), new RegExp(`처리하지 못했어요\\. .*(\\(${err}\\)|키나 토큰|받지 못하는 내용)`));
+    assert.match(s.notices.at(-1), /^처리하지 못했어요 \([^a-z_]+\)\.$/);
   }
   // An older server: no list to copy into, nothing is sent.
   const s = await views({ systems: [sys] });
@@ -219,7 +219,7 @@ test("editor: new system, color chips, saves and the save errors", async () => {
   assert.equal(s.notices.at(-1), "저장했어요.");
 
   const fail = (m) => new Error(m);
-  for (const [m, re] of [["secret_detected", /키나 토큰/], ["invalid_request", /64개/], ["revision_conflict", /먼저 고쳤어요/], ["x", /\(x\)/]]) {
+  for (const [m, re] of [["secret_detected", /키나 토큰/], ["invalid_request", /64개/], ["revision_conflict", /먼저 고쳤어요/], ["x", /\(알 수 없는 문제가 생겼어요\)/]]) {
     const t = await views({ systems: [saved], requests: { "/v1/design_systems/new1": fail(m) } });
     t.v.openSystemEditor(saved);
     assert.equal(t.doc.querySelector("#ds-dialog-title").textContent, "디자인 시스템 고치기");

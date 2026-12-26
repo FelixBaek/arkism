@@ -11,11 +11,12 @@ import (
 func mcpHome(t *testing.T, claude map[string]any) string {
 	t.Helper()
 	home := t.TempDir()
-	h, st, cs, xs := agentsHome, agentsState, claudeServers, codexServers
-	agentsHome, agentsState = home, filepath.Join(home, "state")
+	h, st, cj, cs, xs := agentsHome, agentsState, claudeJSON, claudeServers, codexServers
+	agentsHome, agentsState, claudeJSON = home, filepath.Join(home, "state"), filepath.Join(home, ".claude.json")
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	claudeServers = func() map[string]any { return claude }
 	codexServers = func() map[string]any { return map[string]any{} }
-	t.Cleanup(func() { agentsHome, agentsState, claudeServers, codexServers = h, st, cs, xs })
+	t.Cleanup(func() { agentsHome, agentsState, claudeJSON, claudeServers, codexServers = h, st, cj, cs, xs })
 	fakeAgentRun(t)
 	return home
 }

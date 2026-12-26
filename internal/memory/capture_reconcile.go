@@ -97,8 +97,13 @@ func reconcileSimilarity(space string) float64 {
 // captureSettle finishes a captured candidate: the write-time reconcile when asked for, then the merge
 // gate and the review queue as before.
 func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInput, scope Scope, cand Record, item CaptureItem) CaptureItem {
-	if reconcileMode(in.Reconcile) == reconcileSync {
-		res := s.reconcileCandidate(ctx, token, scope, cand, in.gateUntil)
+	ordered := userOrder(in, claimBasis(cand))
+	// An order is compared with the saved memories now, or the hook's own copy of the same order would
+	// stay beside it. What the person typed themselves (personGenerators) no model judges away.
+	implied := ordered && in.Reconcile == "" && reconcileMode("") != reconcileSync &&
+		orderRefusal(cand) == "" && !slices.Contains(personGenerators, in.Generator.Model)
+	if implied || reconcileMode(in.Reconcile) == reconcileSync {
+		res := s.reconcileCandidate(ctx, token, scope, cand, in.gateUntil, implied)
 		item.Reconcile = &res
 		switch res.Action {
 		case reconcileNoop:
@@ -109,19 +114,40 @@ func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInp
 			return item
 		}
 	}
+	held := ""
+	if ordered {
+		var ok bool
+		if ok, held = s.activateInstantly(ctx, token, scope, cand, orderRefusal); ok {
+			item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", cand.ID
+			return item
+		}
+	}
 	if s.captureMergeGate(ctx, token, in, scope, cand) {
 		item.Status, item.Reason = "candidate", "merge_proposed"
 		return item
 	}
 	if in.activation == activationInstant {
-		if ok, _ := s.activateInstantly(ctx, token, scope, cand); ok {
+		if ok, _ := s.activateInstantly(ctx, token, scope, cand, instantRefusal); ok {
 			item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", cand.ID
 			return item
 		}
 	}
 	// Authorship describes evidence, not consent to store the extracted wording.
 	item.Status, item.Reason = "candidate", "review_required"
+	if held == orderHeldCredential || held == orderHeldOneTime { // the agent can tell the user why
+		item.Reason += ":" + held
+	}
 	return item
+}
+
+// claimBasis is the basis a captured candidate carries as a tag, "" when none.
+func claimBasis(r Record) string {
+	for _, t := range r.Tags {
+		if b, ok := strings.CutPrefix(t, "basis:"); ok {
+			return b
+		}
+	}
+	return ""
 }
 
 // reconciler is one claim's write-time decision in progress: a one-item dream run under the caller.
@@ -129,12 +155,15 @@ type reconciler struct {
 	d     *dreamer
 	actor Decision
 	cand  Record
+	// implied: nobody asked for the comparison (an order to remember), so on a person's credential too
+	// it retires nothing a person wrote.
+	implied bool
 }
 
 // reconcileCandidate decides cand against its scope's active memories and applies the decision. The
 // decision ends at MEMORY_RECONCILE_TIMEOUT, and never after until (the capture request's gate budget),
 // so a request with many claims stays bounded too.
-func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Scope, cand Record, until time.Time) ReconcileResult {
+func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Scope, cand Record, until time.Time, implied bool) ReconcileResult {
 	actor, ok := ctx.Value(requestActorKey{}).(Decision)
 	if !ok || s.Repo == nil || cand.Status != "candidate" || cand.Kind == "lesson" || cand.ConflictID != "" {
 		return reconcileAdded("not_eligible")
@@ -152,7 +181,7 @@ func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Sc
 	set.items = 1
 	d := &dreamer{s: s, token: token, scope: scope, set: set, run: run, known: map[string]int64{}, runID: "dream-run-" + ID(),
 		deadline: deadline, principal: actor.PrincipalID, role: actor.Role, reconcile: true}
-	r := &reconciler{d: d, actor: actor, cand: cand}
+	r := &reconciler{d: d, actor: actor, cand: cand, implied: implied}
 	decideCtx, cancel := context.WithDeadline(ctx, d.deadline)
 	res, confidence := r.decide(decideCtx)
 	cancel()
@@ -399,7 +428,7 @@ func (r *reconciler) refusal(ctx context.Context, res ReconcileResult, confidenc
 	if confidence < floor {
 		return "low_confidence"
 	}
-	if res.Action == reconcileNoop || r.actor.Role == roleHuman {
+	if res.Action == reconcileNoop || r.actor.Role == roleHuman && !r.implied {
 		return ""
 	}
 	for _, id := range res.TargetIDs {

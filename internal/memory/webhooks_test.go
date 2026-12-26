@@ -755,7 +755,7 @@ func TestWebhookKeyDerivedFromTheArchiveKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = f.svc.WorkOnce(testCtx, f.work)
+		_ = f.sendWebhook()
 		for _, d := range f.deliveries(v.ID) {
 			if d.ID == queued.ID {
 				return d

@@ -130,3 +130,32 @@ func TestMCPAddKeyValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// ARKISM_AUDIT_BODIES records requests and answers. A key somebody types looks like any other text, so a
+// route that carries one is left out altogether.
+func TestMCPAddKeyIsInNoRecordedBody(t *testing.T) {
+	f := newFixture(t)
+	f.svc.AuditBodies = true
+	h, runner, key := Handler(f.svc), f.runner(), "plain words as a key"
+	call := func(token, method, path string, body any) string {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest(method, path, strings.NewReader(string(raw)))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		if h.ServeHTTP(w, r); w.Code != 200 {
+			t.Fatal(method, path, w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	call(f.human, "POST", "/v1/agent_tools/requests", AgentToolSwitch{Scope: scopeA, Agent: "codex", Kind: "mcp_add", Name: "notes", Enabled: true,
+		URL: "https://mcp.example.com/mcp", Secrets: []AgentToolSecret{{Name: "X-API-Key", Value: key}}})
+	if got := call(runner, "GET", "/v1/agent_tools/handoff?workspace_id="+scopeA.WorkspaceID+"&project_id="+scopeA.ProjectID, nil); !strings.Contains(got, key) {
+		t.Fatal("not handed out", got)
+	}
+	rows, _ := json.Marshal(f.repo.rows("audit_events"))
+	if strings.Contains(string(rows), key) || !strings.Contains(string(rows), "agent_tools") {
+		t.Fatal("audit rows of the key", string(rows))
+	}
+}

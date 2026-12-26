@@ -122,7 +122,7 @@ func TestContextBudgetWorkBounds(t *testing.T) {
 	for _, text := range []string{strings.Repeat("가", 64000), strings.Repeat("a", 64000), strings.Repeat(" ", 64000)} {
 		out := ContextBundle{Items: []Hit{{Text: text}, {ID: "short", Text: "short fact"}}, Explain: &RecallExplain{}}
 		e := packContext(testCtx, &out, 64000, "o200k_base")
-		if e != nil || len(out.Items) != 1 || out.Items[0].ID != "short" || out.Explain.Dropped["unmeasurable_text"] != 1 || out.budgetDropped != 0 {
+		if e != nil || len(out.Items) != 1 || out.Items[0].ID != "short" || out.Explain.Dropped["unmeasurable_text"] != 1 || out.BudgetDropped != 0 {
 			t.Fatal("one unbroken text must cost only itself", len(out.Items), out.Explain.Dropped, e)
 		}
 	}

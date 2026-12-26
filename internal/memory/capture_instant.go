@@ -7,6 +7,9 @@ package memory
 // not instruction-like, not a lesson or a progress log, and no extractor risk call above low. Everything
 // else follows the normal dream path, unchanged.
 //
+// What the user told an agent to remember (userOrder) is activated the same way in every space, whatever
+// its setting: the order is the user's own decision to keep it, so only what orderRefusal names waits.
+//
 // The activation goes through the dream's own review path as a one-item dream run with trigger
 // "instant" (like a write-time reconcile, capture_reconcile.go): the same approval checks (secrets,
 // defense rules, transition grants), audit, and a logged change with reason "instant (undo window)".
@@ -25,6 +28,8 @@ import (
 	"os"
 	"slices"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 const (
@@ -96,14 +101,46 @@ func instantRefusal(cand Record) string {
 	return ""
 }
 
+// userOrder: the user told the agent to remember this (event explicit_remember, basis explicit_user).
+// The agent vouches for it, as it does for the basis; a hook has matched the user's own message.
+func userOrder(in CaptureInput, basis string) bool {
+	return !in.Automated && in.Event.Type == "explicit_remember" && basis == "explicit_user"
+}
+
+// orderRefusal is why a claim the user ordered to be remembered still waits for review ("" when it
+// does not). Personal data, a lesson or a standing rule is kept: the user asked for it. A credential,
+// a text that reads like an order to the AI (it may come from a page the agent read), a permission
+// for this one time, and a claim a person took back or the classifier found at odds with another are not.
+func orderRefusal(cand Record) string {
+	switch {
+	case cand.Status != "candidate" || cand.ConflictID != "":
+		return "not_candidate"
+	case cand.Sensitivity == "restricted" || hasPrivateMarker(cand.Text) || containsSecret(cand.Text) || secretscan.StatedCredential(cand.Text):
+		return orderHeldCredential
+	case oneTimePermission(cand.Kind, cand.Text):
+		return orderHeldOneTime
+	case slices.Contains(cand.Tags, "review:instruction_like") || slices.Contains(cand.Tags, dreamUndoneTag),
+		cand.Classification != nil && cand.Classification.Relation != "", ruleOf(cand) != "" && !statedByUser(cand):
+		return "needs_review"
+	}
+	return ""
+}
+
+// The refusals of an order that its answer names, as review_required:<reason>.
+const (
+	orderHeldCredential = "credential"
+	orderHeldOneTime    = "one_time_permission"
+)
+
 // activateInstantly approves cand now as a one-item dream run with trigger instant, under the
 // caller or the service (instantDreamer), and reports whether it did and, when not, why.
-func (s *Service) activateInstantly(ctx context.Context, token string, scope Scope, cand Record) (bool, string) {
+// refusal is the rule that applies: instantRefusal, or orderRefusal for what the user ordered.
+func (s *Service) activateInstantly(ctx context.Context, token string, scope Scope, cand Record, refusal func(Record) string) (bool, string) {
 	actor, ok := ctx.Value(requestActorKey{}).(Decision)
 	if !ok || s.Repo == nil {
 		return false, "not_eligible"
 	}
-	if reason := instantRefusal(cand); reason != "" {
+	if reason := refusal(cand); reason != "" {
 		return false, reason
 	}
 	ctx, d, ok := s.instantDreamer(ctx, token, scope, actor, cand)
@@ -140,13 +177,15 @@ func (s *Service) newInstantDreamer(token string, scope Scope, who Decision, can
 // instantDreamer picks who makes the activation. A caller that holds the transition grants makes it
 // itself, as before. A caller that may only write candidates in this space (an API key or an OAuth
 // write grant) has it made by the service principal (ActivationToken), because the space's owner chose
-// instant activation and instantRefusal already called the claim low risk and the user's own. That
+// instant activation and instantRefusal already called the claim low risk and the user's own, or
+// because the user ordered this one claim to be remembered and orderRefusal let it pass. That
 // service authority covers only this one claim: the caller gains no grant and still cannot approve or
 // transition anything else. The returned context acts as the service, detached from the caller's
 // request identity and bound to the service's database session.
 func (s *Service) instantDreamer(ctx context.Context, token string, scope Scope, actor Decision, cand Record) (context.Context, *dreamer, bool) {
 	d := s.newInstantDreamer(token, scope, actor, cand)
-	if (&reconciler{d: d, actor: actor, cand: cand}).permitted(ctx) {
+	// An agent's approval adopts no standing rule (ruleDirective), so a rule is left to the service.
+	if (ruleOf(cand) == "" || actor.Role != roleAgent) && (&reconciler{d: d, actor: actor, cand: cand}).permitted(ctx) {
 		return ctx, d, true
 	}
 	if s.ActivationToken == "" || s.ActivationToken == token || cand.CreatedBy != actor.PrincipalID {
@@ -160,7 +199,7 @@ func (s *Service) instantDreamer(ctx context.Context, token string, scope Scope,
 	if err != nil || who.Role != roleService {
 		return ctx, nil, false
 	}
-	svcCtx = bindRequestActor(svcCtx, who)
+	svcCtx = context.WithValue(bindRequestActor(svcCtx, who), dreamRunKey{}, instantRunID(cand.ID))
 	d = s.newInstantDreamer(s.ActivationToken, scope, who, cand)
 	if !(&reconciler{d: d, actor: who, cand: cand}).permitted(svcCtx) {
 		return ctx, nil, false

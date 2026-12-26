@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from update_api_contracts import Schemas, unique_keys
+from update_api_contracts import Schemas, check_request_fields, fill_request_bodies, unique_keys
 
 
 class UniqueKeysTest(unittest.TestCase):

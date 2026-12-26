@@ -63,30 +63,34 @@ func TestGoogleLoginIsAllOrNothing(t *testing.T) {
 // A start-up failure names the setting or the step, never a value or a connection string.
 func TestDaemonFailureNamesTheCauseWithoutValues(t *testing.T) {
 	const dsn = "postgres://user:hunter2@db/arkism"
+	directory := func(err error) error {
+		return during("the file directory", err, "MEMORY_BLOB_DIRECTORY", "MEMORY_WORKER_TOKEN")
+	}
 	for want, err := range map[string]error{
-		"check this setting: MEMORY_VECTOR_MAX_DISTANCE must be a cosine distance in (0,2)":                             errors.New("MEMORY_VECTOR_MAX_DISTANCE must be a cosine distance in (0,2)"),
-		"check this setting: TEI_MAX_BATCH":                                                                             fmt.Errorf("TEI_MAX_BATCH: %w", memory.ErrInvalid),
-		"check this setting: MEMORY_OIDC_REDIRECT_URIS":                                                                 fmt.Errorf("MEMORY_OIDC_REDIRECT_URIS: %q is not https", dsn),
-		"check this setting: ARKISM_WEB_UI_DIR":                                                                         fmt.Errorf("ARKISM_WEB_UI_DIR %q is not a built UI", dsn),
-		"check this setting: MEMORY_DATABASE_URL":                                                                       errors.New("env MEMORY_DATABASE_URL=" + dsn),
-		"database schema history incomplete; run --init-db with the migration owner":                                    fmt.Errorf("%s: database schema history incomplete; run --init-db with the migration owner: %w", dsn, memory.ErrUnavailable),
-		"database schema migration 22 failed (SQLSTATE 42501)":                                                          fmt.Errorf("database schema migration 22 failed (SQLSTATE 42501): %w", memory.ErrUnavailable),
-		"the database in MEMORY_DATABASE_URL does not answer or refuses the login (raw errors suppressed)":              daemonStepError{"the database in MEMORY_DATABASE_URL does not answer or refuses the login", errors.New(dsn)},
-		"the token in MEMORY_WORKER_TOKEN is missing, wrong, revoked or expired":                                        startupError(memory.ErrUnavailable),
-		"a file or folder named in the settings":                                                                        startupError(&fs.PathError{Op: "open", Path: dsn, Err: fs.ErrNotExist}),
-		"a setting is not valid, or the folder in MEMORY_BLOB_DIRECTORY is open to other users (raw errors suppressed)": startupError(memory.ErrInvalid),
-		"configuration or dependency failure (raw errors suppressed)":                                                   errors.New(dsn),
+		"configuration or dependency failure; check MEMORY_VECTOR_MAX_DISTANCE":                                   errors.New("MEMORY_VECTOR_MAX_DISTANCE must be a cosine distance in (0,2)"),
+		"configuration or dependency failure: a value is missing or not allowed; check TEI_MAX_BATCH":             fmt.Errorf("TEI_MAX_BATCH: %w", memory.ErrInvalid),
+		"configuration or dependency failure; check MEMORY_OIDC_REDIRECT_URIS":                                    fmt.Errorf("MEMORY_OIDC_REDIRECT_URIS: %q is not https", dsn),
+		"the web screens; check ARKISM_WEB_UI_DIR":                                                                during("the web screens", fmt.Errorf("ARKISM_WEB_UI_DIR %q is not a built UI", dsn)),
+		"configuration or dependency failure; check MEMORY_DATABASE_URL":                                          errors.New("env MEMORY_DATABASE_URL=" + dsn),
+		"database schema history incomplete; run --init-db with the migration owner":                              fmt.Errorf("%s: %w", dsn, &memory.StoreProblem{Problem: "database schema history incomplete; run --init-db with the migration owner"}),
+		"database schema migration 22 failed (SQLSTATE 42501)":                                                    during("the database schema", &memory.StoreProblem{Problem: "database schema migration 22 failed (SQLSTATE 42501)"}, "MEMORY_DATABASE_URL"),
+		"the database; check MEMORY_DATABASE_URL (raw errors suppressed)":                                         during("the database", errors.New(dsn), "MEMORY_DATABASE_URL"),
+		"the file directory: something it depends on did not answer as expected; check MEMORY_BLOB_DIRECTORY":     directory(memory.ErrUnavailable),
+		"the file directory: the token is missing, wrong, replaced or expired (it lasts at most 90 days)":         directory(memory.ErrDenied),
+		"the file directory: the file or directory does not exist; check MEMORY_BLOB_DIRECTORY":                   directory(&fs.PathError{Op: "open", Path: dsn, Err: fs.ErrNotExist}),
+		"the file directory: a value is missing or not allowed; check MEMORY_BLOB_DIRECTORY, MEMORY_WORKER_TOKEN": directory(memory.ErrInvalid),
+		"configuration or dependency failure (raw errors suppressed)":                                             errors.New(dsn),
 	} {
 		got := daemonFailureMessage(err)
 		if !strings.HasPrefix(got, "memoryd stopped: "+want) || strings.Contains(got, "hunter2") || strings.Contains(got, "://") {
 			t.Errorf("%v:\n got %q\nwant %q", err, got, want)
 		}
 	}
-	if !errors.Is(startupError(memory.ErrDenied), memory.ErrDenied) {
+	if !errors.Is(directory(memory.ErrDenied), memory.ErrDenied) {
 		t.Error("the step hides the cause")
 	}
 	_, err := net.Listen("tcp", "127.0.0.1:99999")
-	if got := daemonFailureMessage(err); !strings.Contains(got, "--listen") {
+	if got := daemonFailureMessage(during("the listen address", err, "-listen")); !strings.Contains(got, "it is not an address such as 127.0.0.1:8091; check -listen") {
 		t.Errorf("listen: %q", got)
 	}
 }

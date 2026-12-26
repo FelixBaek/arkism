@@ -76,9 +76,11 @@ type Engine struct {
 	mu     sync.Mutex
 	crew   map[string]CrewItem
 	active map[string]bool
-	fired  map[string]*firing // schedules, by workflow ID; only FireSchedules touches it and plans
-	plans  map[Trigger]plan
-	wg     sync.WaitGroup
+	// stepMeetings: meetings a workflow step holds, or left open when it ended.
+	stepMeetings map[string]stepMeeting
+	fired        map[string]*firing // schedules, by workflow ID; only FireSchedules touches it and plans
+	plans        map[Trigger]plan
+	wg           sync.WaitGroup
 	// Tests may shorten these intervals; production uses 3 s polls and 20 s renewals.
 	flowPollInterval  time.Duration
 	flowRenewInterval time.Duration
@@ -533,7 +535,10 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 		case "revision_conflict":
 			fresh, gerr := x.e.Store.GetRun(ctx, x.run.ID)
 			if gerr != nil {
-				return gerr
+				if wait, gerr = awaitStore(ctx, wait, gerr); gerr != nil {
+					return gerr
+				}
+				continue // the write is refused again, and the run read again
 			}
 			if terminal(fresh.State.Status) {
 				return errStopped
@@ -566,22 +571,28 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 			}
 			refused++
 		default:
-			// A network error or a 5xx: wait and try again, so a short server
-			// outage does not leave the run "running" with nothing driving it.
 			// shortcut: about 4 minutes in all; a longer outage needs an engine restart.
-			var ae *APIError
-			if errors.As(err, &ae) && ae.Status < 500 {
+			if wait, err = awaitStore(ctx, wait, err); err != nil {
 				return err
 			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(wait):
-			}
-			wait = min(2*wait, time.Minute)
 		}
 	}
 	return fmt.Errorf("save run %s: gave up", x.run.ID)
+}
+
+// awaitStore pauses before the next try of a save and returns the pause after it, so a short server outage does not
+// leave the run "running" with nothing driving it. A refusal that stays is returned at once.
+func awaitStore(ctx context.Context, wait time.Duration, err error) (time.Duration, error) {
+	var refused *APIError
+	if errors.As(err, &refused) && !transient(err) {
+		return 0, err
+	}
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-time.After(wait):
+	}
+	return min(2*wait, time.Minute), nil
 }
 
 // dropOutputs clears the outputs the server has not taken yet, or all of them

@@ -35,6 +35,8 @@ type ImportSkillInput struct {
 	Compatibility map[string]string `json:"compatibility,omitempty"`
 	// SecurityCheck is what the importer's own scan of the folder found (skill_hold.go).
 	SecurityCheck *SkillSecurityCheck `json:"security_check,omitempty"`
+	// Memories are the approved memories a person wrote this text from (skill_from_memories.go).
+	Memories []Ref `json:"memories,omitempty"`
 }
 
 type ImportSkillResult struct {

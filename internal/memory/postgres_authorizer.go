@@ -29,12 +29,12 @@ func (a *PostgresAuthorizer) CheckToken(ctx context.Context, token string) error
 	if strings.TrimSpace(token) == "" {
 		return ErrDenied
 	}
-	var known bool
-	if err := a.store.q().QueryRow(ContextWithPostgresToken(ctx, token), `SELECT EXISTS(SELECT 1 FROM authorize_principal('','',''))`).Scan(&known); err != nil {
+	known, err := a.store.knownToken(ctx, token)
+	if err != nil {
 		return ErrUnavailable
 	}
 	if !known {
-		return ErrDenied
+		return errTokenUnknown
 	}
 	return nil
 }

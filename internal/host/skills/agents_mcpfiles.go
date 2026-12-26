@@ -25,6 +25,13 @@ type mcpFileDef struct {
 	raw   string         // the entry exactly as written in the file
 }
 
+// kept is the entry for the stash: the definition, and the text that puts it back as it was.
+func (d mcpFileDef) kept() map[string]any {
+	entry := copyExcept(d.canon)
+	entry["_raw"] = d.raw
+	return entry
+}
+
 type mcpFileAgent struct {
 	id, name   string
 	home, file string                   // relative to agentsHome
@@ -206,7 +213,15 @@ func (a mcpFileAgent) addNew(name string, d map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return host.ReplaceFile(a.filePath(), []byte(out))
+	return a.save(out, hasKeys(d))
+}
+
+// save puts the edited config in place; one that gets keys from elsewhere is for its owner only from then on.
+func (a mcpFileAgent) save(text string, newKeys bool) error {
+	if newKeys {
+		return host.ReplacePrivateFile(a.filePath(), []byte(text))
+	}
+	return host.ReplaceFile(a.filePath(), []byte(text))
 }
 
 // switchMCP turns name off (stash, then remove) or on (restore) in this agent's config file.
@@ -230,16 +245,11 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 		if err != nil {
 			return err
 		}
-		entry := map[string]any{}
-		for k, v := range cur.canon {
-			entry[k] = v
-		}
-		entry["_raw"] = cur.raw
-		stashFor(stash, a.id)[name] = entry
+		stashFor(stash, a.id)[name] = cur.kept()
 		if err := saveStash(stash); err != nil {
 			return err
 		}
-		return host.ReplaceFile(a.filePath(), []byte(out))
+		return a.save(out, false)
 	}
 	if has {
 		return a.ownSwitchOn(text, name, cur)
@@ -266,8 +276,42 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 			return err
 		}
 	}
-	if err := host.ReplaceFile(a.filePath(), []byte(out)); err != nil {
+	if err := a.save(out, !own && hasKeys(d)); err != nil {
 		return err
+	}
+	delete(orMap(stash[a.id]), name)
+	return saveStash(stash)
+}
+
+// restartMCP takes name's entry out of this agent's config file and puts it back as it was. Both texts are made before
+// one is written: a file that would not take the entry back is left alone, and the server stays on.
+func (a mcpFileAgent) restartMCP(name string, stash map[string]any) error {
+	text, _, defs, err := a.load()
+	if err != nil {
+		return errMCPLayout
+	}
+	cur, has := defs[name]
+	if !has { // off, or taken out by a sync that was stopped halfway
+		return switchBackOn(a.switchMCP, a.id, name, stash)
+	}
+	out, err := a.remove(text, name)
+	if err != nil {
+		return err
+	}
+	back, err := a.add(out, name, cur.kept(), true)
+	if err != nil {
+		return err
+	}
+	stashFor(stash, a.id)[name] = cur.kept()
+	if err := saveStash(stash); err != nil {
+		return err
+	}
+	forgetServer(name)
+	if err := a.save(out, false); err != nil {
+		return err
+	}
+	if err := a.save(back, false); err != nil {
+		return stillOff(err)
 	}
 	delete(orMap(stash[a.id]), name)
 	return saveStash(stash)
@@ -293,7 +337,7 @@ func (a mcpFileAgent) ownSwitchOn(text, name string, cur mcpFileDef) error {
 	if text, err = jsonAddServer(text, a.path, name, entry); err != nil {
 		return err
 	}
-	return host.ReplaceFile(a.filePath(), []byte(text))
+	return a.save(text, false)
 }
 
 // fileAgentServers is each file-edited agent's servers in Claude's shape.

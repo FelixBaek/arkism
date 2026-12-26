@@ -288,7 +288,7 @@ func TestSpaceExtractionDisabledAndVerbatim(t *testing.T) {
 	}
 	in := captureInput(scopeA, "evt-remember", explicit("prefer tabs"))
 	in.Event.Type = "explicit_remember"
-	if items = f.capture(f.human, in); items[0].Status != "candidate" {
+	if items = f.capture(f.human, in); items[0].Status != "accepted" {
 		t.Fatalf("explicit remember = %+v", items)
 	}
 	if _, err := f.svc.ExtractPreview(testCtx, f.human, ExtractPreviewInput{Scope: scopeA, Text: extractKoreanSource}); !errors.Is(err, ErrExtractionDisabled) || len(llm.prompts) != 0 {

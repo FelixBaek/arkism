@@ -12,39 +12,24 @@
 # The API, the worker and the remote MCP share the embed service's network, so they reach the model
 # and the API on localhost: memoryd sends memory text over plain HTTP only to a loopback address, and
 # in public mode only loopback counts as local. Text leaves the host only for a hosted model you set up
-# (SKILL_LLM_*).
+# (SKILL_LLM_* in server.env).
 name: arkism
 x-embedding: &embedding
   MEMORY_EMBEDDER: ${ARKISM_EMBEDDER:-ollama}
   MEMORY_SEMANTIC_RETRIEVAL: "1"
   OLLAMA_ENDPOINT_URL: http://127.0.0.1:11434
   OLLAMA_MODEL: qwen3-embedding:0.6b
-  # A key of your own for encrypted spaces, and the one before it while you change it (guide/server.md). The
-  # API and the worker need the same ones.
-  MEMORY_KEK: ${MEMORY_KEK:-}
-  MEMORY_KEK_PREVIOUS: ${MEMORY_KEK_PREVIOUS:-}
   # AI-written memory candidates per day, assistant API remembers included (the desktop app uses 50).
   # 0 refuses them all.
   MEMORY_CANDIDATE_DAILY_LIMIT: ${MEMORY_CANDIDATE_DAILY_LIMIT:-50}
-  # Calls one space may make a day to a server model you set up (guide/server.md).
-  MEMORY_MODEL_DAILY_LIMIT: ${MEMORY_MODEL_DAILY_LIMIT:-40}
-  # That model: a hosted one, or one the embed service below runs. Empty: none.
-  SKILL_LLM_PRESET: ${SKILL_LLM_PRESET:-}
-  SKILL_LLM_BASE_URL: ${SKILL_LLM_BASE_URL:-}
-  SKILL_LLM_ENDPOINT_URL: ${SKILL_LLM_ENDPOINT_URL:-}
-  SKILL_LLM_PROTOCOL: ${SKILL_LLM_PROTOCOL:-}
-  SKILL_LLM_MODEL: ${SKILL_LLM_MODEL:-}
-  SKILL_LLM_API_KEY: ${SKILL_LLM_API_KEY:-}
-  ARKISM_WIKI: ${ARKISM_WIKI:-}
-  # Google Drive, Notion and Gmail (guide/connectors.md).
-  ARKISM_CONNECTOR_REDIRECT_URL: ${ARKISM_CONNECTOR_REDIRECT_URL:-}
-  ARKISM_GOOGLE_CLIENT_ID: ${ARKISM_GOOGLE_CLIENT_ID:-}
-  ARKISM_GOOGLE_CLIENT_SECRET: ${ARKISM_GOOGLE_CLIENT_SECRET:-}
-  ARKISM_NOTION_CLIENT_ID: ${ARKISM_NOTION_CLIENT_ID:-}
-  ARKISM_NOTION_CLIENT_SECRET: ${ARKISM_NOTION_CLIENT_SECRET:-}
-  MEMORY_CONNECTOR_SYNC: ${MEMORY_CONNECTOR_SYNC:-}
-  # The calendar of a space that sets no time zone ("yesterday", daily limits). Empty means Asia/Seoul.
-  TZ: ${TZ:-}
+# Any other setting of guide/server.md (server model, connected services, days to keep access records, ...)
+# goes in server.env, a file of its own so that the database and tunnel secrets in .env do not reach the
+# server. A name set under `environment` below wins over the file.
+x-server-env: &server-env
+  - {path: server.env, required: false}
+x-oauth: &oauth # both processes need the same two (docs/guides/remote-mcp.md)
+  ARKISM_MCP_OAUTH: ${ARKISM_MCP_OAUTH:-off}
+  ARKISM_PUBLIC_URL: ${ARKISM_PUBLIC_URL:-}
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -59,7 +44,8 @@ services:
   embed:
     # The same embedding model the desktop app uses. The first start downloads it (about 640 MB).
     # The API, the worker and the remote MCP are cut off when this container ends, because they share its network.
-    # So a model server that stops and a download that fails are tried again in here.
+    # So a model server that stops and a download that fails are tried again in here. With ARKISM_EMBEDDER=none
+    # nothing is downloaded; the service stays for its network and ports.
     image: ollama/ollama:0.40.22
     entrypoint:
       - /bin/sh
@@ -68,9 +54,11 @@ services:
         trap 'exit 0' TERM
         while :; do ollama serve; sleep 2; done &
         until ollama list >/dev/null 2>&1; do sleep 1; done
-        until ollama show qwen3-embedding:0.6b >/dev/null 2>&1 || ollama pull qwen3-embedding:0.6b; do sleep 10; done
+        [ "$$ARKISM_EMBEDDER" = none ] ||
+          until ollama show qwen3-embedding:0.6b >/dev/null 2>&1 || ollama pull qwen3-embedding:0.6b; do sleep 10; done
         wait
     environment:
+      ARKISM_EMBEDDER: ${ARKISM_EMBEDDER:-ollama}
       # Keep the model in memory (about 1.2 GB). Ollama drops it after 5 idle minutes by default, and the next
       # search, the one a new agent session waits for, then takes 2 to 3 seconds instead of a tenth.
       OLLAMA_KEEP_ALIVE: ${ARKISM_EMBED_KEEP_ALIVE:--1}
@@ -125,19 +113,16 @@ services:
     env_file: *server-env
     environment:
       <<: *embedding
-      MEMORY_PRIVACY_NO_BACKUPS: ${MEMORY_PRIVACY_NO_BACKUPS:-}
     volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped
   retention:
-    # Deletes access records (audit events) and model call and search traces older than these days, once a
-    # day; 0 keeps them all. Memories and their sources are never touched.
+    # Deletes access records (audit events) and model call and search traces older than 30 days, once a day.
+    # MEMORY_AUDIT_RETENTION_DAYS, ARKISM_LLM_TRACE_RETENTION_DAYS and ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS in
+    # server.env set other days; 0 keeps them all. Memories and their sources are never touched.
     image: arkism-server
-    command: retention
-    environment:
-      MEMORY_AUDIT_RETENTION_DAYS: ${MEMORY_AUDIT_RETENTION_DAYS:-30}
-      ARKISM_LLM_TRACE_RETENTION_DAYS: ${ARKISM_LLM_TRACE_RETENTION_DAYS:-30}
-      ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS: ${ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS:-30}
+    command: [retention, daily]
+    env_file: *server-env
     volumes: [secrets:/var/lib/arkism/secrets]
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped

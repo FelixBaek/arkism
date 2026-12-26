@@ -164,6 +164,23 @@ func TestProfileReplyStaysNearTheBudget(t *testing.T) {
 	}
 }
 
+// One long memory at the top does not empty its section.
+func TestProfileSkipsAnItemThatDoesNotFit(t *testing.T) {
+	f := newFixture(t)
+	for i := range 5 {
+		f.profileMemory(t, CreateInput{Kind: "decision", Text: fmt.Sprintf("short decision %d", i), Tags: []string{"repo:arkism"}})
+	}
+	long := f.profileMemory(t, CreateInput{Kind: "decision", Text: strings.Repeat("긴 설명 문장입니다 ", 40), Tags: []string{"repo:arkism"}})
+	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, MaxTokens: 100, IncludeSections: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec := profileSectionOf(p, "projects")
+	if sec == nil || len(sec.Items) != 5 || slices.Contains(profileIDs(sec), long.ID) || p.Omitted != 1 || p.Tokens > 100 {
+		t.Fatalf("the long memory took the section with it: %d tokens, %d omitted, %+v", p.Tokens, p.Omitted, sec)
+	}
+}
+
 func TestProfileRespectsPrivacyReachAndScope(t *testing.T) {
 	f := newFixture(t)
 	private := f.profileMemory(t, CreateInput{Kind: "user", Text: "Has a private hobby", Sensitivity: "private"})

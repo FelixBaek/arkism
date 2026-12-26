@@ -21,6 +21,16 @@ func aiWritten(role string, in CreateInput) bool {
 	return requiresGenerator(role, "memory_candidates") || in.Generator != nil && !slices.Contains(personGenerators, in.Generator.Model)
 }
 
+// candidateLimit is the day's limit that applies to a new candidate. What the user ordered to be
+// remembered may use as much again: a day in which the AI noticed a lot must not refuse the user's own
+// words, and an agent that calls everything an order is still stopped.
+func candidateLimit(limit int, r Record) int {
+	if slices.Contains(r.Tags, "event:explicit_remember") && claimBasis(r) == "explicit_user" {
+		return min(2*limit, 100000)
+	}
+	return limit
+}
+
 func reserveCandidate(ctx context.Context, tx Tx, scope Scope, accepted time.Time, limit int) error {
 	if limit < 1 || limit > 100000 {
 		return ErrUnavailable

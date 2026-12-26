@@ -66,7 +66,7 @@ func daemonFailureMessage(err error) string {
 	return message + " (raw errors suppressed)"
 }
 
-var settingName = regexp.MustCompile(`\b(?:ARKISM|MEMORY|SKILL_LLM|TEI|OLLAMA|GEMINI)(?:_[A-Z0-9]+)+\b`)
+var settingName = regexp.MustCompile(`\b(?:ARKISM|MEMORY|SKILL_LLM|TEI|OLLAMA|GEMINI|JEV)(?:_[A-Z0-9]+)+\b`)
 
 // settingNames are the memoryd variables an error's text mentions.
 func settingNames(err error) []string {
@@ -91,7 +91,7 @@ func failureReason(err error) string {
 		{fs.ErrPermission, "permission denied"},
 		{fs.ErrNotExist, "the file or directory does not exist"},
 		{context.DeadlineExceeded, "no answer within the time limit"},
-		{memory.ErrDenied, "the token is not accepted or has no permission for this"},
+		{memory.ErrDenied, "the token is missing, wrong, replaced or expired (it lasts at most 90 days), or has no permission for this"},
 		{memory.ErrInvalid, "a value is missing or not allowed"},
 		{memory.ErrUnavailable, "something it depends on did not answer as expected"},
 	} {

@@ -27,7 +27,7 @@ func stubToolLists(t *testing.T, lists spaceToolLists, err error, ext []json.Raw
 }
 
 func resetSpaceTools() {
-	spaceTools.path, spaceTools.at, spaceTools.read, spaceTools.space, spaceTools.srv, spaceTools.off, spaceTools.ext, spaceTools.extNames, spaceTools.unreachable = "", time.Time{}, false, nil, nil, nil, nil, nil, false
+	spaceTools.spaceToolState, spaceTools.scope, spaceTools.kept = spaceToolState{}, "", nil
 }
 
 func TestSpaceToolAllowlistFiltersListAndCalls(t *testing.T) {

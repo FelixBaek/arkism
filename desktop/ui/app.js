@@ -64,7 +64,6 @@ export function startApp() {
     savedFrom: "", // 출처 on the memory list: an agent id or app name from the saved_from facet, "" = all
     tagsAll: [],
     sort: "recent",
-    reviewSort: "risk", // 새 기억 확인: 위험도 · 오래된 · 최근
     query: "",
     validAt: "", // 시점 on the memory list: a YYYY-MM-DD day, "" = now
     validAsOf: "", // when that day was picked; fixed so the server cursor stays bound to it
@@ -1169,7 +1168,7 @@ export function startApp() {
       }
       notice("업데이트를 요청했어요. 1분 안에 받아져요.");
       toolViews.pollTools();
-    } catch (e) { notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+    } catch (e) { notice(`요청하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
   }
   // 먼저 확인 holds three rows; 기억 처리 멈춤 is a fourth row on top while it lasts (Figma 523:35767).
   // The Home row for lists that failed while the memories loaded; each failed list is named once (#186).
@@ -1549,6 +1548,8 @@ export function startApp() {
     state.selected = null; // what was picked is done or gone
     const items = todoItems(), lost = home.lostCard();
     if (lost && !items.length) { wrap.replaceChildren(lost); return; }
+    // Before draw(): it takes parts of the cards on screen over into the new ones, which already makes the page shorter.
+    const keep = globalThis.ArkismKeep.view(wrap, wrap, $(".main")); // this page scrolls as a whole (.home-mode .main)
     const cards = inbox.draw();
     if (!items.length && !cards) { wrap.replaceChildren(homeEmpty()); return; }
     const now = reviewNow(items), rows = now.filter((t) => !INBOX.has(t.id)), rest = items.filter((t) => LATER.has(t.id)), menus = menuRows();
@@ -1560,8 +1561,7 @@ export function startApp() {
       later.append(el("summary", "", "천천히 봐도 되는 것"), ...[rest.length ? restList(rest) : null, menus].filter(Boolean));
       parts.push(later);
     }
-    const keep = globalThis.ArkismKeep.view(wrap, wrap);
-    wrap.replaceChildren(...parts.filter(Boolean)); keep();
+    wrap.replaceChildren(...parts.filter(Boolean)); keep(); inbox.arrive();
   }
   function homeEmpty() {
     return homeStart.checklist() || window.ArkismState.panel({ title: "지금은 확인할 일이 없어요", text: "확인할 새 기억이나 스킬 제안이 생기면 여기에 모여요.",
@@ -1982,7 +1982,7 @@ export function startApp() {
     // Kinds across every memory on the server; without its totals, the loaded rows say so in the title.
     const kinds = state.memoryTotals?.kinds, unread = state.loadError && !kinds; // a failed load is not an empty memory
     const byKind = Object.keys(KINDS).map((k) => [kindLabel(k), `${kinds ? kinds[k] || 0 : d.memories.filter((m) => m.kind === k).length}개`]).filter(([, v]) => v !== "0개");
-    const s = section(kinds || !memoryPaging.partialMemories() ? "사용 중인 기억" : `사용 중인 기억 · 불러온 ${d.memories.length}개 기준`); s.append(byKind.length ? facts(byKind) : el("p", "meta", "아직 저장된 기억이 없어요.")); body.append(s);
+    const s = section(kinds || !memoryPaging.partialMemories() ? "사용 중인 기억" : `사용 중인 기억 · 불러온 ${d.memories.length}개 기준`); s.append(byKind.length ? facts(byKind) : el("p", "meta", unread ? "기억을 불러오지 못했어요." : "아직 저장된 기억이 없어요.")); body.append(s);
   }
   const renderMemoryContext = window.ArkismMemoryContext({ el });
   const renderModelGeneration = window.ArkismModelGeneration({ el });
@@ -2024,6 +2024,7 @@ export function startApp() {
     get memUse() { return memUse; },
     get notice() { return notice; },
     get openImport() { return knowledge.openAdd; },
+    get openSavedSkill() { return openSavedSkill; },
     get originals() { return originals; },
     get originOf() { return originOf; },
     get overlapReview() { return overlapReview; },
@@ -2044,6 +2045,7 @@ export function startApp() {
     get shortDate() { return shortDate; },
     get standing() { return standing; },
     get state() { return state; },
+    get tr() { return tr; },
     get usageOf() { return usageOf; }
   });
 
@@ -2109,7 +2111,7 @@ export function startApp() {
       notice("확인을 요청했어요. 1분 안에 갱신돼요.");
       toolViews.pollTools();
       renderDetail();
-    } catch (e) { notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+    } catch (e) { notice(`요청하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
   }
   // 스킬이 든 저장소: 원본 주소, 지금 커밋, 새 버전이 있는지, 서버가 마지막으로 확인한 때 (서버가 6시간마다 git fetch)
   const repoOf = (sk) => (state.data.tools?.skill_repos || []).filter((r) => skillInRepo(sk.source_path, r.repo))
@@ -2203,20 +2205,16 @@ export function startApp() {
   }
   const isPicked = (n) => n.matches(".selected, .active, .on, [aria-selected=true], [aria-current], [aria-pressed=true], [aria-expanded=true]");
   const models = window.ArkismModels({ state, el, icon, button, go, render, request: appApi.request, query: appApi.query, notice, agentLogo, ago });
-  // a skill just saved from memories: its own page when it is in use, 검토·승인 when it waits; the skill list catches up behind it
-  const openSavedSkill = async ({ id, name, active }) => {
-    const generation = state.connection.generation, here = () => generation === state.connection.generation && state.view === "skills";
-    go("skills");
-    if (!active) skillViews.openSkillPage({ kind: "improve", step: 2, id, name });
-    try {
-      state.data.skills = await collectionPaging.read("skills", true);
-      await catalogQuery.refreshVisible();
-      if (!active || !here()) return;
-      const found = await appApi.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: state.scope, q: name, state: "all", limit: 50 }) });
-      const row = [...(found.items || []), ...state.data.skills].find((s) => s.id === id);
-      if (!row || !here()) return;
-      state.selected = `skill:${id}`; catalogQuery.pin(state.selected, row); render(); renderDetail();
-    } catch (_) { /* the skill list stays open; the next refresh reads it again */ }
+  // A skill just saved from memories: its own page when it is in use. A new version of a skill in use waits for a person,
+  // so that one opens where versions are approved.
+  const openSavedSkill = async ({ id, name, version, active }) => {
+    if (!active) { skillViews.openDraft({ id: version, skill_id: id, name, source_path: `${id}/SKILL.md` }, "todo"); return; }
+    const generation = state.connection.generation;
+    go("skills", "all"); // the list is read again on the way
+    const found = await appApi.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: state.scope, q: name, state: "all", limit: 50 }) }).catch(() => null);
+    const row = found?.items?.find((s) => s.id === id);
+    if (!row || generation !== state.connection.generation || state.view !== "skills" || state.skillPage || state.selected) return; // moved on, or not found: the list stays open
+    state.selected = `skill:${id}`; catalogQuery.pin(state.selected, row); render(); renderDetail(); openDetail();
   };
   const openMemory = (id) => { state.menu = "memory"; go("memories", "active"); state.selected = id; renderDetail(); }; // one memory's detail (its 바뀐 이력 too)
   const usage = window.ArkismUsage({ state, $, el, button, segment, render, request: appApi.request, query: appApi.query, agentLogo, AGENTS, ago, go, detailShell,

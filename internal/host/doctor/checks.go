@@ -84,8 +84,12 @@ type conn struct {
 func (e *env) checkConnection() []Check {
 	data, err := readSmall(e.connPath)
 	if os.IsNotExist(err) {
-		return append([]Check{{ID: "app.connection", Status: OK, Message: "앱 연결 파일 없음: 서버(SSH) 모드로 동작",
-			Details: map[string]any{"mode": "server"}}}, e.checkServer()...)
+		out := []Check{{ID: "app.connection", Status: OK, Message: "앱 연결 파일 없음: 서버(SSH) 모드로 동작",
+			Details: map[string]any{"mode": "server"}}}
+		if e.serverClient != "" || isFile(e.client()) { // else no agent here uses a server
+			out = append(out, e.checkServer(Warn)...)
+		}
+		return out
 	}
 	var c conn
 	if err == nil {
@@ -97,7 +101,7 @@ func (e *env) checkConnection() []Check {
 	}
 	if c.Mode != "local" {
 		return append([]Check{{ID: "app.connection", Status: OK, Message: "서버 모드: 에이전트가 SSH로 서버 Arkism에 연결",
-			Details: map[string]any{"mode": "server"}}}, e.checkServer()...)
+			Details: map[string]any{"mode": "server"}}}, e.checkServer(Fail)...)
 	}
 	port := strings.TrimPrefix(c.URL, "http://127.0.0.1:")
 	if !strings.HasPrefix(c.URL, "http://127.0.0.1:") || port == "" || strings.ContainsAny(port, "/?#@") {
@@ -129,15 +133,6 @@ func (e *env) checkReady(id, name, url, down, notReady string) Check {
 			Fix: notReady, Details: map[string]any{"http_status": resp.StatusCode}}
 	}
 	return Check{ID: id, Status: OK, Message: name + " 준비됨(readyz)"}
-}
-
-// checkServer asks the server for its version over SSH; unreachable is the status when it does not answer.
-func (e *env) checkServer(unreachable string) Check {
-	if err := e.probeServer(); err != nil {
-		return Check{ID: "server.ssh", Status: unreachable, Message: "서버에 연결되지 않음: 기억을 불러오거나 저장하지 못함",
-			Fix: "서버가 켜져 있는지, 앱 설정의 서버 주소와 인증 키가 맞는지 확인하세요"}
-	}
-	return Check{ID: "server.ssh", Status: OK, Message: "서버에 연결됨"}
 }
 
 // ---- 2. client and agents ----
@@ -585,10 +580,11 @@ func expiredCopies(dirs ...string) (gone []string) {
 }
 
 func (e *env) checkQueues() []Check {
-	qs, out := e.queues(), e.checkUnsent()
-	if len(qs) == 0 && len(out) == 0 {
+	qs := e.queues()
+	if len(qs) == 0 {
 		return []Check{{ID: "queue", Status: OK, Message: "수집 대기열 없음"}}
 	}
+	var out []Check
 	for _, q := range qs {
 		out = append(out, checkQueue(q))
 	}

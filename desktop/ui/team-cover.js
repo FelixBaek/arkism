@@ -84,7 +84,7 @@ window.ArkismCoverPicker = ({ el, icon, request, query, state, notice }) => {
         grid.replaceChildren(); more.hidden = true;
         status.textContent = e.message === "dependency_unavailable"
           ? "Unsplash 키가 없어요. 서버에 ARKISM_UNSPLASH_KEY를 넣으면 검색할 수 있어요. 내 사진 올리기는 그대로 쓸 수 있어요."
-          : `찾지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+          : `찾지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
       }
     }
     for (const [label, word] of WORDS) {

@@ -46,6 +46,9 @@ type routePolicy struct {
 	fileLimit bool
 	// extDataLimit replaces limit with the request size the extension data value limit needs.
 	extDataLimit bool
+	// secret: the body or the answer carries a key, a token or a sign-in code as somebody typed it, which
+	// need not look like a secret. ARKISM_AUDIT_BODIES keeps neither.
+	secret bool
 }
 
 type authorizationMux struct {
@@ -56,11 +59,6 @@ type authorizationMux struct {
 
 func newAuthorizationMux(s *Service) *authorizationMux {
 	return &authorizationMux{mux: http.NewServeMux(), service: s, large: newLargeBodies()}
-}
-
-// tokenChecker tells an unknown or revoked token (ErrDenied) from one that names a principal, without a scope.
-type tokenChecker interface {
-	CheckToken(ctx context.Context, token string) error
 }
 
 func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWriter, *http.Request)) {

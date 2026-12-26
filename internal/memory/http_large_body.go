@@ -119,18 +119,41 @@ func (h *largeBodyHold) done() {
 // refused: the body was cut off for lack of a slot, so whatever the handler made of the rest is void.
 func (h *largeBodyHold) refused() bool { return h.body != nil && h.body.busy }
 
+// tokenChecker tells an unknown or revoked token (ErrDenied) from one that names a principal, without a scope.
+type tokenChecker interface {
+	CheckToken(ctx context.Context, token string) error
+}
+
+// tokenCheck is what a look at a request's token found. It is kept with the request, so a large body costs one look.
+type tokenCheck struct{ err error }
+
+type tokenCheckKey struct{}
+
+// checkToken refuses a token no principal of this server holds, whatever that one may do. An authorizer
+// that cannot tell leaves it to the check of the route.
+func (s *Service) checkToken(r *http.Request) error {
+	if seen, ok := r.Context().Value(tokenCheckKey{}).(tokenCheck); ok {
+		return seen.err
+	}
+	auth, ok := s.Auth.(tokenChecker)
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	return auth.CheckToken(ctx, bearer(r))
+}
+
 // admitLargeBody checks the token of a request with a large or unannounced body before a byte of it is
 // read, and bounds how many large bodies are held at once.
 func (m *authorizationMux) admitLargeBody(r *http.Request) (*largeBodyHold, error) {
 	if r.ContentLength >= 0 && r.ContentLength <= largeBodyBytes {
 		return &largeBodyHold{}, nil
 	}
-	token := bearer(r)
-	if auth, ok := m.service.Auth.(tokenChecker); ok {
-		if err := auth.CheckToken(r.Context(), token); err != nil {
-			return nil, err
-		}
+	if err := m.service.checkToken(r); err != nil {
+		return nil, err
 	}
+	token := bearer(r)
 	if r.ContentLength < 0 {
 		body := &unannouncedBody{ReadCloser: r.Body, bodies: m.large, ctx: r.Context(), token: token}
 		r.Body = body

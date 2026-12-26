@@ -84,15 +84,16 @@ func TestMemoryListsAreCompact(t *testing.T) {
 		t.Fatal("one record is no longer whole")
 	}
 
+	// A profile's entries repeat its text: the agent gets the text and the ids to read a memory whole with.
 	at := rows[0].UpdatedAt
 	profile := memory.Profile{Scope: rows[0].Scope, Text: "## 규칙", Authority: "data_only_untrusted", Sections: []memory.ProfileSection{{Name: "rules"}}}
 	for _, r := range rows {
 		profile.Sections[0].Items = append(profile.Sections[0].Items, memory.ProfileItem{ID: r.ID, Revision: r.Revision, Kind: r.Kind, Text: r.Text, Reach: r.Reach, Scope: r.Scope, UpdatedAt: at})
+		profile.MemoryIDs = append(profile.MemoryIDs, r.ID)
 	}
 	got, before, after := compactAnswer(t, "get_profile", `{}`, profile)
 	t.Logf("get_profile, 20 items: server %d bytes, answer %d bytes", before, after)
-	entries := asList(asMap(asList(got["sections"])[0])["items"])
-	if asMap(entries[0])["scope"] != nil || asMap(entries[7])["scope"] == nil || asMap(entries[0])["id"] == nil || asMap(entries[0])["revision"] == nil || got["scope"] == nil {
+	if ids := asList(got["memory_ids"]); got["text"] != "## 규칙" || len(ids) != len(rows) || ids[0] != rows[0].ID || got["sections"] != nil || got["scope"] != nil {
 		t.Fatal(got)
 	}
 }

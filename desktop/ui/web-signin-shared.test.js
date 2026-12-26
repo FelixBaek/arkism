@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const bootSignIn = require("./testdata/web-signin-harness.js");
 
 let t;
-test.before(async () => { t = await bootSignIn(200, "management:owner"); });
+test.before(async () => { t = await bootSignIn(200, {}, "management:owner"); });
 test.after(() => t?.stop());
 
 test("a role without the owner's user scope signs in to what the project shares", async () => {

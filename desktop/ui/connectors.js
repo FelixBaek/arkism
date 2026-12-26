@@ -25,8 +25,8 @@
     connector_item_limit: "한 연결로 가져올 수 있는 2,000개가 찼어요.", invalid_request: "저장할 수 없는 글이에요.",
     model_budget_exceeded: "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.",
   };
-  const errText = (code) => ERR[code] || `처리하지 못했어요 (${code}).`;
-  const skipText = (code) => SKIP[code] || `읽지 못했어요. 나중에 다시 읽어요 (${code}).`;
+  const errText = (code) => ERR[code] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(code)}).`;
+  const skipText = (code) => SKIP[code] || `읽지 못했어요. 나중에 다시 읽어요 (${globalThis.ArkismFailure.words(code)}).`;
   const counts = (s) => [["가져옴", s?.imported], ["고침", s?.updated], ["지움", s?.removed], ["건너뜀", s?.skipped]].filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(" · ");
   // One line of what the last run did, for the card.
   const statsLine = (s) => counts(s) || "바뀐 것 없음";

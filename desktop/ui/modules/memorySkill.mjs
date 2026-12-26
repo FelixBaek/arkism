@@ -1,7 +1,7 @@
 // @ts-check
 // 스킬로 만들기 on an approved memory: a person turns it, with other memories if they like, into a skill.
 // The SKILL.md comes from one fixed template (no model call). Saving is the person's approval: a new skill is in
-// use at once, and a new text for a skill already in use waits on 스킬 › 검토·승인.
+// use at once, and a new text for a skill already in use waits in 검토.
 const MEMORIES_MAX = 16, FOUND = 8;
 const lines = (text) => String(text || "").split("\n").map((s) => s.trim()).filter(Boolean);
 const oneLine = (text) => lines(text).join(" ");
@@ -71,6 +71,7 @@ export function memorySkill(m, deps) {
 
   function form() {
     const chosen = [m], root = deps.el("form", "mem-skill"), status = deps.el("p", "meta"); status.setAttribute("role", "status");
+    root.dataset.syncDirty = "true"; // the refresh of the lists leaves the page alone while the form is open
     const field = (label, tag, value, max, rows = 0, hint = "") => {
       const wrap = deps.el("label", "field", label), input = deps.el(tag);
       if (tag === "input") input.type = "text";
@@ -118,7 +119,7 @@ export function memorySkill(m, deps) {
         if (turn !== asked) return;
         const rows = (page.items || []).filter((r) => usable(r) && !chosen.some((c) => c.id === r.id)).slice(0, FOUND);
         found.replaceChildren(...(rows.length ? rows.map((r) => line(r, "넣기", () => pick(r))) : [deps.el("p", "meta", "찾은 기억이 없어요.")]));
-      } catch (e) { if (turn === asked) found.replaceChildren(deps.el("p", "warn-text", `찾지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`)); }
+      } catch (e) { if (turn === asked) found.replaceChildren(deps.el("p", "warn-text", `찾지 못했어요 (${globalThis.ArkismFailure.words(e)}).`)); }
     };
     search.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); void look(); } });
     row.append(search, deps.button("찾기", "small", null, () => look()));
@@ -133,13 +134,13 @@ export function memorySkill(m, deps) {
       save.disabled = true; status.textContent = "저장하는 중…";
       try {
         const made = await deps.request("/v1/skills/import", { method: "POST", body: JSON.stringify(importBody(deps.state.scope, id, now, chosen, deps.tr)) });
-        const active = made.record?.status === "active", saved = { id: made.skill?.id || id, name: oneLine(now.name), active };
+        const active = made.record?.status === "active", saved = { id: made.skill?.id || id, name: oneLine(now.name), version: made.record?.id, active };
         const links = deps.el("div", "d-buttons"), done = deps.el("div", "mem-skill");
         links.append(deps.button(active ? "이 스킬 보기" : "검토하러 가기", "primary small", null, () => deps.openSavedSkill(saved)), deps.button("닫기", "ghost small", null, close));
         const said = deps.el("p", "", active ? "스킬로 저장했어요. 이제 에이전트가 쓸 수 있어요." : "이미 있는 스킬의 새 버전 후보로 저장했어요. 승인하기 전에는 에이전트가 쓰지 않아요."); said.setAttribute("role", "status");
         done.append(said, links); box.replaceChildren(done);
       } catch (e) {
-        save.disabled = false; status.textContent = `저장하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+        save.disabled = false; status.textContent = `저장하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
         if ((e?.code || e?.message) === "skill_id_taken") name.input.focus?.();
       }
     });

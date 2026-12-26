@@ -10,7 +10,7 @@ plain HTTPS with one header. It needs no browser sign-in: the app sends an Arkis
 - A daily allowance for remembered facts. A fact an app remembers is an AI-written memory candidate,
   and memoryd accepts those only up to `MEMORY_CANDIDATE_DAILY_LIMIT` a day (1 to 100000, one count
   for the whole server, reset at 00:00 UTC). The desktop app sets 50 and the Docker stack defaults
-  to 50. If you run memoryd yourself and leave it unset or `0`, every `remember` fails with `503`,
+  to 50. What the user asked to remember may use as much again. If you run memoryd yourself and leave it unset or `0`, every `remember` fails with `503`,
   while recall, profile, list and forget keep working.
 - An API key. Keys are made by the owner of the space, in the Arkism app under
   **Settings › Connection › Connected apps · API keys**, or with `POST /v1/api-keys` (below).
@@ -22,7 +22,7 @@ plain HTTPS with one header. It needs no browser sign-in: the app sends an Arkis
 | Looks like | `ark_` followed by 43 letters, digits, `-` or `_` |
 | Shown | once, when it is made. Arkism keeps only its SHA-256 digest and its first characters |
 | Reaches | one space (workspace and project) and the memories of one user in it. The app fills in your own user (`management:owner` unless you changed it). A key made without a user finds only memories saved without one, not the whole space |
-| Access | `read`: recall, profile, list. `write`: also remember (into review, or active at once under instant activation) and forget (as a proposal) |
+| Access | `read`: recall, profile, list. `write`: also remember (active at once when the user asked for it or under instant activation, otherwise into review) and forget (as a proposal) |
 | Expires | after 1 to 90 days (90 by default). Make a new key before then |
 | Ends | at once when the owner revokes it, or when its space is erased or renamed |
 
@@ -53,8 +53,16 @@ It needs no token and names the address it was fetched from as its server.
 
 ## Calls
 
-Remember a fact. It waits for the owner's review before it becomes active, like any other capture;
-secrets and private spans are refused (`422 secret_detected`).
+Remember a fact. Secrets and private spans are refused (`422 secret_detected`).
+
+When the user told your app to remember something ("remember this", "don't forget"), send
+`"user_request": true`. The fact is active at once: the answer is `"status": "accepted"` with a
+`memory_id`, and the owner can undo it for 24 hours. Personal details are kept too, because the user
+asked for it. Three things still wait for the owner, and `reason` says which: a password or key
+(`review_required:credential`), a permission for this one time (`review_required:one_time_permission`)
+and a text that reads like an order to the AI (`review_required:instruction_like`). Never set it for
+something your app decided to save. Without it a fact waits for the owner's review, like any other
+capture. A server with `MEMORY_DREAM=manual` leaves every fact to the owner.
 
 `basis` says where the fact came from, and it defaults to `inferred`, so a plain `remember` always
 waits for review. Send `"basis": "explicit_user"` only when you pass on what the user said in their
@@ -70,7 +78,7 @@ other grant and still cannot approve or change memories; the owner can undo it f
 ```bash
 curl -sS https://arkism.example.com/v1/assistant/remember \
   -H "Authorization: Bearer $ARKISM_KEY" -H "Content-Type: application/json" \
-  -d '{"text": "Prefers short answers in Korean", "basis": "explicit_user"}'
+  -d '{"text": "Prefers short answers in Korean", "user_request": true}'
 ```
 
 Recall what answers a question:

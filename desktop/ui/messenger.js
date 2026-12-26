@@ -11,7 +11,7 @@ window.ArkismMessenger = (ctx) => {
   const ago = (iso) => { if (!iso) return ""; const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? "방금 확인" : m < 60 ? `${m}분 전 확인` : m < 2880 ? `${Math.round(m / 60)}시간 전 확인` : `${Math.floor(m / 1440)}일 전 확인`; }; // days past 48 hours (#190)
   const STATE = { connected: ["연결됨", "on"], connecting: ["연결 중", ""], waiting_token: ["연결 중", ""], needs_permission: ["권한 필요", "warn"], offline: ["꺼짐", ""], token_invalid: ["토큰 오류", "warn"] };
   const ERR = { secret_detected: "키나 토큰처럼 보이는 값이 있어 저장하지 않았어요.", invalid_request: "토큰 형식을 확인해 주세요.", revision_conflict: "다른 곳에서 먼저 고쳤어요. 다시 불러올게요." };
-  const errText = (e) => ERR[e.message] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+  const errText = (e) => ERR[e.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
 
   async function load(quiet) {
     if (S.loading) return;
@@ -125,7 +125,7 @@ window.ArkismMessenger = (ctx) => {
   function messengerCard(ch, name, d, note, kids) {
     if (S.nerr === "unsupported") return card(name, ["연결 안 됨", ""], null, el("p", "mg-note", "이 서버는 아직 이 연결을 지원하지 않아요. 서버를 새 버전으로 올려 주세요."));
     // A failed read is not "not connected": say so and offer a retry instead of showing a saved link as missing.
-    if (S.nerr) return card(name, ["상태 모름", ""], button("다시 불러오기", "", null, () => void load()), el("p", "mg-note warn", `연결 상태를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(S.nerr)}`));
+    if (S.nerr) return card(name, ["상태 모름", ""], button("다시 불러오기", "", null, () => void load()), el("p", "mg-note warn", `연결 상태를 불러오지 못했어요 (${globalThis.ArkismFailure.words(S.nerr)}).`));
     const right = el("div", "mg-actions");
     if (d) right.append(button("시험 보내기", "", null, () => testDest(ch)), button("연결 끊기", "ghost", null, async () => { if (await ask(OFF[ch][0])) void act(() => dropDest(ch), OFF[ch][1]); }));
     return card(name, d ? ["연결됨", "on"] : ["연결 안 됨", ""], d ? right : null, ...kids, note);
@@ -278,7 +278,7 @@ window.ArkismMessenger = (ctx) => {
     const title = "웹훅";
     if (S.herr === "unsupported") return card(title, ["연결 안 됨", ""], null, el("p", "mg-note", "이 서버는 아직 웹훅을 지원하지 않아요. 서버를 새 버전으로 올려 주세요."));
     if (S.herr === "denied") return card(title, ["권한 없음", "warn"], null, el("p", "mg-note", "웹훅은 사람 계정으로 로그인했을 때만 보고 바꿀 수 있어요."));
-    if (S.herr) return card(title, ["상태 모름", ""], button("다시 불러오기", "", null, () => void load()), el("p", "mg-note warn", `웹훅을 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(S.herr)}`));
+    if (S.herr) return card(title, ["상태 모름", ""], button("다시 불러오기", "", null, () => void load()), el("p", "mg-note warn", `웹훅을 불러오지 못했어요 (${globalThis.ArkismFailure.words(S.herr)}).`));
     const on = S.hooks.filter((h) => h.active).length;
     return card(title, S.hooks.length ? [`${on}개 켜짐`, on ? "on" : ""] : ["없음", ""], null,
       ...S.hooks.map(hookRow), hookForm());
@@ -310,7 +310,7 @@ window.ArkismMessenger = (ctx) => {
     const wrap = el("div", "mg-list");
     if (!S.loaded) wrap.append(el("p", "pg-hint", "불러오는 중…"));
     else {
-      if (S.err && S.err !== "unsupported") wrap.append(el("p", "mg-note warn", `디스코드 상태를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(S.err)}`));
+      if (S.err && S.err !== "unsupported") wrap.append(el("p", "mg-note warn", `디스코드 상태를 불러오지 못했어요 (${globalThis.ArkismFailure.words(S.err)}).`));
       wrap.append(discordCard(), telegramCard(), slackCard(), webhookCard());
     }
     return [wrap];

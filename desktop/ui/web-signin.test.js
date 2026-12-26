@@ -21,3 +21,13 @@ test("an allowed account opens the space the server names and keeps the token in
   assert.equal(t.pages.state.scope.project_id, "pr");
   assert.equal(t.pages.state.scope.user_id, "role:member", "the account the server signed in, not this app's default person");
 });
+
+test("the account belongs to this tab's sign-in: the next person here starts in their own scope", async () => {
+  const kept = () => JSON.parse(t.app.window.localStorage.getItem("arkism.scope")).user_id;
+  assert.equal(t.app.window.sessionStorage.getItem("arkism.webAccount"), "role:member", "a reload of this tab opens the same account");
+  assert.equal(kept(), "management:owner");
+  t.pages.disconnect(); await t.app.settle(50);
+  assert.equal(t.app.window.sessionStorage.getItem("arkism.webAccount"), null);
+  assert.equal(t.app.$("#ssh-form").querySelectorAll("details input").at(-1).value, "", "the sign-in form names nobody");
+  assert.equal(kept(), "management:owner");
+});

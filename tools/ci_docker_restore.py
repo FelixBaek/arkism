@@ -128,8 +128,8 @@ def address(kind, record):
 
 def new_keys(owner, kept):  # last, because the archive key is not needed any more after it
     """Move the encrypted space from the key that the server made to one of the owner, and then to another."""
-    settings = REPOSITORY / "deploy/docker/.env"
-    rest, old = settings.read_text(encoding="utf-8"), ""
+    settings = REPOSITORY / "deploy/docker/server.env"
+    rest, old = settings.read_text(encoding="utf-8") if settings.exists() else "", ""
     restart = inline(SERVER_GUIDE, "docker compose -f deploy/docker/compose.yaml up -d")
     for _ in range(2):
         new = f"MEMORY_KEK={base64.b64encode(os.urandom(32)).decode()}\n"

@@ -72,5 +72,6 @@ test("stale or unreadable inventory cannot indicate a live agent connection", ()
 
 test("다시 연결 reports a failure that comes back as an answer, not as an error", () => {
   assert.match(retryText({ ok: true, summary: { files: [] } }), /다시 연결했어요/);
+  assert.match(retryText({ ok: true, summary: { agents: ["codex"], skipped: ["/home/a/.claude/settings.json"] } }), /아직 연결하지 못한 에이전트가 있어요/);
   for (const failed of [{ ok: false, error: "install failed" }, null]) assert.match(retryText(failed), /다시 연결하지 못했어요/);
 });

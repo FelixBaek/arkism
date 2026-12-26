@@ -20,7 +20,7 @@ import (
 // plain JSON. It takes no scope: the space (and the user scope of an API key) comes from the credential.
 // Every call goes through the same route authorization and service methods as /v1, so secrets, privacy,
 // the human-memory guards and scope isolation apply unchanged: what an app remembers waits for review
-// like any agent's claim, and forgetting is a proposal the owner decides.
+// like any agent's claim unless the user told it to remember it, and forgetting is a proposal the owner decides.
 
 //go:embed assistant_openapi.json
 var assistantOpenAPI []byte
@@ -92,6 +92,9 @@ type AssistantRememberInput struct {
 	// Basis is inferred (the default), explicit_user (the person said it) or assistant_result.
 	Basis string   `json:"basis,omitempty"`
 	Tags  []string `json:"tags,omitempty"`
+	// UserRequest: the user told the assistant to remember this. The fact is then the user's own
+	// (explicit_user) and is saved at once, without a review (userOrder).
+	UserRequest bool `json:"user_request,omitempty"`
 }
 
 // AssistantRememberResult says what happened to the fact.
@@ -112,7 +115,10 @@ func (in AssistantRememberInput) claim() (CaptureClaim, bool) {
 		kind = "user"
 	}
 	basis := in.Basis
-	if basis == "" {
+	switch {
+	case in.UserRequest:
+		basis = "explicit_user"
+	case basis == "":
 		basis = "inferred"
 	}
 	ok := text != "" && runes(text) <= maxClaimText && utf8.ValidString(text) && len(in.Tags) <= 8 &&
@@ -127,10 +133,13 @@ func (s *Service) AssistantRemember(ctx context.Context, token string, scope Sco
 	if !ok {
 		return AssistantRememberResult{}, invalidf("text (1 to 4000 characters), kind user|decision|procedural|lesson, basis inferred|explicit_user|assistant_result and at most 8 tags")
 	}
-	now := time.Now().UTC()
+	now, event := time.Now().UTC(), "turn_completed"
+	if in.UserRequest {
+		event = "explicit_remember"
+	}
 	out, err := s.Capture(ctx, token, CaptureInput{Scope: scope, Claims: []CaptureClaim{claim},
 		Generator: &Generator{Model: "assistant-api", PromptVersion: "assistant-api-v1", PipelineVersion: "assistant-api-v1"},
-		Event:     CaptureEvent{ID: "assistant:" + ID(), Type: "turn_completed", OriginProduct: "assistant_api", OccurredAt: &now}})
+		Event:     CaptureEvent{ID: "assistant:" + ID(), Type: event, OriginProduct: "assistant_api", OccurredAt: &now}})
 	if err != nil {
 		return AssistantRememberResult{}, err
 	}

@@ -3,7 +3,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./keep.js");
+require("./failure.js");
 const dom = require("./testdata/fake-dom.cjs");
 const { document } = dom.install();
 const h = dom.helpers(document);
@@ -78,7 +78,7 @@ test("only a person sees it, and only on an active memory of this space", async 
 
 test("another memory is added and taken out, then the draft is saved and leads to its review", async () => {
   const other = { id: "m2", revision: 2, text: "되돌릴 방법을 적는다", status: "active", scope };
-  const f = await open({ answer: { "/v1/memories/query": { items: [memory, other, { ...other, id: "m3", status: "expired" }] }, "/v1/skills/import": { skill: { id: "from-memory/made" }, record: { status: "candidate" } } } });
+  const f = await open({ answer: { "/v1/memories/query": { items: [memory, other, { ...other, id: "m3", status: "expired" }] }, "/v1/skills/import": { skill: { id: "from-memory/made" }, record: { id: "v2", status: "candidate" } } } });
   const steps = () => f.fields()[2].value;
   assert.equal(steps(), memory.text);
   await f.button("찾기").click(); await dom.flush();
@@ -94,12 +94,13 @@ test("another memory is added and taken out, then the draft is saved and leads t
   assert.deepEqual(body.memories.map((m) => m.id), ["m1", "m2"]);
   assert.match(f.box.textContent, /승인하기 전에는 에이전트가 쓰지 않아요/);
   await f.button("검토하러 가기").click();
-  assert.deepEqual(f.drafts, [{ id: "from-memory/made", name: "배포 전에 태그를 확인한다", active: false }]);
+  assert.deepEqual(f.drafts, [{ id: "from-memory/made", name: "배포 전에 태그를 확인한다", version: "v2", active: false }]);
 });
 
 test("a new skill is in use at once and links to its own page", async () => {
-  const f = await open({ answer: { "/v1/skills/import": { skill: { id: "from-memory/made" }, record: { status: "active" } } } });
+  const f = await open({ answer: { "/v1/skills/import": { skill: { id: "from-memory/made" }, record: { id: "v1", status: "active" } } } });
   assert.equal(f.box.querySelector("details").open, true, "the text being approved is in sight");
+  assert.ok(f.box.querySelector("[data-sync-dirty]"), "a refresh of the lists leaves an open form alone");
   assert.equal(f.fields()[0].value, "배포 전에");
   assert.equal(f.fields()[1].value, "");
   await f.button("스킬로 저장").click(); await dom.flush();
@@ -107,7 +108,7 @@ test("a new skill is in use at once and links to its own page", async () => {
   assert.match(f.box.textContent, /이제 에이전트가 쓸 수 있어요/);
   assert.equal(f.button("검토하러 가기"), undefined);
   await f.button("이 스킬 보기").click();
-  assert.deepEqual(f.drafts, [{ id: "from-memory/made", name: "배포 전에 태그를 확인한다", active: true }]);
+  assert.deepEqual(f.drafts, [{ id: "from-memory/made", name: "배포 전에 태그를 확인한다", version: "v1", active: true }]);
 });
 
 test("a memory that names no occasion asks for one before it is saved", async () => {
@@ -131,7 +132,7 @@ test("a refused save keeps what was typed, and a retry goes to the same skill", 
   const f = await open({ answer: { "/v1/skills/import": new Error("memory_not_active") } });
   f.fields()[2].value = "내가 고친 말";
   await f.button("스킬로 저장").click(); await dom.flush();
-  assert.match(f.box.textContent, /저장하지 못했어요\. 지금 쓰는 기억만/);
+  assert.match(f.box.textContent, /저장하지 못했어요 \(지금 쓰는 기억만 넣을 수 있어요\)/);
   assert.equal(f.fields()[2].value, "내가 고친 말");
   await f.button("스킬로 저장").click(); await dom.flush();
   assert.equal(f.calls[0][1].skill_id, f.calls[1][1].skill_id);

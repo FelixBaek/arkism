@@ -127,7 +127,8 @@ func arkRun(name, arg string, data map[string]any) (string, error) {
 }
 
 // arkRemember sends the text as one claim in the user's own words (the hook sees only what they typed) through
-// the capture gate, the same path the MCP remember tool uses: secrets are rejected there and nothing is approved here.
+// the capture gate, the same path the MCP remember tool uses: secrets are rejected there, and the server saves
+// what the user ordered to be remembered at once (userOrder in internal/memory).
 func arkRemember(arg, sid, cwd string) (string, error) {
 	if captureSkipped(cwd) {
 		return "Arkism 수집이 멈췄거나 이 폴더는 제외되어 저장하지 않았습니다.", nil
@@ -165,8 +166,12 @@ func arkRemember(arg, sid, cwd string) (string, error) {
 		return "저장하지 못했습니다 (" + reason + ").", nil
 	case item["status"] == "merged":
 		return "이미 같은 기억이나 후보가 있습니다" + arkID(item) + ".", nil
-	case item["status"] == "accepted": // a space that takes the user's own words without a review
+	case item["status"] == "accepted":
 		return "기억으로 저장했습니다" + arkID(item) + ".", nil
+	case reason == "review_required:credential":
+		return "비밀번호나 키로 보이는 내용이 있어 후보로만 남겼습니다" + arkID(item) + ". 앱의 검토 화면에서 승인해야 쓰입니다.", nil
+	case reason == "review_required:one_time_permission":
+		return "이번 한 번만의 허락으로 보여 후보로만 남겼습니다" + arkID(item) + ". 앱의 검토 화면에서 승인해야 쓰입니다.", nil
 	}
 	return "기억 후보로 남겼습니다" + arkID(item) + ". 앱의 검토 화면에서 승인해야 쓰입니다.", nil
 }

@@ -203,7 +203,7 @@ func apiCode(err error) string {
 func transient(err error) bool {
 	var api *APIError
 	if errors.As(err, &api) {
-		return api.Status >= 500 || api.Status == http.StatusTooManyRequests
+		return api.Status >= 500 || api.Status == http.StatusTooManyRequests || api.Status == http.StatusRequestTimeout
 	}
 	var network net.Error // *url.Error, which http.Client returns, is one
 	return errors.As(err, &network) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF)
@@ -335,13 +335,6 @@ func (c *Client) CreateRun(ctx context.Context, st RunState) (Run, error) {
 		body["request_id"] = st.RequestID
 	}
 	err := c.do(ctx, "POST", "/v1/crew/runs", body, &r)
-	return r, err
-}
-
-// CreateRunOnce creates the run named by key; asked again, it answers the run that exists.
-func (c *Client) CreateRunOnce(ctx context.Context, key string, st RunState) (Run, error) {
-	var r Run
-	err := c.do(ctx, "POST", "/v1/crew/runs", map[string]any{"request_id": key, "scope": c.Scope, "run": st}, &r)
 	return r, err
 }
 

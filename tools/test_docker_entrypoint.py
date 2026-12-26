@@ -1,15 +1,16 @@
 """deploy/docker/entrypoint.sh, the embed service of compose.yaml and tools/audit_retention.sh against fake programs: no Docker, no database.
 
 Fake memoryd, memory-principal, psql and pg_isready come first on PATH; the fake memory-principal
-keeps each principal's current token in a file, with the same refusals as the real one.
+keeps each principal's current token in a file, with the same refusals as the real one. How a token is
+replaced in one safe step is tested with the program itself (cmd/memory-principal).
 """
-import json
 import os
 import re
 import shutil
 import signal
 import subprocess
 import tempfile
+import textwrap
 import time
 import unittest
 from pathlib import Path
@@ -27,25 +28,29 @@ case "$1" in
 -listen|-worker) [ ! -e "$FAKE/exit" ] || exit "$(cat "$FAKE/exit")"; while [ -d "$FAKE" ] && [ ! -e "$FAKE/stop" ]; do sleep 0.1; done;;
 esac
 ''',
-    # db/<id>.token, .previous, .days, .active; grants is one line per grant.
-    "memory-principal": r'''id= mode=grant project=
+    # db/<id>.token, .days, .active; grants is one line per grant.
+    "memory-principal": r'''id= mode=grant project= file= within=720 reset=
 while [ $# -gt 0 ]; do case "$1" in
 --generate-token-file) [ ! -e "$2" ] || exit 1; { od -An -tx1 -N21 /dev/urandom | tr -d ' \n'; echo x; } > "$2"; exit;;
 --principal) id=$(echo "$2" | tr : _); shift;;
 --project) project=$2; shift;;
 --token-status) mode=status;;
---rotate-token) mode=rotate;;
+--renew-token-file) mode=renew file=$2; shift;;
+--renew-within) within=${2%h}; shift;;
+--reset-token) reset=1;;
 esac; shift; done
 db="$FAKE/db/$id"; now=$(cat "$db.token" 2>/dev/null)
 case $MEMORY_DATABASE_URL in *//arkism_init:*) ;; *) exit 1;; esac
 case $mode in
 status) [ "$now" = "$MEMORY_PRINCIPAL_TOKEN" ] || exit 1
-  d=$(cat "$db.days"); due=false; [ "$d" -gt 30 ] || due=true
-  echo "{\"principal_id\":\"$id\",\"active\":$(cat "$db.active"),\"needs_rotation\":$due,\"days_left\":$d}";;
-rotate) [ "$now" = "$MEMORY_PRINCIPAL_TOKEN" ] && [ "$(cat "$db.previous")" = "$MEMORY_PREVIOUS_PRINCIPAL_TOKEN" ] && exit
-  [ "$now" = "$MEMORY_PREVIOUS_PRINCIPAL_TOKEN" ] && [ "$(cat "$db.active")" = true ] || exit 1
-  echo "$now" > "$db.previous"; echo "$MEMORY_PRINCIPAL_TOKEN" > "$db.token"; echo 90 > "$db.days"
-  [ ! -e "$FAKE/cut" ] || { rm "$FAKE/cut"; exit 1; };;
+  echo "{\"principal_id\":\"$id\",\"active\":$(cat "$db.active"),\"days_left\":$(cat "$db.days")}";;
+renew) if [ -z "$reset" ]; then
+    [ "$now" = "$(cat "$file")" ] || exit 1
+    [ "$(cat "$db.active")" = true ] && [ $(($(cat "$db.days") * 24)) -le "$within" ] || exit 0
+  fi
+  od -An -tx1 -N21 /dev/urandom | tr -d ' \n' > "$file"; echo x >> "$file"
+  cp "$file" "$db.token"; echo 90 > "$db.days"; echo true > "$db.active"
+  echo "this principal has a new token: $id" >&2;;
 grant) [ -z "$now" ] || [ "$now" = "$MEMORY_PRINCIPAL_TOKEN" ] || exit 1
   [ -n "$now" ] || echo 90 > "$db.days"
   echo "$MEMORY_PRINCIPAL_TOKEN" > "$db.token"; echo true > "$db.active"; echo "$id $project" >> "$FAKE/grants";;
@@ -69,7 +74,11 @@ class DockerEntrypoint(unittest.TestCase):
                     "POSTGRES_PASSWORD": "x", "ARKISM_TOKEN_WATCH_SECONDS": "0.2"}
 
     def run_role(self, *args, **env):
-        r = subprocess.run([SH, str(SCRIPT), *args], capture_output=True, text=True, env={**self.env, **env}, timeout=60)
+        # Into files: the look at the token in the background ends when this program is gone, and with pipes it stays until they close.
+        with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+            r = subprocess.run([SH, str(SCRIPT), *args], stdout=out, stderr=err, env={**self.env, **env}, timeout=60)
+            out.seek(0), err.seek(0)
+            r = subprocess.CompletedProcess(r.args, r.returncode, out.read(), err.read())
         for token in self.secrets.glob("*.token*"):
             self.assertNotIn(token.read_text().strip(), r.stdout + r.stderr, "a token was printed")
         return r
@@ -107,43 +116,23 @@ class DockerEntrypoint(unittest.TestCase):
             self.assertLess(time.time(), until, message)
             time.sleep(0.1)
 
-    def test_setup_renews_a_due_or_expired_worker_token_and_only_warns_about_the_others(self):
+    def test_the_own_token_is_replaced_early_and_those_of_others_on_their_last_day(self):
         self.setup_stack()
-        for left in (30, -1):
+        for left, replaced in ((31, ()), (30, ("worker",)), (2, ("worker",)), (1, ("owner", "worker", "agent")), (-1, ("owner", "worker", "agent"))):
             before = {n: self.token(n) for n in ("owner", "worker", "agent")}
             for principal in ("management_owner", "worker", "agent"):
                 self.days(principal, left)
             r = self.setup_stack()
-            self.assertNotEqual(self.token("worker"), before["worker"])
-            self.assertEqual(self.token("worker"), self.database_token("worker"))
-            self.assertEqual((self.token("owner"), self.token("agent")), (before["owner"], before["agent"]))
-            self.assertIn(f"the owner token expires; days left: {left}.", r.stderr)
-            self.assertIn("arkism-entrypoint rotate agent", r.stderr)
+            for name, principal in (("owner", "management_owner"), ("worker", "worker"), ("agent", "agent")):
+                self.assertEqual(self.token(name) != before[name], name in replaced, f"{name} with {left} days left")
+                self.assertEqual(self.token(name), self.database_token(principal))
+            self.assertEqual(r.stderr.count("has a new token"), len(replaced))
 
     def test_setup_is_quiet_while_the_tokens_are_young(self):
         self.setup_stack()
         before = self.token("worker")
         r = self.setup_stack()
         self.assertEqual((r.stderr, self.token("worker")), ("", before))
-
-    def test_a_rotation_cut_off_after_the_database_change_is_finished_by_the_next_start(self):
-        self.setup_stack()
-        self.days("worker", 5)
-        (self.fake / "cut").touch()
-        r = self.setup_stack()
-        self.assertIn("could not be renewed", r.stderr)
-        self.assertNotEqual(self.token("worker"), self.database_token("worker"))
-        self.setup_stack()
-        self.assertEqual(self.token("worker"), self.database_token("worker"))
-        self.assertEqual(list(self.secrets.glob("*.next")), [])
-
-    def test_a_half_written_next_token_is_replaced(self):
-        self.setup_stack()
-        before = self.token("worker")
-        (self.secrets / "worker.token.next").write_text("short")
-        self.setup_stack()
-        self.assertNotEqual(self.token("worker"), before)
-        self.assertEqual(self.token("worker"), self.database_token("worker"))
 
     def test_rotate_replaces_the_named_token(self):
         self.setup_stack()
@@ -153,15 +142,43 @@ class DockerEntrypoint(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertNotEqual(self.token(name), before)
             self.assertEqual(self.token(name), self.database_token(principal))
+            self.assertIn(f"the {name} token was replaced", r.stdout)
         self.assertEqual(self.run_role("rotate", "../x").returncode, 2)
 
-    def test_the_worker_starts_again_when_its_token_is_replaced(self):
+    @unittest.skipIf(os.name == "nt", "Windows cannot send SIGTERM to a shell")
+    def test_the_worker_ends_when_its_token_is_replaced_and_compose_starts_it_with_the_new_one(self):
         self.setup_stack()
-        self.start("worker")
+        p = self.start("worker")
         self.wait_for(lambda: self.starts("-worker"), "memoryd did not start")
         self.run_role("rotate", "worker")
+        self.assertNotEqual(p.wait(20), 0)
+        self.assertIn(b"the worker token is new", p.stdout.read())
+        self.start("worker")
         self.wait_for(lambda: len(self.starts("-worker")) == 2, "memoryd did not start again")
         self.assertIn(self.token("worker"), self.starts("-worker")[1])
+
+    @unittest.skipIf(os.name == "nt", "Windows cannot send SIGTERM to a shell")
+    def test_a_server_that_never_starts_again_still_looks_at_its_tokens_every_day(self):
+        self.setup_stack()
+        for role, flag, replaced in (("worker", "-worker", False), ("api", "-listen", True)):
+            self.days("worker", 90)
+            (self.fake / "day").write_text("1")
+            (self.root / "bin/date").write_text('#!/bin/sh\ncat "$FAKE/day"\n', newline="\n")
+            (self.root / "bin/date").chmod(0o755)
+            before = self.token("worker")
+            p = self.start(role)
+            self.wait_for(lambda: self.starts(flag), "memoryd did not start")
+            self.days("worker", 5)
+            time.sleep(1)
+            self.assertEqual(self.token("worker"), before)
+            (self.fake / "day").write_text("2")
+            if replaced:
+                self.assertNotEqual(p.wait(20), 0)
+            else:
+                time.sleep(1)
+                p.send_signal(signal.SIGTERM)
+                p.wait(20)
+            self.assertEqual(self.token("worker") != before, replaced)
 
     def test_the_api_renews_before_it_starts(self):
         self.setup_stack()
@@ -223,6 +240,23 @@ class DockerEntrypoint(unittest.TestCase):
             self.assertEqual(self.run_role(*args).returncode, 0)
             self.assertIn(f"-audit-expiry {mode} token= url=postgres//arkism_init", (self.fake / "memoryd").read_text())
 
+    @unittest.skipIf(os.name == "nt", "Windows cannot send SIGTERM to a shell")
+    def test_the_retention_service_deletes_once_a_day_and_goes_on_after_a_failure(self):
+        self.setup_stack()
+        days = '#!/bin/sh\n[ "$1" = 86400 ] || exec /bin/sleep "$1"\necho day >> "$FAKE/days"; [ $(wc -l < "$FAKE/days") -lt 3 ] || exec /bin/sleep 60 > /dev/null 2>&1\n'
+        (self.root / "bin/sleep").write_text(days, newline="\n")
+        (self.root / "bin/sleep").chmod(0o755)
+        memoryd = self.root / "bin/memoryd"
+        memoryd.write_text(memoryd.read_text() + '[ "$2" != execute ] || [ "$(wc -l < "$FAKE/memoryd")" -ne 2 ] || exit 1\n', newline="\n")
+        p = subprocess.Popen([SH, str(SCRIPT), "retention", "daily"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.env)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        self.wait_for(lambda: len(self.starts("-audit-expiry execute")) == 3, "it did not go on")
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(20), 0)
+        self.assertIn(b"retention did not finish", p.stdout.read())
+
     def test_the_retention_script_works_with_this_image_and_passes_every_setting(self):
         config, bin_ = self.root / "srv/config", self.root / "bin"
         config.mkdir(parents=True)
@@ -242,20 +276,30 @@ class DockerEntrypoint(unittest.TestCase):
         self.assertIn("-audit-expiry execute", (self.fake / "memoryd").read_text())
         self.assertEqual(list(config.glob(".audit-env.*")), [])
 
+    @unittest.skipIf(os.name == "nt", "Windows has no process groups")
     def test_the_embed_service_downloads_no_model_when_search_by_meaning_is_off(self):
         compose = (ROOT / "deploy/docker/compose.yaml").read_text(encoding="utf-8")
         embed = compose[compose.index("  embed:\n"):compose.index("  setup:\n")].replace("$$", "$")
-        start = json.loads(re.search(r"entrypoint: (\[.*\])", embed)[1])[2]
-        check = json.loads(re.search(r"test: (\[.*\])", embed)[1])[1]
+        start = textwrap.dedent(re.search(r"      - \|\n((?: {8}.*\n)+)", embed)[1])
+        check = re.search(r'test: \["CMD-SHELL", "(.*)"\]', embed)[1]
         ollama = self.root / "bin/ollama"
-        ollama.write_text('#!/bin/sh\necho "$1" >> "$FAKE/ollama"\n[ "$1" != show ]\n', newline="\n")
+        # The real one has the model after a pull.
+        ollama.write_text('#!/bin/sh\necho "$1" >> "$FAKE/ollama"\ncase "$1" in serve) exec sleep 60;; pull) touch "$FAKE/model";; show) [ -e "$FAKE/model" ];; esac\n', newline="\n")
         ollama.chmod(0o755)
-        for embedder, called, healthy in (("none", {"serve"}, True), ("ollama", {"serve", "list", "pull"}, False)):
+        for embedder, called in (("none", {"serve", "list"}), ("ollama", {"serve", "list", "show", "pull"})):
             (self.fake / "ollama").unlink(missing_ok=True)
             env = {**self.env, "ARKISM_EMBEDDER": embedder}
-            subprocess.run([SH, "-c", start], env=env, timeout=60)
-            self.assertEqual(set((self.fake / "ollama").read_text().split()), called)
-            self.assertEqual(subprocess.run([SH, "-c", check], env=env, timeout=60).returncode == 0, healthy)
+            self.assertEqual(subprocess.run([SH, "-c", check], env=env, timeout=60).returncode == 0, embedder == "none")
+            p = subprocess.Popen([SH, "-c", start], env=env, start_new_session=True)
+            try:
+                self.wait_for(lambda: called <= set((self.fake / "ollama").read_text().split()) if (self.fake / "ollama").exists() else False, "the service did not get ready")
+                time.sleep(0.5)
+                self.assertEqual(set((self.fake / "ollama").read_text().split()), called)
+                self.assertIsNone(p.poll(), "the container whose network the others use ended")
+                self.assertEqual(subprocess.run([SH, "-c", check], env=env, timeout=60).returncode, 0)
+            finally:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
 
 
 if __name__ == "__main__":

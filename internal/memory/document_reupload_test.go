@@ -1,30 +1,13 @@
-//go:build linux
+//go:build linux || windows
 
 package memory
 
 // A document that comes back: edited, renamed, read badly the first time, or deleted.
 
 import (
-	"fmt"
 	"slices"
 	"testing"
 )
-
-const (
-	docFactTest  = "배포 전에 항상 테스트를 실행한다."
-	docFactColor = "선택 상태에는 주황 강조선을 쓰지 않는다."
-	docFactOld   = "정기 회의는 화요일 오후 세 시에 한다."
-	docFactNew   = "정기 회의는 목요일 오후 세 시에 한다."
-)
-
-// factsAnswer is a model answer with one claim per fact, each quoting the whole fact.
-func factsAnswer(kind string, facts ...string) string {
-	claims := []string{}
-	for _, v := range facts {
-		claims = append(claims, fmt.Sprintf(`{"content":%q,"kind":%q,"semantic_kind":"fact","evidence_kind":"user_statement","occurred_from":"","occurred_to":"","evidence_quote":%q,"confidence":0.9}`, v, kind, v))
-	}
-	return extractAnswer(claims...)
-}
 
 // candidateTexts lists the texts of the candidates with this status, sorted.
 func candidateTexts(f *fixture, status string) []string {

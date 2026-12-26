@@ -347,7 +347,7 @@ window.ArkismDigests = (ctx) => {
       try {
         await request("/v1/digests/regenerate", { method: "POST", body: JSON.stringify({ scope: state.scope, kind, ...(id ? { id } : {}) }) });
         notice("다음 야간 실행 때 새 후보로 나와요.");
-      } catch (err) { notice(err.message === "access_denied" ? "이 계정은 요약을 다시 만들 수 없어요." : `요청하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`); b.disabled = false; }
+      } catch (err) { notice(err.message === "access_denied" ? "이 계정은 요약을 다시 만들 수 없어요." : `요청하지 못했어요 (${globalThis.ArkismFailure.words(err)}).`); b.disabled = false; }
     });
   }
   const busy = new Set();
@@ -356,8 +356,8 @@ window.ArkismDigests = (ctx) => {
     if (busy.has(id)) return false;
     let done = false;
     busy.add(id); btns?.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    try { await send(); done = true; notice(say.ok); }
-    catch (e) { notice(say.codes?.[e.message] || (e.message === "revision_conflict" ? say.conflict : e.message === "access_denied" ? say.denied : `처리하지 못했어요: ${e.message}`)); }
+    try { await send(); done = true; notice(say.ok); if (say.memories && state.candidateTotal) state.candidateTotal--; } // a merged new memory waits no more
+    catch (e) { notice(say.codes?.[e.message] || (e.message === "revision_conflict" ? say.conflict : e.message === "access_denied" ? say.denied : `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`)); }
     finally { busy.delete(id); }
     await Promise.all([reload(), say.memories && ctx.reloadMemories?.().catch(() => {})]);
     render(false); if (state.view === "memories") detail();
@@ -687,7 +687,7 @@ window.ArkismDigests = (ctx) => {
     try {
       const v = await request("/v1/mental-models/cron-preview", { method: "POST", body: JSON.stringify({ scope: state.scope, cron }) });
       box.replaceChildren(el("p", "meta", "다음 실행 (이 PC 시각)"), ...(v?.next || []).map((t) => el("p", "dg-note", when(t))));
-    } catch (e) { box.replaceChildren(el("p", "dg-warn", e.message === "invalid_request" ? "일정 형식이 맞지 않아요. 분 시 일 월 요일, 다섯 칸으로 적어 주세요." : `미리 보지 못했어요 (${e.message}).`)); }
+    } catch (e) { box.replaceChildren(el("p", "dg-warn", e.message === "invalid_request" ? "일정 형식이 맞지 않아요. 분 시 일 월 요일, 다섯 칸으로 적어 주세요." : `미리 보지 못했어요 (${globalThis.ArkismFailure.words(e)}).`)); }
   }
   async function saveModel(m, btns, v) {
     if (!v.title || !v.query) { notice("제목과 질문을 적어 주세요."); return; }
@@ -700,7 +700,7 @@ window.ArkismDigests = (ctx) => {
       if (saved?.id) state.selected = `mm:${saved.id}`;
     } catch (e) {
       notice(e.message === "invalid_request" ? "입력한 값을 확인해 주세요. 일정은 다섯 칸, 최소 간격은 6h처럼 적어요." : e.message === "revision_conflict" ? "그사이 주제가 바뀌었어요. 새로 불러왔어요."
-        : e.message === "access_denied" ? "이 계정은 주제를 만들거나 고칠 수 없어요." : `저장하지 못했어요: ${e.message}`);
+        : e.message === "access_denied" ? "이 계정은 주제를 만들거나 고칠 수 없어요." : `저장하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
       btns.querySelectorAll("button").forEach((b) => { b.disabled = false; });
       if (e.message !== "revision_conflict") return;
       editing = null;
@@ -796,7 +796,7 @@ window.ArkismDigests = (ctx) => {
       node.textContent = elapsed(run);
     }, 1000);
   }
-  const runError = (e) => MODEL_CODES[e.message] || (e.message === "access_denied" ? "이 계정은 정리를 실행할 수 없어요." : `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
+  const runError = (e) => MODEL_CODES[e.message] || (e.message === "access_denied" ? "이 계정은 정리를 실행할 수 없어요." : `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
   function startPlan() {
     const run = side.run = /** @type {{ phase: string, plan?: any, error?: string }} */ ({ phase: "plan" });
     const show = () => { if (side.run === run && here() && state.selected === "ob:run") detail(); };
@@ -824,7 +824,7 @@ window.ArkismDigests = (ctx) => {
         .then(got, (e) => got({ error: e.message }));
     }));
     else if (v === null) s.append(el("p", "meta", "불러오는 중…"));
-    else if (v.error) s.append(el("p", "dg-warn", `미리 보지 못했어요. ${globalThis.ArkismKeep.errorText(v.error)}`));
+    else if (v.error) s.append(el("p", "dg-warn", `미리 보지 못했어요 (${globalThis.ArkismFailure.words(v.error)}).`));
     else {
       const rows = (v.strategies || []).map((x) => [x.name, `묶음 ${x.claimed}개${x.rules?.length ? ` · 규칙 ${x.rules.length}개` : ""}`]);
       rows.push(["기본 방식", `묶음 ${v.unclaimed}개`]);
@@ -856,7 +856,7 @@ window.ArkismDigests = (ctx) => {
         if (!v?.more) break;
       }
       notice(`정리 ${n}개를 지웠어요.`);
-    } catch (e) { notice(e.message === "access_denied" ? "이 계정은 정리를 지울 수 없어요." : `지우지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+    } catch (e) { notice(e.message === "access_denied" ? "이 계정은 정리를 지울 수 없어요." : `지우지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
     await reload();
     render(false); detail();
   }

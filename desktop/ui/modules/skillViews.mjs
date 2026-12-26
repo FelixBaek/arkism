@@ -1227,7 +1227,7 @@ export function createSkillViews(deps) {
       }
       deps.notice(`스킬 ${done}개에 적용했어요. 에이전트가 바로 받아요.`);
     } catch (e) {
-      if (current()) deps.notice(`적용하지 못했어요. ${globalThis.ArkismKeep.errorText(e)} 남은 칸은 그대로 둘게요.`);
+      if (current()) deps.notice(`적용하지 못했어요 (${globalThis.ArkismFailure.words(e)}). 남은 칸은 그대로 둘게요.`);
     } finally {
       btn.disabled = false;
       if (current()) {
@@ -1256,6 +1256,7 @@ export function createSkillViews(deps) {
     get draftsTodo() { return draftsTodo; },
     get findingText() { return findingText; },
     get loadDrafts() { return loadDrafts; },
+    get openDraft() { return openDraft; },
     get allowed() { return allowed; },
     get compatOf() { return compatOf; },
     get openSkillPage() { return openSkillPage; },

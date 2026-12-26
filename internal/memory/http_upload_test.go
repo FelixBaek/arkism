@@ -183,7 +183,7 @@ func TestSlowUploadNeedsAKnownCaller(t *testing.T) {
 		if tc.token != "" {
 			r.Header.Set("Authorization", "Bearer "+tc.token)
 		}
-		if got := f.svc.slowUpload(r, 45*time.Second); got != tc.want {
+		if _, got := f.svc.slowUpload(r, 45*time.Second); got != tc.want {
 			t.Errorf("length %d: upload %v, want %v", tc.length, got, tc.want)
 		}
 	}

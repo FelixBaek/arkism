@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || windows
 
 package memory
 
@@ -41,7 +41,7 @@ func TestStoreProblemsNameTheSettingWithoutRawText(t *testing.T) {
 	}
 	dir := t.TempDir()
 	open, file := filepath.Join(dir, "open"), filepath.Join(dir, "file")
-	if err := errors.Join(os.Mkdir(open, 0o700), os.Chmod(open, 0o755), os.WriteFile(file, nil, 0o600)); err != nil {
+	if err := errors.Join(os.Mkdir(open, 0o700), blobChmod(t, open, 0o755), os.WriteFile(file, nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{filepath.Join(dir, "missing"): "does not exist", open: "chmod 700", file: "is not a directory"} {

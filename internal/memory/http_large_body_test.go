@@ -68,7 +68,11 @@ func largeRequest(token string, length int64, body io.Reader) *http.Request {
 }
 
 func TestLargeBodiesAreHeldInBoundedNumber(t *testing.T) {
-	m := newAuthorizationMux(newFixture(t).svc)
+	f := newFixture(t)
+	for _, token := range []string{"slow", "owner", "third"} {
+		f.auth.actors[token] = actor(token, "agent", false)
+	}
+	m := newAuthorizationMux(f.svc)
 	m.large.wait = 20 * time.Millisecond
 	admit := func(token string) (*largeBodyHold, error) {
 		return m.admitLargeBody(largeRequest(token, largeBodyBytes+1, nil))

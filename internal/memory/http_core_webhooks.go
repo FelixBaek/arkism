@@ -10,9 +10,9 @@ func init() {
 	human := []string{roleHuman}
 	for pattern, p := range map[string]routePolicy{
 		"GET /v1/webhooks":                                   {action: "write:webhooks", scope: routeQuery, roles: human},
-		"POST /v1/webhooks":                                  {action: "write:webhooks", scope: routeJSON, limit: 64 << 10, roles: human},
+		"POST /v1/webhooks":                                  {action: "write:webhooks", scope: routeJSON, limit: 64 << 10, roles: human, secret: true},
 		"GET /v1/webhooks/{id}":                              {action: "write:webhooks", scope: routeQuery, roles: human},
-		"PATCH /v1/webhooks/{id}":                            {action: "write:webhooks", scope: routeJSON, limit: 64 << 10, roles: human},
+		"PATCH /v1/webhooks/{id}":                            {action: "write:webhooks", scope: routeJSON, limit: 64 << 10, roles: human, secret: true},
 		"DELETE /v1/webhooks/{id}":                           {action: "write:webhooks", scope: routeQuery, roles: human},
 		"GET /v1/webhooks/{id}/deliveries":                   {action: "write:webhooks", scope: routeQuery, roles: human},
 		"POST /v1/webhooks/{id}/deliveries/{delivery}/retry": {action: "write:webhooks", scope: routeJSON, limit: 16 << 10, roles: human},

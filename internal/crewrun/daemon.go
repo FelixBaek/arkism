@@ -3,7 +3,6 @@ package crewrun
 import (
 	"context"
 	"errors"
-	"maps"
 	"net"
 	"net/http"
 	"os"

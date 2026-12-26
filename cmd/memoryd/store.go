@@ -82,27 +82,16 @@ func explicitEmbedder(worker bool) (memory.Embedder, error) {
 		return nil, nil
 	case "tei", memory.EmbedTextsProtocol, memory.EmbedPassageProtocol:
 		embed, err := configuredTEIEmbedder(provider)
-		return namedEmbedder(embed, err, "TEI_ENDPOINT_URL, TEI_MODEL, TEI_REVISION, TEI_QUERY_PREFIX, TEI_DOCUMENT_PREFIX or TEI_API_KEY is missing or not valid")
+		return embed, during("the embedding service", err, "TEI_ENDPOINT_URL", "TEI_MODEL", "TEI_REVISION", "TEI_QUERY_PREFIX", "TEI_DOCUMENT_PREFIX", "TEI_API_KEY")
 	case "ollama":
 		embed, err := ollamaEmbedder(os.Getenv("OLLAMA_ENDPOINT_URL"))
-		return namedEmbedder(embed, err, "OLLAMA_ENDPOINT_URL (loopback only) or OLLAMA_MODEL is missing or not valid")
+		return embed, during("the Ollama embedder, which must run on this computer", err, "OLLAMA_ENDPOINT_URL", "OLLAMA_MODEL")
 	case "gemini":
 		embed, err := geminiEmbedder()
-		return namedEmbedder(embed, err, "GEMINI_API_KEY, GEMINI_EMBEDDING_REVISION or another GEMINI setting is missing or not valid")
+		return embed, during("the Gemini embedder", err, "GEMINI_API_KEY", "GEMINI_EMBEDDING_REVISION", "GEMINI_EMBEDDING_MODEL", "GEMINI_EMBEDDING_BASE_URL")
 	default:
 		return nil, daemonUsageError{"MEMORY_EMBEDDER must be auto, tei, ollama, gemini, " + memory.EmbedTextsProtocol + ", " + memory.EmbedPassageProtocol + " or none"}
 	}
-}
-
-// namedEmbedder adds the variables to check to a refusal that does not name one itself.
-func namedEmbedder(embed memory.Embedder, err error, settings string) (memory.Embedder, error) {
-	if err == nil {
-		return embed, nil
-	}
-	if safeFailureText(err) != "" {
-		return nil, err
-	}
-	return nil, fmt.Errorf("%s: %w", settings, err)
 }
 
 // ollamaEmbedder is loopback only, like TEI: text never leaves the host. The
@@ -161,7 +150,7 @@ func configuredTEIEmbedder(provider string) (memory.Embedder, error) {
 		serverBatch = parsed
 	}
 	if err := memory.ValidateTEIBatchLimits(clientBatch, memory.KnowledgeIndexBatch, serverBatch); err != nil {
-		return nil, err
+		return nil, during("the batch size of the embedding service", err, "TEI_MAX_BATCH", "TEI_SERVER_MAX_CLIENT_BATCH")
 	}
 	return memory.NewTEIEmbedder(memory.TEIConfig{
 		EndpointURL: os.Getenv("TEI_ENDPOINT_URL"), Protocol: protocol, Model: os.Getenv("TEI_MODEL"), Revision: os.Getenv("TEI_REVISION"),

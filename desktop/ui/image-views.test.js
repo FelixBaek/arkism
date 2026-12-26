@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
+require("./failure.js"); // the words of a failed request
 globalThis.window ??= {};
 require("./preference-transfer.js"); // the shared check of the ComfyUI address
 const { comfyAddress } = window.ArkismPreferenceTransfer;
@@ -213,7 +214,7 @@ test("ComfyUI prompts ask for the address once, send the escaped prompt and open
   assert.match(s.notices.at(-1), /알 수 없음/);
   s.state.assist = new Error("net");
   await btn("ComfyUI로 만들기").click(); await flush();
-  assert.match(s.notices.at(-1), /\(net\)/);
+  assert.match(s.notices.at(-1), /만들지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   await btn("ComfyUI에서 열기").click(); await flush();
   assert.deepEqual(s.opened, ["http://comfy:8188"]);
   assert.equal(s.copied.at(-1), '{"text":"say \\"hi\\""}');
@@ -308,14 +309,14 @@ test("duplicate and archive from the detail, with their failures", async () => {
   assert.match(s.notices.at(-1), /보관함에서 뺐어요/);
   btn("고치기").click();
   assert.equal(s.dialog.open, true);
-  for (const [m, re] of [["secret_detected", /키나 토큰/], ["invalid_request", /이미지 크기/], ["boom", /\(boom\)/]]) {
+  for (const [m, re] of [["secret_detected", /키나 토큰/], ["invalid_request", /이미지 크기/], ["boom", /\(알 수 없는 문제가 생겼어요\)/]]) {
     const f = await views({ prompts: [p], requests: { "/v1/prompts": new Error(m), "/v1/prompts/a": new Error(m) } });
     f.v.promptDetail(p);
     const b = f.doc.querySelector(".detail").querySelectorAll(".btn");
     await b.find((x) => x.textContent === "복제").click(); await flush();
     assert.match(f.notices.at(-1), re);
     await b.find((x) => x.textContent === "보관함에서 빼기").click(); await flush();
-    assert.match(f.notices.at(-1), new RegExp(`처리하지 못했어요\\. .*(\\(${m}\\)|키나 토큰|받지 못하는 내용)`));
+    assert.match(f.notices.at(-1), /^처리하지 못했어요 \([^a-z_]+\)\.$/);
   }
   const e = await views({ prompts: [p], requests: { "/v1/prompts": {}, "/v1/prompts?q=1": {} } });
   e.v.promptDetail(p);
@@ -387,7 +388,7 @@ test("editor: pills, images up to four, paste, save and save errors", async () =
   s.v.openPromptEditor(null);
   release(); await pending; await flush();
   assert.equal(s.doc.querySelectorAll("#p-images .img-thumb").length, 0);
-  for (const [m, re] of [["secret_detected", /키나 토큰/], ["invalid_request", /40자까지/], ["revision_conflict", /먼저 고쳤어요/], ["x", /\(x\)/]]) {
+  for (const [m, re] of [["secret_detected", /키나 토큰/], ["invalid_request", /40자까지/], ["revision_conflict", /먼저 고쳤어요/], ["x", /\(알 수 없는 문제가 생겼어요\)/]]) {
     const f = await views({ prompts: [p], requests: { "/v1/prompts/a": new Error(m) } });
     f.v.openPromptEditor(p);
     await f.form.fire("submit", { submitter: { value: "save" }, preventDefault() {} });
@@ -428,7 +429,7 @@ test("AI naming fills only empty fields and steps aside when the dialog or promp
   await ai.click(); await flush();
   assert.equal($("#p-title").value, "내가 쓴 이름");
   assert.equal($("#p-tags").value, "a, b");
-  for (const [assist, re] of [[{ status: "done", output: "{}" }, /이름을 정하지 못했어요/], [{ status: "failed", error: "busy" }, /오류 busy/], [new Error("net"), /AI가 답하지 못했어요\. .*\(net\)/]]) {
+  for (const [assist, re] of [[{ status: "done", output: "{}" }, /이름을 정하지 못했어요/], [{ status: "failed", error: "busy" }, /오류 busy/], [new Error("net"), /AI가 답하지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     s.state.assist = assist;
     await ai.click(); await flush();
     assert.match($("#prompt-auto").textContent, re);

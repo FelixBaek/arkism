@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/buildinfo"
@@ -11,13 +12,16 @@ import (
 // SetRecoveryMode (postgres.go) restricts job claims to erasure jobs. Recovery
 // never initializes the schema; a restored database must already contain it.
 
+// recoveryCollections are the records a deletion can be repeated for: the listener reads and deletes no other.
+var recoveryCollections = []string{"sources", colMemories, "memory_candidates"}
+
 // RecoveryHandler exposes only the existing authorized deletion workflow, and no content.
 // It must be bound to loopback. Readiness deliberately remains unavailable so
 // this process cannot be mistaken for a restored production API.
 func RecoveryHandler(s *Service) http.Handler {
 	normal := handlerMode(s, 45*time.Second, true)
 	mux := http.NewServeMux()
-	for _, col := range []string{"sources", "memories", "memory_candidates"} {
+	for _, col := range recoveryCollections {
 		for _, pattern := range []string{"GET /v1/" + col + "/{id}", "DELETE /v1/" + col + "/{id}", "GET /v1/" + col + "/{id}/deletion", "POST /v1/" + col + "/{id}/deletion/retry"} {
 			mux.Handle(pattern, normal)
 		}
@@ -82,6 +86,10 @@ func RecoveryHandler(s *Service) http.Handler {
 // to show that one.
 func (s *Service) recoveryRecord(w http.ResponseWriter, r *http.Request) {
 	scope, found := scopeQuery(r), Ref{Collection: r.PathValue("collection"), ID: r.PathValue("id")}
+	if !slices.Contains(recoveryCollections, found.Collection) {
+		respond(w, nil, ErrInvalid)
+		return
+	}
 	action := "read:" + found.Collection
 	actor, err := s.authorize(r.Context(), bearer(r), action, scope, found.ID, "")
 	if err != nil {

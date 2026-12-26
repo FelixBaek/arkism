@@ -47,7 +47,6 @@ func TestRestartPutsTheSameEntryBack(t *testing.T) {
 func restartKeepsTheFile(t *testing.T, agent, file, text string) {
 	t.Helper()
 	home := mcpHome(t, map[string]any{})
-	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	p := filepath.Join(home, file)
 	write(t, p, text)
 	before, err := os.Stat(p)
@@ -198,5 +197,69 @@ func TestRemoveForgetsAServerThatIsOffEverywhere(t *testing.T) {
 	}
 	if err := remove("no such name"); err == nil {
 		t.Fatal("a name no agent takes was accepted")
+	}
+}
+
+// Another server is written in one line under [mcp_servers]: a table cannot be added to such a file. The restart
+// says so before it takes anything out, so the server stays on and nothing is left in the stash.
+func TestRestartLeavesAFileAloneThatWouldNotTakeTheEntryBack(t *testing.T) {
+	home := mcpHome(t, map[string]any{})
+	p := filepath.Join(home, ".codex/config.toml")
+	text := "[mcp_servers]\nnotes = { command = \"notes-mcp\" }\n\n" + codexConfig[strings.Index(codexConfig, "[mcp_servers.wake]"):]
+	write(t, p, text)
+	if err := mcpRestart("codex", "wake", loadStash()); err == nil || strings.Contains(err.Error(), "꺼진 상태") {
+		t.Fatal(err)
+	}
+	if got := mcpRead(t, p); got != text {
+		t.Fatalf("the config was changed: %q", got)
+	}
+	if left := orMap(loadStash()["codex"]); len(left) != 0 {
+		t.Fatal("stashed", left)
+	}
+}
+
+// 켜기 after a restart that was stopped halfway puts the kept text back. Codex's own program would add the server
+// without its working folder, its time limit and its list of tools.
+func TestSwitchOnPutsBackWhatARestartKept(t *testing.T) {
+	home := mcpHome(t, map[string]any{})
+	calls := fakeAgentRun(t)
+	p := filepath.Join(home, ".codex/config.toml")
+	text, _, _ := strings.Cut(codexConfig, "\n[mcp_servers.wake.env]") // one with keys never goes to that program
+	write(t, p, text)
+	if err := codexFile.switchMCP("wake", false, loadStash()); err != nil || strings.Contains(mcpRead(t, p), "wake-mcp") {
+		t.Fatal("not taken out", err)
+	}
+	if err := mcpSwitch("codex", "wake", true, loadStash()); err != nil {
+		t.Fatal(err)
+	}
+	if got := mcpRead(t, p); got != text || len(*calls) != 0 {
+		t.Fatalf("%q %v", got, *calls)
+	}
+}
+
+// An agent whose settings cannot be read looks as if it had no server at all. What is kept for this one may then be
+// all there is of it, so it is not thrown away.
+func TestRemoveKeepsTheSettingsWhenAnAgentCannotBeRead(t *testing.T) {
+	for _, c := range []struct{ name, file, text, label string }{
+		{"a file agent", ".gemini/settings.json", "{ not json", "Gemini CLI"},
+		{"Codex", ".codex/config.toml", "[mcp_servers.wake\n", "Codex"},
+		{"Codex, whose program did not answer", ".codex/config.toml", codexConfig, "Codex"},
+		{"Claude Code", ".claude.json", "{ not json", "Claude Code"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := mcpHome(t, map[string]any{})
+			stash := map[string]any{"grok": map[string]any{"wake": map[string]any{"type": "stdio", "command": "wake-mcp"}}}
+			if err := saveStash(stash); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(home, c.file), c.text)
+			err := applyRequest(map[string]any{"agent": "shared", "kind": "mcp_remove", "name": "wake", "enabled": false}, loadStash())
+			if err == nil || !strings.HasPrefix(err.Error(), c.label+"의 설정을 읽지 못해") {
+				t.Fatal(err)
+			}
+			if orMap(loadStash()["grok"])["wake"] == nil {
+				t.Fatal("the kept settings are gone")
+			}
+		})
 	}
 }
