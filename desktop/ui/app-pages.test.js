@@ -276,7 +276,11 @@ test("에이전트: Hermes says whether it is connected, when it last sent somet
   const pick = async () => { app.$$(".ag-row-main").find((b) => text(b).startsWith("Hermes Agent")).click(); await app.settle(); };
   let check = { id: "agent.hermes", status: "warn", message: "", details: { waiting: ["pre_llm_call", "post_llm_call"] } };
   app.fake.doctor = ({ fix }) => { assert.equal(fix, false); return { checks: [{ id: "cli.codex", status: "ok" }, check] }; };
+  // the diagnosis is asked at most once a minute, and an earlier test may just have asked
+  const clock = Date.now;
+  Date.now = () => clock() + 61000;
   await settings("agents");
+  Date.now = clock;
   await reread();
   // the list itself says so, before the row is opened
   const row = () => app.$$(".ag-row").find((r) => /Hermes Agent/.test(text(r)));
