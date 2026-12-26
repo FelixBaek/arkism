@@ -18505,7 +18505,7 @@
     "/v1/sources/ingest": {
       "post": {
         "summary": "ingest a bounded text file and source atomically in Mongo",
-        "description": "Partial file support: UTF-8 text/plain or application/json, maximum512KiB. Multipart metadata (maximum256KiB) MUST precede file; exactly two parts. Whole request maximum832KiB, one upload per handler, read deadline at most15s. Original bytes undergo local inspection and complete write:sources + write:artifacts policy checks with content_safe=true and matching principal/role. Storage must be configured. File-only sources are allowed. File secrets block by default. With source on_secret=redact the file body is masked by the same gate as the text field ([REDACTED:<KIND>:<hash>]; a JSON body string by string, written back compactly), and the stored digest and size are those of the masked body; a supplied digest is checked against the upload. A body the gate still refuses after masking (for example a mask right after a secret label in JSON) is refused as before. PDF/image/audio and larger files remain unsupported; this is not full or byte-backup completion. Recovery mode does not expose this path. Source/artifact creation and replay-read decisions must share the create-stage principal and role; mismatch returns 403 without result data. The early HTTP preflight principal, role and scope are also bound to every subsequent create-stage decision. A mismatch between preflight and create-stage write decisions refuses publication before writing source/artifact/blob records or file bytes. Bounded file reading and inspection still precede the full-content policy decision. Source replay read checks follow registration commit; earlier receipts/audits and artifact references are retained on response denial. After read authorization, reused sources are compared with the full authorized public record and checked for liveness in a final transaction with a source write fence and body-free audit. Concurrent source deletion or change aborts stale reuse without result data (409 when final validation observes a changed or removed source; database failure or an exhausted retry/deadline may return 503).",
+        "description": "Partial file support: UTF-8 text/plain or application/json, maximum512KiB. Multipart metadata (maximum256KiB) MUST precede file; exactly two parts. Whole request maximum832KiB, one upload per handler; a body that stops arriving is 408 upload_timeout. Original bytes undergo local inspection and complete write:sources + write:artifacts policy checks with content_safe=true and matching principal/role. Storage must be configured. File-only sources are allowed. File secrets block by default. With source on_secret=redact the file body is masked by the same gate as the text field ([REDACTED:<KIND>:<hash>]; a JSON body string by string, written back compactly), and the stored digest and size are those of the masked body; a supplied digest is checked against the upload. A body the gate still refuses after masking (for example a mask right after a secret label in JSON) is refused as before. PDF/image/audio and larger files remain unsupported; this is not full or byte-backup completion. Recovery mode does not expose this path. Source/artifact creation and replay-read decisions must share the create-stage principal and role; mismatch returns 403 without result data. The early HTTP preflight principal, role and scope are also bound to every subsequent create-stage decision. A mismatch between preflight and create-stage write decisions refuses publication before writing source/artifact/blob records or file bytes. Bounded file reading and inspection still precede the full-content policy decision. Source replay read checks follow registration commit; earlier receipts/audits and artifact references are retained on response denial. After read authorization, reused sources are compared with the full authorized public record and checked for liveness in a final transaction with a source write fence and body-free audit. Concurrent source deletion or change aborts stale reuse without result data (409 when final validation observes a changed or removed source; database failure or an exhausted retry/deadline may return 503).",
         "requestBody": {
           "required": true,
           "content": {
@@ -32915,7 +32915,7 @@
           "Management"
         ],
         "summary": "Wiki: jobs",
-        "description": "Model output produces review drafts. Page review/lock/edit require a human and matching expected_revision. Search/read serve reviewed content only and preserve token budgets. Run/work may invoke the configured model within its budget. Source removal with dry_run in body or query previews cleanup without applying it.",
+        "description": "Queues a wiki build from a knowledge source (people only). The worker runs a queued job by itself, or /v1/wiki/jobs/{id}/run at once; a job whose model did not answer is tried again after some minutes, three attempts in all. Its pages are drafts that wait for a person. Answers model_not_configured (503) and queues nothing when no wiki model is set.",
         "parameters": [],
         "responses": {
           "200": {
@@ -42257,7 +42257,7 @@
           "Management"
         ],
         "summary": "Turn several files into memory candidates in one multipart request",
-        "description": "multipart/form-data: a metadata part first ({scope, dry_run, parsers, files: [{mime, parsers}] in file order, and context, timestamp, tags and strategy for every file as on POST /v1/files/memories}), then one part named file per file. The caller is authorized before any file byte is read; files are read one at a time, each at most the per-file limit (MEMORY_FILE_MAX_BYTES, default 100 MiB), at most MEMORY_FILE_BATCH_MAX_FILES files (default 10) and MEMORY_FILE_BATCH_MAX_BYTES (default 100 MiB) together. Each file is read and extracted exactly like POST /v1/files/memories: its readers are the per-file parsers, else the batch parsers, else the server order, and the request may name only readers in MEMORY_FILE_PARSER_ALLOWLIST. A file that fails, also one over the per-file limit, reports its error code and the rest go on. A batch limit (payload_too_large), a refusal or the model budget stops the batch: the files before it are stored, so the answer is still 200 with their results, and every file after it carries that error code. When the first file already stops the batch or is over the per-file limit, nothing is stored and the answer is the error itself (413, 403 or 429). Each stored file returns its own job id and document id. Candidates only; a person reviews every one.",
+        "description": "multipart/form-data: a metadata part first ({scope, dry_run, parsers, files: [{mime, parsers}] in file order, and context, timestamp, tags and strategy for every file as on POST /v1/files/memories}), then one part named file per file. The caller is authorized before any file byte is read; files are read one at a time, each at most the per-file limit (MEMORY_FILE_MAX_BYTES, default 100 MiB), at most MEMORY_FILE_BATCH_MAX_FILES files (default 10) and MEMORY_FILE_BATCH_MAX_BYTES (default 100 MiB) together. Each file is read and extracted exactly like POST /v1/files/memories: its readers are the per-file parsers, else the batch parsers, else the server order, and the request may name only readers in MEMORY_FILE_PARSER_ALLOWLIST. A file that fails, also one over the per-file limit, reports its error code and the rest go on. A batch limit (payload_too_large), a refusal or the model budget stops the batch: the files before it are stored, so the answer is still 200 with their results, and every file after it carries that error code. When the first file already stops the batch or is over the per-file limit, nothing is stored and the answer is the error itself (413, 403 or 429). Each stored file returns its own job id and document id. Candidates only; a person reviews every one. A large body may take longer than the request limit as long as its bytes keep coming, at 16 KB a second or more; one that stops for 15 seconds is 408 upload_timeout, and the files that arrived before it stay stored.",
         "requestBody": {
           "required": true,
           "content": {
@@ -42422,6 +42422,16 @@
             }
           },
           "404": {
+            "description": "Request, authorization, size, budget or dependency error; see Error.code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "408": {
             "description": "Request, authorization, size, budget or dependency error; see Error.code.",
             "content": {
               "application/json": {
@@ -43250,7 +43260,7 @@
           "Management"
         ],
         "summary": "Turn a file into memory candidates (an agent only when the space config mcp_tools lists add_document)",
-        "description": "Reads txt, md, json, docx, pdf, html/htm, csv, tsv, xlsx (a Markdown table per sheet), pptx (a page per slide), eml (headers, text body, attachment names) and the legacy binary doc (main text), xls (string and number cells, a table per sheet) and ppt (a page per slide) with built-in readers (base64, at most MEMORY_FILE_MAX_BYTES, 100 MiB unless the operator changed it; encrypted PDFs, and scanned PDFs unless image reading is on, return no_extractable_text). Images (png, jpg/jpeg, webp) and scanned PDFs (JPEG page images, at most 8 pages; later pages are skipped with vision_page_limit) are read by the server chat model only when the operator set MEMORY_FILE_VISION=1; audio (mp3, wav, m4a, ogg, webm, flac) is transcribed only when MEMORY_TRANSCRIBE_ENDPOINT and MEMORY_TRANSCRIBE_MODEL are set. Each such file needs transfer:model_input (destination external:wiki-llm or external:transcription, decided on the file name, type, size and sha256) before its bytes leave the server, counts against the daily model call cap and is filed in the usage ledger (operations wiki_file_vision, wiki_file_transcribe); the returned text goes through the same privacy filters and candidate review. Without the opt-in these formats are 415, except an image sent with caption: its text is then the caption alone (skipped lists image_not_read); with the opt-in the caption comes first and the model reading follows (caption is at most 4000 bytes and is refused on other formats). Other extensions are 415 unsupported_media_type unless the operator configured MEMORY_DOCUMENT_CONVERTER (absolute path, run without a shell, empty environment, private temporary folder, 60 s and 4 MiB output limits) and listed the extension in MEMORY_DOCUMENT_CONVERTER_EXTENSIONS; converted text goes through the same privacy filters. The result carries document_id for the document chunk and history routes. With dry_run the claims are returned and nothing is stored. Otherwise the filtered text is stored as source evidence and claims become candidates with page/chunk locators; every stored upload returns job_id, and a file larger than one request's budget runs as that job. When the same person uploads the same file name again in the same scope, the upload extracts only the chunks whose normalized text changed (sha256 per chunk); unchanged chunks make no model call and no candidates. An unchanged chunk whose model answer could not be read, or whose claims hit the daily limit or an outage, is read again. The delta object reports chunks_total, chunks_unchanged, chunks_changed (changed or new), chunks_removed and removed_sources (locator, source and candidate_ids of chunks that are gone); those candidates and memories are left untouched for a person to retire. Each upload gets a new job id, so a cancelled job is never reused. The same text under another name is a document of its own that shares the stored evidence; a claim the other document already gave is not made again and is listed in skipped as merged:duplicate_claim. Claims become memory candidates through capture; nothing is ever approved here, a person reviews every candidate. Private markers and secret-looking text are removed before the model sees any text. context, timestamp, tags and strategy work as on POST /v1/memories/ingest.",
+        "description": "Reads txt, md, json, docx, pdf, html/htm, csv, tsv, xlsx (a Markdown table per sheet), pptx (a page per slide), eml (headers, text body, attachment names) and the legacy binary doc (main text), xls (string and number cells, a table per sheet) and ppt (a page per slide) with built-in readers (base64, at most MEMORY_FILE_MAX_BYTES, 100 MiB unless the operator changed it; encrypted PDFs, and scanned PDFs unless image reading is on, return no_extractable_text). Images (png, jpg/jpeg, webp) and scanned PDFs (JPEG page images, at most 8 pages; later pages are skipped with vision_page_limit) are read by the server chat model only when the operator set MEMORY_FILE_VISION=1; audio (mp3, wav, m4a, ogg, webm, flac) is transcribed only when MEMORY_TRANSCRIBE_ENDPOINT and MEMORY_TRANSCRIBE_MODEL are set. Each such file needs transfer:model_input (destination external:wiki-llm or external:transcription, decided on the file name, type, size and sha256) before its bytes leave the server, counts against the daily model call cap and is filed in the usage ledger (operations wiki_file_vision, wiki_file_transcribe); the returned text goes through the same privacy filters and candidate review. Without the opt-in these formats are 415, except an image sent with caption: its text is then the caption alone (skipped lists image_not_read); with the opt-in the caption comes first and the model reading follows (caption is at most 4000 bytes and is refused on other formats). Other extensions are 415 unsupported_media_type unless the operator configured MEMORY_DOCUMENT_CONVERTER (absolute path, run without a shell, empty environment, private temporary folder, 60 s and 4 MiB output limits) and listed the extension in MEMORY_DOCUMENT_CONVERTER_EXTENSIONS; converted text goes through the same privacy filters. The result carries document_id for the document chunk and history routes. With dry_run the claims are returned and nothing is stored. Otherwise the filtered text is stored as source evidence and claims become candidates with page/chunk locators; every stored upload returns job_id, and a file larger than one request's budget runs as that job. When the same person uploads the same file name again in the same scope, the upload extracts only the chunks whose normalized text changed (sha256 per chunk); unchanged chunks make no model call and no candidates. An unchanged chunk whose model answer could not be read, or whose claims hit the daily limit or an outage, is read again. The delta object reports chunks_total, chunks_unchanged, chunks_changed (changed or new), chunks_removed and removed_sources (locator, source and candidate_ids of chunks that are gone); those candidates and memories are left untouched for a person to retire. Each upload gets a new job id, so a cancelled job is never reused. The same text under another name is a document of its own that shares the stored evidence; a claim the other document already gave is not made again and is listed in skipped as merged:duplicate_claim. Claims become memory candidates through capture; nothing is ever approved here, a person reviews every candidate. Private markers and secret-looking text are removed before the model sees any text. context, timestamp, tags and strategy work as on POST /v1/memories/ingest. A large body may take longer than the request limit as long as its bytes keep coming, at 16 KB a second or more; one that stops for 15 seconds is 408 upload_timeout and nothing of it is kept.",
         "responses": {
           "200": {
             "description": "Success",
@@ -43304,6 +43314,16 @@
             }
           },
           "404": {
+            "description": "Request, authorization, size, budget or dependency error; see Error.code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "408": {
             "description": "Request, authorization, size, budget or dependency error; see Error.code.",
             "content": {
               "application/json": {
@@ -48310,7 +48330,7 @@
           "Management"
         ],
         "summary": "Wiki: build_from_memories",
-        "description": "A person asks for wiki page drafts written from approved memories recalled by exactly one of query, topic or entity_name. Every page must cite recalled memories as [mem:ID]; other citations are rejected. Locked pages are never sent or written. Without dry_run a wiki job is queued (run it with /v1/wiki/jobs/{id}/run or /v1/wiki/work) and its drafts wait for page review; dry_run runs the model now and returns the drafts unsaved. The request remains bounded to 25 seconds and is cancelled when its caller disconnects. A timeout returns 503 request_timeout; no response body is retained in an operation. Changes committed before a timeout may remain, so inspect existing records before retrying. Answers model_not_configured (503) when no wiki model is set. topic and entity_name are search text like query (no cluster or entity lookup). The job runner token recalls the memories with its own permissions: it needs search and context read on memories in the scope and external transfer to external:wiki-llm; each memory is checked on its own (restricted or unclassified memories, memories with restricted sources and secrets are left out, private spans are masked) and a run that may send none fails with not_found.",
+        "description": "A person asks for wiki page drafts written from approved memories recalled by exactly one of query, topic or entity_name. Every page must cite recalled memories as [mem:ID]; other citations are rejected. Locked pages are never sent or written. Without dry_run a wiki job is queued: the worker runs it by itself (/v1/wiki/jobs/{id}/run or /v1/wiki/work runs it at once) and its drafts wait for page review; dry_run runs the model now and returns the drafts unsaved. The request remains bounded to 25 seconds and is cancelled when its caller disconnects. A timeout returns 503 request_timeout; no response body is retained in an operation. Changes committed before a timeout may remain, so inspect existing records before retrying. Answers model_not_configured (503) when no wiki model is set. topic and entity_name are search text like query (no cluster or entity lookup). The job runner token recalls the memories with its own permissions: it needs search and context read on memories in the scope and external transfer to external:wiki-llm; each memory is checked on its own (restricted or unclassified memories, memories with restricted sources and secrets are left out, private spans are masked) and a run that may send none fails with not_found.",
         "parameters": [],
         "responses": {
           "200": {
@@ -50149,7 +50169,7 @@
           "Management"
         ],
         "summary": "Call an extension route",
-        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. GET takes the scope from the query; the rest of the query is forwarded.",
+        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable, too many calls waiting for the extension 429 extension_busy with Retry-After. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. GET takes the scope from the query; the rest of the query is forwarded.",
         "parameters": [
           {
             "in": "query",
@@ -50352,7 +50372,7 @@
           "Management"
         ],
         "summary": "Call an extension route",
-        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. POST takes {scope, input} up to 256 KiB (any other field is refused); input, the extension's own JSON, is forwarded as body.",
+        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable, too many calls waiting for the extension 429 extension_busy with Retry-After. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. POST takes {scope, input} up to 256 KiB (any other field is refused); input, the extension's own JSON, is forwarded as body.",
         "parameters": [
           {
             "in": "path",
@@ -50760,7 +50780,7 @@
           "Management"
         ],
         "summary": "Run an extension MCP tool",
-        "description": "Body {scope, name, arguments}. The action the tool declared is checked for the caller, then both tool allowlists again. The answer is {result, authority: data_only_untrusted}: data from the extension, never instructions. Unknown tool: 404; extension failure or timeout: 503 dependency_unavailable.",
+        "description": "Body {scope, name, arguments}. The action the tool declared is checked for the caller, then both tool allowlists again. The answer is {result, authority: data_only_untrusted}: data from the extension, never instructions. Unknown tool: 404; extension failure or timeout: 503 dependency_unavailable; too many calls waiting for the extension: 429 extension_busy with Retry-After.",
         "requestBody": {
           "required": true,
           "content": {
@@ -55214,7 +55234,8 @@
                       "source_id",
                       "kind",
                       "mime",
-                      "bytes"
+                      "bytes",
+                      "filename"
                     ],
                     "properties": {
                       "id": {
@@ -55231,6 +55252,9 @@
                       },
                       "bytes": {
                         "type": "integer"
+                      },
+                      "filename": {
+                        "type": "string"
                       }
                     }
                   },
@@ -58688,7 +58712,8 @@
                 "source_id",
                 "kind",
                 "mime",
-                "bytes"
+                "bytes",
+                "filename"
               ],
               "properties": {
                 "id": {
@@ -58705,6 +58730,9 @@
                 },
                 "bytes": {
                   "type": "integer"
+                },
+                "filename": {
+                  "type": "string"
                 }
               }
             },
@@ -61234,7 +61262,9 @@
               "handle_taken",
               "skill_id_taken",
               "model_budget_exceeded",
-              "rate_limited"
+              "rate_limited",
+              "extension_busy",
+              "upload_timeout"
             ]
           },
           "detail": {
@@ -64807,7 +64837,8 @@
           "kind",
           "mime",
           "digest",
-          "bytes"
+          "bytes",
+          "filename"
         ],
         "properties": {
           "kind": {
@@ -64836,6 +64867,10 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 524288
+          },
+          "filename": {
+            "type": "string",
+            "description": "The name to save the file under: its own when the evidence it was uploaded as records one, else one made from its kind. The download route sends the same name in Content-Disposition."
           }
         },
         "description": "application/json requires tool_output. Optional digest is SHA-256 of unchanged file bytes."
@@ -64956,7 +64991,8 @@
           "kind",
           "mime",
           "digest",
-          "bytes"
+          "bytes",
+          "filename"
         ],
         "properties": {
           "kind": {
@@ -64968,7 +65004,8 @@
               "pdf",
               "image",
               "screenshot_region",
-              "audio"
+              "audio",
+              "document"
             ]
           },
           "mime": {
@@ -64982,7 +65019,18 @@
               "image/webp",
               "audio/mpeg",
               "audio/wav",
-              "audio/ogg"
+              "audio/ogg",
+              "text/markdown",
+              "text/html",
+              "text/csv",
+              "text/tab-separated-values",
+              "message/rfc822",
+              "application/msword",
+              "application/vnd.ms-excel",
+              "application/vnd.ms-powerpoint",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             ]
           },
           "digest": {
@@ -64996,6 +65044,10 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 209715200
+          },
+          "filename": {
+            "type": "string",
+            "description": "The name to save the file under: its own when the evidence it was uploaded as records one, else one made from its kind. The download route sends the same name in Content-Disposition."
           }
         },
         "description": "Registered original file descriptor. Metadata permits up to200 MiB and the stored kind/MIME combinations; public ingestion remains separately limited to512 KiB inspected text/JSON. Listing is not byte integrity verification."

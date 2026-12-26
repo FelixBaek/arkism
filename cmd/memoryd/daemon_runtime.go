@@ -87,7 +87,7 @@ func serveDaemonWorker(ctx context.Context, svc *memory.Service, cfg daemonOptio
 	if cfg.dynamicsPlan != nil {
 		interval = time.Duration(cfg.dynamicsPlan.config.Limits.PollIntervalNS)
 	}
-	return runMemoryWorker(ctx, control, interval, worker.run)
+	return runMemoryWorker(ctx, control, interval, worker.run, worker.beside()...)
 }
 
 // privacyNoAgentRuntime: the worker finishes a deletion itself unless the deployment says an

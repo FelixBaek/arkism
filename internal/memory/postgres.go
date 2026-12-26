@@ -727,7 +727,18 @@ func (p *Postgres) CheckRunToolTimes(ctx context.Context, s Scope, id string, fi
 	return rows.Err()
 }
 
+// ClaimJob leases the next job of the worker's rounds. Webhook deliveries wait for
+// other servers, so they have a claim and loops of their own (webhook_send.go).
 func (p *Postgres) ClaimJob(ctx context.Context, now time.Time, lease time.Duration) (Record, error) {
+	kinds := append([]string{"embedding", autoDeriveJobKind, deriveScheduleKind, captureMergeGateKind, approvedEntitiesJobKind, dreamJobKind, localPreviewKind, skillCanaryEvalKind}, erasureJobKinds...)
+	if p.erasureOnly {
+		kinds = erasureJobKinds
+	}
+	return p.claimJob(ctx, now, lease, claimJobSelectSQL(len(kinds)), kinds, now.UTC())
+}
+
+// claimJob leases the one job that query, a claimJobSelectSQL, finds.
+func (p *Postgres) claimJob(ctx context.Context, now time.Time, lease time.Duration, query string, args ...any) (Record, error) {
 	if lease <= 0 {
 		return Record{}, ErrInvalid
 	}
@@ -748,13 +759,9 @@ func (p *Postgres) ClaimJob(ctx context.Context, now time.Time, lease time.Durat
 				claimErr = err
 			}
 		}()
-		kinds := append([]string{"embedding", webhookDeliveryKind, autoDeriveJobKind, deriveScheduleKind, captureMergeGateKind, approvedEntitiesJobKind, dreamJobKind, localPreviewKind, skillCanaryEvalKind}, erasureJobKinds...)
-		if pp.erasureOnly {
-			kinds = erasureJobKinds
-		}
 		// An unnamed execution plans under this claim's local preference even if
 		// the connection already cached a different generic plan for this SQL.
-		rows, e := pp.q().Query(ctx, claimJobSelectSQL(len(kinds)), pgx.QueryExecModeExec, kinds, now.UTC())
+		rows, e := pp.q().Query(ctx, query, append([]any{pgx.QueryExecModeExec}, args...)...)
 		if e != nil {
 			return pgErr(e)
 		}

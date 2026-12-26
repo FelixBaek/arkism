@@ -2728,7 +2728,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "자료가 바뀌어 멈췄어요. 다시 만들어 주세요.": "Stopped because the source changed. Make it again.",
   "위키 만들기": "Make wiki",
   "이 버전으로 만든 작업이 이미 있어요.": "A job for this version already exists.",
-  "위키 작업을 대기열에 넣었어요.": "Wiki job queued.",
   "지금 실행": "Run now",
   "실행했어요. 초안은 위키 탭에서 검토해요.": "Ran it. Review the drafts in the Wiki tab.",
   "위키에서 빼기": "Remove from wiki",
@@ -2779,7 +2778,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.": "Content from a deleted source may remain. Please fix it yourself.",
   "저장하고 잠그기": "Save and lock",
   "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.": "Saved. This page is locked, so AI won't change it.",
-  "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요.": "The title can only change if it keeps the same address.",
   "지금 보이는 글": "Current text",
   "검토본과 비교": "Compare with reviewed",
   "나가는 링크가 없어요.": "No outgoing links.",
@@ -2793,7 +2791,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "잠그기": "Lock",
   "잠금을 풀었어요.": "Unlocked.",
   "잠갔어요.": "Locked.",
-  "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요.": "Knowledge is off or not available on this server.",
   "다시 색인": "Reindex",
   // adopt-pins
   "이 에이전트는": "This agent",
@@ -5210,7 +5207,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "AI가 쓰게 켠 자료가 없어요. 자료 상세에서 '쓰게 하기'를 눌러 주세요.": "No files are turned on for AI. Press 'Let them use it' in a file's details.",
   "이 전문가에 켜진 자료가 없어요. 자료 상세의 자세히에서 켜 주세요.": "No files are on for this expert. Turn one on under Details in a file.",
   "맞는 부분이 없어요.": "No matching parts.",
-  "지식을 불러오지 못했어요.": "Could not load knowledge.",
   "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요.": "AI doesn't read the whole document; it finds and uses these parts. A new version needs checking again before AI uses it.",
   "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요.": "Your AIs search the documents you upload. Check the content when you upload and it's used right away.",
   "보안 위험": "Security risk",
@@ -7572,7 +7568,23 @@ Object.assign(window.ArkismI18nEN.strings, {
   "동기화 설정": "Sync settings",
   "가져온 문서를 지우는 중": "Deleting imported documents",
   "검색어나 라벨을 정해야 메일을 가져와요.": "Set a search or labels first; no mail is imported without them.",
-  "가져온 문서 지우기": "Delete imported documents" });
+  "가져온 문서 지우기": "Delete imported documents",
+  "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "This server doesn't take knowledge files. You can add texts and files as memory docs.",
+  "자료를 불러오지 못했어요.": "Couldn't load the sources.",
+  "아직 위키가 없어요.": "No wiki yet.",
+  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Building the wiki. The draft appears in the Wiki tab when it is done.",
+  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Not built yet. The server tries again shortly.",
+  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "This server has no model to write with, so it cannot build a wiki.",
+  "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "The connection was slow or dropped, so the file didn't arrive in full. Check the connection and upload it again.",
+  "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "You can change only the title's spacing, capital letters and punctuation.",
+  "이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "This title can't be used. You can change only its spacing, capital letters and punctuation.",
+  "글이 비어 있거나 너무 길어요 (16KB까지).": "The text is empty or too long (up to 16 KB).",
+  "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.": "It wasn't saved. Your text is still here. Save it again.",
+  "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "This page changed in the meantime. Your text is still here.",
+  "지금 저장된 글": "The page as it is now",
+  "다시 저장하면 이 글이 내 글로 바뀌어요.": "If you save again, your text replaces this one.",
+  "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "This page was deleted in the meantime. Copy your text if you still need it.",
+  "문서": "Document" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7639,7 +7651,8 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "Delete {1} documents imported from {0}?\nThe memories made from them are deleted too. This can't be undone.",
   "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} documents couldn't be deleted yet. Try again in a moment.",
   "동기화 설정 · {0}": "Sync settings · {0}",
-  "가져온 문서 {0}개가 남아 있어요.": "{0} imported documents are still here." });
+  "가져온 문서 {0}개가 남아 있어요.": "{0} imported documents are still here.",
+  "위키 {0}": "{0} wiki" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

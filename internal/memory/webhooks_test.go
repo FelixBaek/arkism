@@ -99,16 +99,13 @@ func (f *fixture) hook(url string, includeContent bool, events ...string) Webhoo
 	return v
 }
 
-// workUntilTried runs the worker until the hook's first delivery was attempted:
-// the approval's embedding job has a random id and may be claimed first.
-func (f *fixture) workUntilTried(id string) WebhookDeliveryView {
+// sendWebhook sends the next waiting delivery, as one of the worker's lanes does.
+func (f *fixture) sendWebhook() error { return f.svc.NewWebhookSender(f.work).SendNext(testCtx) }
+
+// sendOnce sends the waiting delivery of webhook id and returns it as it is then.
+func (f *fixture) sendOnce(id string) WebhookDeliveryView {
 	f.t.Helper()
-	for range 4 {
-		if d := f.deliveries(id)[0]; d.Attempts > 0 {
-			return d
-		}
-		_ = f.svc.WorkOnce(testCtx, f.work)
-	}
+	_ = f.sendWebhook()
 	return f.deliveries(id)[0]
 }
 
@@ -221,7 +218,7 @@ func TestWebhookApprovalDeliversSignedPayloadWithoutContent(t *testing.T) {
 	v := f.hook(srv.URL, false, EventMemoryApproved)
 	m := approveCandidate(t, f, "the deploy key lives in the vault")
 	for range 5 {
-		_ = f.svc.WorkOnce(testCtx, f.work)
+		_ = f.sendWebhook()
 	}
 	if srv.hits() != 1 {
 		t.Fatal("deliveries", srv.hits())
@@ -251,7 +248,7 @@ func TestWebhookIncludeContentKeepsPrivateText(t *testing.T) {
 	const privateMarker = "webhook-private-fixture-4242"
 	hidden := approveCandidate(t, f, "notes <private>"+privateMarker+"</private> end")
 	for range 6 {
-		_ = f.svc.WorkOnce(testCtx, f.work)
+		_ = f.sendWebhook()
 	}
 	got := map[string]*string{}
 	for _, b := range srv.bodies {
@@ -279,7 +276,7 @@ func TestWebhookFailedDeliveryCanBeRequeuedByHuman(t *testing.T) {
 	other := f.hook(receiver.URL, false, EventMemoryRejected)
 	approveCandidate(t, f, "recover a failed notification")
 	for range maxJobAttempts + 3 {
-		_ = f.svc.WorkOnce(testCtx, f.work)
+		_ = f.sendWebhook()
 	}
 	failed := f.deliveries(hook.ID)[0]
 	if failed.Status != JobStatusFailed || failed.Attempts != maxJobAttempts {
@@ -328,7 +325,7 @@ func TestWebhookFailedDeliveryCanBeRequeuedByHuman(t *testing.T) {
 	if duplicate := post(f.human, hook.ID); duplicate.Code != http.StatusConflict {
 		t.Fatalf("duplicate requeue: %d %s", duplicate.Code, duplicate.Body)
 	}
-	if done := f.workUntilTried(hook.ID); done.ID != failed.ID || done.Status != JobStatusDone || done.Attempts != 1 {
+	if done := f.sendOnce(hook.ID); done.ID != failed.ID || done.Status != JobStatusDone || done.Attempts != 1 {
 		t.Fatalf("retry did not deliver: %+v", done)
 	}
 	receiver.mu.Lock()
@@ -345,12 +342,12 @@ func TestWebhookRetryStateAndGiveUp(t *testing.T) {
 	srv := newHookServer(t, http.StatusInternalServerError)
 	v := f.hook(srv.URL, false, EventMemoryApproved)
 	approveCandidate(t, f, "retry me")
-	d := f.workUntilTried(v.ID)
+	d := f.sendOnce(v.ID)
 	if d.Status != JobStatusRetry || d.Attempts != 1 || d.Delivery.HTTPStatus != 500 || d.Delivery.Error != "http_500" {
 		t.Fatalf("after first failure %+v", d)
 	}
 	for range maxJobAttempts + 2 {
-		_ = f.svc.WorkOnce(testCtx, f.work)
+		_ = f.sendWebhook()
 	}
 	d = f.deliveries(v.ID)[0]
 	if d.Status != JobStatusFailed || d.Attempts != maxJobAttempts || srv.hits() != maxJobAttempts {
@@ -372,7 +369,7 @@ func TestWebhookDeliveryRefusesRebindingToPrivateAddress(t *testing.T) {
 	v := f.hook(strings.Replace(srv.URL, "127.0.0.1", "localhost", 1), false, EventMemoryApproved)
 	f.svc.WebhookAllowPrivate = false
 	approveCandidate(t, f, "rebinding")
-	d := f.workUntilTried(v.ID)
+	d := f.sendOnce(v.ID)
 	if srv.hits() != 0 {
 		t.Fatal("request reached a private address")
 	}
@@ -434,7 +431,7 @@ func TestWebhookClientErrorIsTerminalExceptTimeoutAndRateLimit(t *testing.T) {
 		srv := newHookServer(t, status)
 		v := f.hook(srv.URL, false, EventMemoryApproved)
 		approveCandidate(t, f, "status")
-		d := f.workUntilTried(v.ID)
+		d := f.sendOnce(v.ID)
 		want := JobStatusRetry
 		if terminal {
 			want = JobStatusFailed
@@ -690,7 +687,7 @@ func TestWebhookRequestShapeIsSealedAndSent(t *testing.T) {
 	if _, err = f.svc.TestWebhook(testCtx, f.human, scopeA, v.ID); err != nil {
 		t.Fatal(err)
 	}
-	_ = f.svc.WorkOnce(testCtx, f.work)
+	_ = f.sendWebhook()
 	if got == nil || got.Method != http.MethodPut || got.Header.Get("Authorization") != "Bearer hook-token-value" ||
 		got.URL.Query().Get("api_key") != "q-token-value" || got.URL.Query().Get("keep") != "1" || got.Header.Get(WebhookSignatureHeader) == "" {
 		t.Fatalf("request %+v", got)
@@ -808,7 +805,7 @@ func TestWebhookURLWithKeyIsSealedAndSent(t *testing.T) {
 	if _, err = f.svc.TestWebhook(testCtx, f.human, scopeA, v.ID); err != nil {
 		t.Fatal(err)
 	}
-	_ = f.svc.WorkOnce(testCtx, f.work)
+	_ = f.sendWebhook()
 	if got != path {
 		t.Fatalf("delivered to %q", got)
 	}

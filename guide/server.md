@@ -263,13 +263,13 @@ level `WARN`. All settings:
 | `MEMORY_DOCUMENT_CONVERTER` | Optional absolute path of a converter run as `<path> <file>` that prints text, for the extensions listed in `MEMORY_DOCUMENT_CONVERTER_EXTENSIONS` (for example `.epub,.rtf,.odt`). `.doc`, `.xls` and `.ppt` have built-in readers; listed there, the converter reads the files those readers cannot. It runs without a shell, with an empty environment, in its own temporary folder (removed afterwards) and process group (stopped as a whole on timeout), for at most 60 seconds, with 4 MiB of output. Other unsupported formats get 415 |
 | `MEMORY_FILE_VISION` | `1` when the server model (`SKILL_LLM_*` with `ARKISM_WIKI=on`) takes image input: uploaded png/jpg/webp images, image blocks, and scanned PDFs (JPEG or 8-bit RGB/gray Flate page images, up to `MEMORY_FILE_VISION_MAX_PAGES` pages, default 8, at most 200) are read by it for memory extraction and knowledge uploads. Off by default; without it these uploads get 415 |
 | `MEMORY_EXTRACT_BATCH` | `1` lets queued extraction jobs of more than 2 chunks send them to the server model as one provider batch (messages protocol only: `{endpoint}/batches`). Submitting reserves one usage-ledger row per chunk under the daily call cap (two batches cannot both pass it). The job waits as `retry` with `batch_pending` and is checked every minute for up to a day; after a restart the worker resumes waiting batches at start and then hourly with `MEMORY_WORKER_TOKEN` (it needs `write:memory_candidates` and `read:memory_candidates` in the job's space; without them the job waits for its owner), and the owner's next `GET` of the job (or its run route) also resumes the checks. Cancelling the job closes its reserved rows. Each answer settles its reserved row and becomes review candidates only; turning the setting off drops a waiting batch and the job goes on per chunk. Off by default |
-| `MEMORY_FILE_MAX_BYTES` | Largest uploaded file for memory extraction and knowledge uploads, in bytes (default 100 MiB, the same as one whole default batch; at most 200 MiB). The JSON request may be that much in base64 plus 64 KiB, and the server holds such a request and its decoded file in memory at once, so set it lower on a small server. The multipart batch route reads one file at a time |
+| `MEMORY_FILE_MAX_BYTES` | Largest uploaded file for memory extraction and knowledge uploads, in bytes (default 100 MiB, the same as one whole default batch; at most 200 MiB). The JSON request may be that much in base64 plus 64 KiB, and the server holds such a request and its decoded file in memory at once, so set it lower on a small server. The multipart batch route reads one file at a time. A large upload may take longer than the 15 seconds another request body has, as long as its bytes keep coming at 16 KB a second or more on average; one that stops for 15 seconds is answered `408 upload_timeout` |
 | `MEMORY_FILE_BATCH_MAX_FILES`, `MEMORY_FILE_BATCH_MAX_BYTES` | Limits of one `POST /v1/files/memories/batch` request: files (default 10, at most 100) and their bytes together (default 100 MiB, at most 1 GiB). Files are read one at a time, so memory stays near one file. The files before a limit are stored and keep their results; each file after it is reported with `payload_too_large` |
 | `MEMORY_FILE_PARSERS`, `MEMORY_FILE_PARSER_ALLOWLIST` | Comma-separated reader order used when a request names none (default `builtin,converter,vision,transcribe` plus configured external readers), and the readers a request may name in `parsers` (default all configured). A reader that cannot read a file hands it to the next; a limit, a refusal or the model budget stops the chain |
 | `MEMORY_FILE_PARSER_JOB_URL` | Optional external reading service (reader `upload_job`) using the upload-and-poll protocol: `POST {url}/upload` (multipart `file`), `GET {url}/{id}` until done, `GET {url}/{id}?expand=markdown_full`. Key in `MEMORY_FILE_PARSER_JOB_API_KEY` |
 | `MEMORY_FILE_PARSER_PRESIGNED_URL` | Optional external reading service (reader `presigned_job`) using the presigned-upload protocol under `{url}/org/{MEMORY_FILE_PARSER_PRESIGNED_ORG}`; token in `MEMORY_FILE_PARSER_PRESIGNED_TOKEN`. Each file needs a `transfer:model_input` decision for destination `external:file_parser`; the file name never leaves the server, a file holding a secret or a private part is never sent, and the upload address the service returns may not be a private address unless the service URL itself is on a private network |
 | `MEMORY_FILE_BUNDLE_MAX_BYTES` | Largest attachment a space bundle carries (default `MEMORY_FILE_MAX_BYTES`, at most 200 MiB). Larger attachments are left out and counted as `too_large` in the bundle's `skipped` list |
-| `MEMORY_FILE_KEEP_ORIGINALS` | `1` keeps each file uploaded for memory extraction as an attachment of its evidence (needs `MEMORY_BLOB_DIRECTORY` or object storage). Recall lists them with `include: ["attachments"]`, reflect with `include: {"attachments": true}`; download is `GET /v1/sources/{id}/artifacts/{artifact_id}`. Off by default. Files from agents and files whose text had private or secret parts removed are not kept |
+| `MEMORY_FILE_KEEP_ORIGINALS` | `1` keeps each file uploaded for memory extraction as an attachment of its evidence (needs `MEMORY_BLOB_DIRECTORY` or object storage). Recall lists them with `include: ["attachments"]`, reflect with `include: {"attachments": true}`; download is `GET /v1/sources/{id}/artifacts/{artifact_id}`, under the name the file was uploaded with. Off by default. Files from agents and files whose text had private or secret parts removed are not kept |
 | `MEMORY_TRANSCRIBE_ENDPOINT` | Optional speech-to-text URL (https, or http on loopback) that takes multipart `file` + `model` and answers `{"text": ...}`, the common `/audio/transcriptions` protocol. Set `MEMORY_TRANSCRIBE_MODEL` and, if needed, `MEMORY_TRANSCRIBE_API_KEY`. Uploaded mp3/wav/m4a/ogg/webm/flac files (at most `MEMORY_FILE_MAX_BYTES`) are then transcribed for memory extraction; without it they get 415 |
 | `MEMORY_SESSION_ARCHIVE_KEY` | 32-byte hex key that encrypts archived session transcripts |
 | `MEMORY_KEK` | Base64 32-byte key-encryption key for [encrypted spaces](#encrypted-spaces). Unset: a key derived (HKDF-SHA256, label `arkism/space-kek/v1`) from `MEMORY_SESSION_ARCHIVE_KEY` is used, and with neither set no space can turn encryption on |
@@ -450,6 +450,7 @@ wiki. What a person approves and how is described in
    | Agent (MCP router) | `search:memories`, `generate:reflect`, `read:directives`, `read:observations`, `read:mental_models`, `read:entities`, `read:memory_relations`, `read:memory_candidates`, `read:wiki_pages`, and for the proposal tools `write:directives`, `write:mental_models`, `write:maintenance_proposals`, `read:jobs`, `transition:jobs`, `read:knowledge_sources`, `read:knowledge_documents`; `add_document` also needs `write:memory_candidates`, `generate:memory_candidates` and `external:transfer` |
    | Service that runs model jobs | the job's write action (`write:observations`, `write:mental_models`, `write:memory_relations`, `write:entities`, `generate:entities`, `generate:wiki_pages`) plus `search:memories` and `context:read` |
    | Worker (`MEMORY_WORKER_TOKEN`), only with `MEMORY_AUTO_DERIVE=on` or `MEMORY_DERIVE_SCHEDULE=on` | `write:observations`, `write:mental_models`, `write:memory_relations`, `write:entities`, `generate:entities`, `search:memories`, `read:memories`, `context:read`, `external:transfer`. Without them a run ends as `denied`; a scheduled run names the missing action (job outcome `denied:<action>`, and a warning in the worker log) and waits an hour |
+   | Worker (`MEMORY_WORKER_TOKEN`), only with `ARKISM_WIKI=on` | `write:wiki_pages`, `generate:wiki_pages`, `search:memories`, `context:read` and `external:transfer` in every space where people ask for wiki pages. Where it may not write them, the build waits, the worker log says so, and it looks again after an hour; a person can still run the build with `POST /v1/wiki/jobs/{id}/run` |
    | Worker (`MEMORY_WORKER_TOKEN`), only with `MEMORY_EXTRACT_BATCH=1` | `write:memory_candidates`, `read:memory_candidates` in every space whose extraction batches it should resume after a restart. Candidates it reads from a batch are filed under the worker's name and still wait for a person's review |
 
    Anything that sends memory text to the server model or out of the server
@@ -681,9 +682,13 @@ wiki. What a person approves and how is described in
     `model_call` after each call with `{call, result}` (ok, error code, model,
     input, output and cached tokens, latency); it only observes. Both run in
     the caller's request or job, so keep them fast.
-    Each call has `timeout` (default 2s, at most 30s); on failure `fail:"closed"`
-    (the default) refuses and `fail:"open"` lets operations and tenant checks
-    pass. Declared routes are served at
+    Each call has `timeout` (default 2s, at most 30s), counted from when it is
+    sent; on failure `fail:"closed"` (the default) refuses and `fail:"open"`
+    lets operations and tenant checks pass. A `command` answers one call at a
+    time and the others wait in line, checks and hooks first. A route or tool
+    call that is not sent within 10 seconds, or finds 32 others waiting, answers
+    `429 extension_busy` with `Retry-After`; a check that waits longer than
+    `timeout` follows `fail`. A `url` gets parallel calls. Declared routes are served at
     `GET|POST /v1/extensions/{name}/routes/{path}` (POST body `{scope, input}`)
     and tools at `GET /v1/extension-tools` and
     `POST /v1/extension-tools/call`, named `ext_<name>_<tool>` in the MCP
@@ -726,7 +731,9 @@ wiki. What a person approves and how is described in
     (`ARKISM_AGENT`) or on a server without knowledge files. Knowledge files
     need `MEMORY_SYNTHETIC_HANDOFF=1`, which `memoryd` accepts only with a
     loopback listen address, a loopback PostgreSQL, no remote embedder and none of
-    the `SKILL_LLM_*` model settings, so most servers run without them. When the
+    the `SKILL_LLM_*` model settings, so most servers run without them. A file
+    belongs to one agent name: the app keeps what a person uploads under
+    `default`, so a connection with `ARKISM_AGENT=default` finds it. When the
     lists change, a local router tells its client with
     `notifications/tools/list_changed` after the next tool call; a remote
     client (`--http`) sees the change the next time it lists the tools.
@@ -791,6 +798,8 @@ wiki. What a person approves and how is described in
     their events; subscribe to the new ones to receive them. Changing a
     webhook's URL to another scheme, host or port drops its sealed headers and
     query values unless the same update sends them again.
+    The worker sends deliveries beside its other jobs, up to four at once and
+    one at a time to each receiver, so a slow receiver delays only its own.
 20. **Wiki folders and query pages.** `PATCH /v1/wiki/folders` renames or
     moves a folder with everything in it, `DELETE /v1/wiki/folders` deletes an
     empty folder (or, with `recursive=true`, its pages too), and `DELETE

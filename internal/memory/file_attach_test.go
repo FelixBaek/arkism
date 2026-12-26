@@ -5,6 +5,7 @@ package memory
 import (
 	"encoding/base64"
 	"errors"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -48,19 +49,24 @@ func TestUploadedOriginalAttachedToRecall(t *testing.T) {
 		}
 	}
 	list, err := f.svc.ListSourceArtifacts(testCtx, f.human, out.SourceID, ArtifactListInput{Scope: scopeA})
-	if err != nil || len(list.Items) != 1 || list.Items[0].Kind != "document" || list.Items[0].MIME != "text/plain" {
+	if err != nil || len(list.Items) != 1 || list.Items[0].Kind != "document" || list.Items[0].MIME != "text/plain" || list.Items[0].Filename != "rules.txt" {
 		t.Fatalf("artifacts %+v %v", list, err)
 	}
 	got, err := f.svc.ReadArtifact(testCtx, f.human, scopeA, out.SourceID, list.Items[0].ID)
 	if err != nil || string(got) != raw {
 		t.Fatalf("download %q %v", got, err)
 	}
+	w := httptest.NewRecorder()
+	Handler(f.svc).ServeHTTP(w, artifactReadRequest(out.SourceID, list.Items[0].ID, scopeA, f.human))
+	if w.Code != 200 || w.Header().Get("Content-Disposition") != "attachment; filename=rules.txt" {
+		t.Fatalf("download name %d %q", w.Code, w.Header().Get("Content-Disposition"))
+	}
 	c := f.repo.rows("memory_candidates")[0]
 	m := c
 	m.Status, m.ApprovedBy = "active", "human-1"
 	f.put(colMemories, m)
 	h := Hit{ID: m.ID, Collection: colMemories, Origin: "memory"}
-	if err = f.svc.attachFiles(testCtx, f.human, scopeA, &h); err != nil || len(h.Attachments) != 1 || h.Attachments[0].SourceID != out.SourceID || h.Attachments[0].Bytes != int64(len(raw)) {
+	if err = f.svc.attachFiles(testCtx, f.human, scopeA, &h); err != nil || len(h.Attachments) != 1 || h.Attachments[0].SourceID != out.SourceID || h.Attachments[0].Bytes != int64(len(raw)) || h.Attachments[0].Filename != "rules.txt" {
 		t.Fatalf("hit attachments %+v %v (sources %+v)", h.Attachments, err, m.Sources)
 	}
 	h = Hit{ID: m.ID, Collection: colMemories, Origin: "memory", Sensitivity: "restricted"}

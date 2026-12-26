@@ -132,6 +132,98 @@ func checkExtensionTimeoutAndRestart(t *testing.T, fail string) {
 	}
 }
 
+// Ten calls at once to a program that answers one at a time take longer than one call may.
+// Each waits its turn first, so all are answered and the program is never stopped for it.
+func TestParallelExtensionCallsWaitTheirTurn(t *testing.T) {
+	f := newFixture(t)
+	cfg := stdioExtension(t, "slow")
+	cfg.Timeout = "1s"
+	extension := loadExtensions(t, f, cfg).list[0]
+	pid := extension.t.(*stdioTransport).cmd.Process.Pid
+	h := Handler(f.svc)
+	call := func(n int) []*httptest.ResponseRecorder {
+		answers := make([]*httptest.ResponseRecorder, n)
+		var all sync.WaitGroup
+		for i := range answers {
+			all.Go(func() {
+				answers[i] = extRequest(t, h, f.agent, http.MethodPost, "/v1/extension-tools/call", `{"scope":{"workspace_id":"ws-a","project_id":"proj-a"},"name":"ext_slow_lookup","arguments":{"q":"sleepy"}}`)
+			})
+		}
+		all.Wait()
+		return answers
+	}
+	call(1) // the tenant check of these calls is kept from here on
+	for _, a := range call(10) {
+		if a.Code != http.StatusOK {
+			t.Fatal("a call that waited its turn failed", a.Code, a.Body)
+		}
+	}
+	extension.lineWait = 50 * time.Millisecond
+	codes := map[int]int{}
+	for _, a := range call(6) {
+		codes[a.Code]++
+		if a.Code == http.StatusTooManyRequests && (a.Header().Get("Retry-After") != extRetryAfter || !strings.Contains(a.Body.String(), `"extension_busy"`)) {
+			t.Fatal("busy answer", a.Header(), a.Body)
+		}
+	}
+	if codes[http.StatusOK] == 0 || codes[http.StatusOK]+codes[http.StatusTooManyRequests] != 6 || codes[http.StatusTooManyRequests] == 0 {
+		t.Fatal("too long a line", codes)
+	}
+	if transport := extension.t.(*stdioTransport); transport.cmd == nil || transport.cmd.Process.Pid != pid {
+		t.Fatal("waiting calls stopped the program")
+	}
+}
+
+func TestExtensionLineIsBoundedAndLetsHooksFirst(t *testing.T) {
+	line := newExtLine()
+	leave, err := line.enter(testCtx, false, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(testCtx)
+	order := make(chan string, extLineMax+1)
+	for range extLineMax {
+		go func() {
+			if leave, err := line.enter(ctx, false, time.Minute); err == nil {
+				order <- "tool"
+				<-ctx.Done()
+				leave()
+			} else {
+				order <- err.Error()
+			}
+		}()
+	}
+	eventually(t, "the line did not fill", func() bool { return line.waiting.Load() == extLineMax && len(line.next) == 1 })
+	if _, err := line.enter(testCtx, false, time.Minute); !errors.Is(err, errExtBusy) {
+		t.Fatal("a full line took one more", err)
+	}
+	hook := make(chan func(), 1)
+	go func() {
+		if leave, err := line.enter(testCtx, true, time.Minute); err == nil {
+			hook <- leave
+		}
+	}()
+	time.Sleep(20 * time.Millisecond) // let the hook join the line
+	leave()
+	if first := <-order; first != "tool" || len(hook) != 0 {
+		t.Fatal("the call next in line lost its turn", first)
+	}
+	stop() // it leaves, and the others that still wait give up
+	select {
+	case leave := <-hook:
+		leave()
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hook waited behind the calls that came before it")
+	}
+	for range extLineMax - 1 {
+		<-order
+	}
+	if leave, err = line.enter(testCtx, false, time.Minute); err != nil || line.waiting.Load() != 0 {
+		t.Fatal("the next turn", err, line.waiting.Load())
+	}
+	leave()
+}
+
 func TestProcessExtensionConfigIsChecked(t *testing.T) {
 	good := stdioExtension(t, "house")
 	for name, bad := range map[string]ProcessExtensionConfig{

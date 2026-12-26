@@ -380,8 +380,13 @@ func (s *Service) LockWikiPage(ctx context.Context, token, id string, in WikiLoc
 // leave the person's words alone (unlock to let jobs merge again).
 func (s *Service) EditWikiPage(ctx context.Context, token, id string, in WikiEditInput) (WikiPageView, error) {
 	in.Text = strings.TrimSpace(in.Text)
-	if !validRunLabel(id, 256) || in.Text == "" || len(in.Text) > wikiMaxBodyBytes || strings.ContainsRune(in.Text, 0) || in.Title != "" && !validWikiTitle(in.Title) {
+	switch {
+	case !validRunLabel(id, 256):
 		return WikiPageView{}, ErrInvalid
+	case in.Text == "" || len(in.Text) > wikiMaxBodyBytes || strings.ContainsRune(in.Text, 0):
+		return WikiPageView{}, invalidf("text: 1 to %d bytes, without a zero byte", wikiMaxBodyBytes)
+	case in.Title != "" && !validWikiTitle(in.Title):
+		return WikiPageView{}, invalidf("title: at most %d characters with a letter or digit among them, on one line and without < > [ ] | \" or a backtick", wikiMaxTitleRunes)
 	}
 	if containsSecret(in.Text) || containsSecret(in.Title) {
 		return WikiPageView{}, ErrSecretDetected
@@ -405,7 +410,8 @@ func (s *Service) EditWikiPage(ctx context.Context, token, id string, in WikiEdi
 			title = wikiTitle(p)
 		}
 		if wikiSlug(title) != p.Slug {
-			return ErrInvalid // renaming would change the page identity
+			// renaming would change the page identity
+			return invalidf("title: only its spacing, capital letters and punctuation may change; other pages link to this one by name")
 		}
 		old := p.Reviewed
 		now := time.Now().UTC()

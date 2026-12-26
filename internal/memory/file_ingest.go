@@ -22,7 +22,8 @@ type FileArtifactSpec struct {
 type FileArtifactResult struct {
 	ID string `json:"id,omitempty"`
 	FileArtifactSpec
-	Bytes int64 `json:"bytes"`
+	Bytes    int64  `json:"bytes"`
+	Filename string `json:"filename,omitempty"`
 }
 type FileIngestResult struct {
 	Source   Record             `json:"source"`
@@ -59,7 +60,7 @@ func (s *Service) IngestFile(ctx context.Context, token string, in FileIngestInp
 		return FileIngestResult{}, err
 	}
 	artifact := file.descriptor()
-	artifact.ID = artifactID(r.Scope, r.ID, artifact.Digest)
+	artifact.ID, artifact.Filename = artifactID(r.Scope, r.ID, artifact.Digest), artifactFilename(r.SourceRef, artifact.Kind, artifact.MIME)
 	s.queueEvent(ctx, EventIngestCompleted, "sources", r)
 	return FileIngestResult{Source: r, Artifact: artifact}, nil
 }

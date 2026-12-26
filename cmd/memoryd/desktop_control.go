@@ -51,9 +51,19 @@ func memoryWorkerLoop(ctx context.Context, gate *desktopcontrol.Gate, stop <-cha
 
 // The admission covers the entire privacy/WorkOnce round, including its deferred
 // FinishJob. Idle timer waits are not active work and can be stopped immediately.
-func runMemoryWorker(ctx context.Context, control *desktopcontrol.Controller, interval time.Duration, round func(context.Context)) error {
+// Each beside runs in a loop of its own next to round, under the same admission and
+// stop: the worker ends when all of them have.
+func runMemoryWorker(ctx context.Context, control *desktopcontrol.Controller, interval time.Duration, round func(context.Context), beside ...func(context.Context)) error {
+	loops := func(gate *desktopcontrol.Gate, stop <-chan struct{}) {
+		var running sync.WaitGroup
+		for _, work := range beside {
+			running.Go(func() { memoryWorkerLoop(ctx, gate, stop, interval, work) })
+		}
+		memoryWorkerLoop(ctx, gate, stop, interval, round)
+		running.Wait()
+	}
 	if control == nil {
-		memoryWorkerLoop(ctx, nil, nil, interval, round)
+		loops(nil, nil)
 		return nil
 	}
 	stop, done := make(chan struct{}), make(chan struct{})
@@ -69,7 +79,7 @@ func runMemoryWorker(ctx context.Context, control *desktopcontrol.Controller, in
 	if err := control.Start(shutdown); err != nil {
 		return err
 	}
-	memoryWorkerLoop(ctx, control.Admission(), stop, interval, round)
+	loops(control.Admission(), stop)
 	close(done)
 	if control.Requested() {
 		return control.AwaitShutdown()

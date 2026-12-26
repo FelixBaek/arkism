@@ -4,8 +4,8 @@ package memory
 
 import "context"
 
-func (s *Service) ReadArtifact(context.Context, string, Scope, string, string) ([]byte, error) {
-	return nil, ErrUnavailable
+func (s *Service) readArtifactFile(context.Context, string, Scope, string, string) (string, []byte, error) {
+	return "", nil, ErrUnavailable
 }
 
 func (s *Service) persistTextArtifact(context.Context, string, CreateInput, Record, Decision, textArtifact) (Record, error) {

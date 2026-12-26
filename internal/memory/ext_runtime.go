@@ -22,7 +22,9 @@ package memory
 // ([{"op":"put","key","value"},{"op":"delete","key"}]); Arkism applies them with
 // the caller's read:ext_data and write:ext_data permission (ext_data.go).
 //
-// Every call has a timeout. When an extension fails or times out, "fail":"closed"
+// Every call has a timeout, counted from when it is sent. A program gets one call at
+// a time and the others wait in line (extLine); an HTTP endpoint gets them as they come.
+// When an extension fails, times out or has too long a line, "fail":"closed"
 // (the default) refuses the operation, tenant check, route or tool; "open" lets
 // operations and tenant checks pass. HTTP endpoints go through the outbound
 // address guard (https, or loopback http with allow_private). Hooks only refuse
@@ -45,6 +47,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/httpguard"
@@ -57,6 +60,11 @@ const (
 	extMaxMessage     = 1<<20 + extDataSnapshotMax // a data call carries every entry of the space
 	extTenantTTL      = 30 * time.Second
 	extTenantCacheMax = 4096
+	// A program's line: this many calls wait, a route or tool call this long at most. The MCP
+	// router gives up after 15 seconds, so the wait and an ordinary call fit in that.
+	extLineMax    = 32
+	extLineWait   = 10 * time.Second
+	extRetryAfter = "5" // seconds
 )
 
 var (
@@ -68,6 +76,7 @@ var (
 	// extSecretEnv names look like credentials; one is passed only when secret_env lists it.
 	extSecretEnv = regexp.MustCompile(`KEY|TOKEN|SECRET|PASS|AUTH|DATABASE|CREDENTIAL`)
 	errExtFailed = errors.New("extension failed")
+	errExtBusy   = errors.New("extension_busy")
 )
 
 // ProcessExtensionConfig is one entry of ARKISM_EXTENSIONS_FILE.
@@ -114,7 +123,55 @@ type processExtension struct {
 	timeout  time.Duration
 	failOpen bool
 	t        extTransport
+	line     *extLine // nil for an HTTP endpoint
+	lineWait time.Duration
 	desc     extDescription
+}
+
+// extLine lets one call at a time through to a program. The others wait here, before their own
+// timeout starts: a call that spent it in line would be sent only to be stopped, together with
+// the program. A hook holds up another request, so it goes before the waiting route and tool calls.
+type extLine struct {
+	next    chan struct{} // the one route or tool call that competes with the hooks for the turn
+	turn    chan struct{}
+	waiting atomic.Int32 // route and tool calls
+}
+
+func newExtLine() *extLine {
+	return &extLine{next: make(chan struct{}, 1), turn: make(chan struct{}, 1)}
+}
+
+// enter waits for this call's turn; the caller calls leave after it. errExtBusy means the line is too long.
+func (l *extLine) enter(ctx context.Context, hook bool, wait time.Duration) (leave func(), err error) {
+	if l == nil {
+		return func() {}, nil
+	}
+	limit := time.NewTimer(wait)
+	defer limit.Stop()
+	take := func(step chan struct{}) error {
+		select {
+		case step <- struct{}{}:
+			return nil
+		case <-limit.C:
+			return errExtBusy
+		case <-ctx.Done():
+			return errors.Join(errExtFailed, ctx.Err())
+		}
+	}
+	if !hook {
+		defer l.waiting.Add(-1)
+		if l.waiting.Add(1) > extLineMax {
+			return nil, errExtBusy
+		}
+		if err := take(l.next); err != nil {
+			return nil, err
+		}
+		defer func() { <-l.next }()
+	}
+	if err := take(l.turn); err != nil {
+		return nil, err
+	}
+	return func() { <-l.turn }, nil
 }
 
 // ProcessExtensions runs the configured extension programs; Apply puts it into Service.Extensions.
@@ -165,7 +222,7 @@ func LoadProcessExtensions(ctx context.Context, path string) (*ProcessExtensions
 }
 
 func newProcessExtension(cfg ProcessExtensionConfig) (*processExtension, error) {
-	e := &processExtension{cfg: cfg, timeout: extDefaultTimeout, failOpen: cfg.Fail == "open"}
+	e := &processExtension{cfg: cfg, timeout: extDefaultTimeout, lineWait: extLineWait, failOpen: cfg.Fail == "open"}
 	if !extNamePattern.MatchString(cfg.Name) || cfg.Fail != "" && cfg.Fail != "open" && cfg.Fail != "closed" || (len(cfg.Command) > 0) == (cfg.URL != "") {
 		return nil, fmt.Errorf("needs a name (a-z0-9, at most 16), exactly one of command or url, and fail open|closed: %w", ErrInvalid)
 	}
@@ -182,7 +239,7 @@ func newProcessExtension(cfg ProcessExtensionConfig) (*processExtension, error) 
 		return e, err
 	}
 	t, err := newStdioTransport(cfg)
-	e.t = t
+	e.t, e.line = t, newExtLine()
 	return e, err
 }
 
@@ -276,14 +333,24 @@ func extActor(d Decision) map[string]string {
 	return map[string]string{"principal_id": d.PrincipalID, "role": d.Role}
 }
 
-func (e *processExtension) ask(ctx context.Context, method string, params any) (json.RawMessage, error) {
+func (e *processExtension) ask(ctx context.Context, method string, params any) (raw json.RawMessage, err error) {
+	defer func() {
+		if err != nil {
+			slog.Warn("extension call failed", "extension", e.cfg.Name, "method", method, "busy", errors.Is(err, errExtBusy))
+		}
+	}()
+	hook, wait := method != "route" && method != "tool", e.timeout
+	if !hook {
+		wait = e.lineWait
+	}
+	leave, err := e.line.enter(ctx, hook, wait)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	ctx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
-	raw, err := e.t.call(ctx, method, params)
-	if err != nil {
-		slog.Warn("extension call failed", "extension", e.cfg.Name, "method", method)
-	}
-	return raw, err
+	return e.t.call(ctx, method, params)
 }
 
 // allowed asks one extension a yes/no question; a failure follows its fail setting and says so.
@@ -420,7 +487,7 @@ func (p *ProcessExtensions) Tools() []ExtensionTool {
 	return out
 }
 
-// Serve forwards an authorized route or tool call; any failure is a 503 for the caller.
+// Serve forwards an authorized route or tool call; any failure is a 503 for the caller, too long a line a 429.
 func (p *ProcessExtensions) Serve(ctx context.Context, call ExtensionCall) (ExtensionAnswer, error) {
 	e := p.find(call.Extension)
 	if e == nil {
@@ -437,6 +504,9 @@ func (p *ProcessExtensions) Serve(ctx context.Context, call ExtensionCall) (Exte
 		params["method"], params["path"], params["query"] = call.Method, call.Path, call.Query
 	}
 	raw, err := e.ask(ctx, method, params)
+	if errors.Is(err, errExtBusy) {
+		return ExtensionAnswer{}, errExtBusy
+	}
 	if err != nil {
 		return ExtensionAnswer{}, errExtFailed
 	}
