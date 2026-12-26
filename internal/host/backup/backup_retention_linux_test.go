@@ -407,6 +407,24 @@ func TestShippedEntrypointRunsMemorydWithTheServersSettings(t *testing.T) {
 	}
 }
 
+// The maintenance tool gets the connection of the schema's owner, and the image holds every program the entrypoint starts.
+func TestShippedImageRunsTheMaintenanceTool(t *testing.T) {
+	tool := map[string]string{"memory-maintenance": `echo "$MEMORY_DATABASE_URL [$*]"`}
+	out, err := entrypointWith(t, tool, "memory-maintenance", "advance", "--expected-revision", "3")
+	if want := "postgres://arkism_init:init-pass@db:5432/arkism?sslmode=disable [advance --expected-revision 3]\n"; err != nil || out != want {
+		t.Errorf("%v\n got %s want %s", err, out, want)
+	}
+	dockerfile, err := os.ReadFile("../../../deploy/docker/Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, program := range []string{"memoryd", "memory-principal", "memory-maintenance", "arkism"} {
+		if !strings.Contains(string(dockerfile), " ./cmd/"+program) {
+			t.Errorf("the image has no %s", program)
+		}
+	}
+}
+
 // The files of a backup are not accepted into the database they come from, which is known by its name and its
 // number. The name is the same in every stack, so the number must not be. A restore loads the schema itself:
 // roles does not start memoryd.

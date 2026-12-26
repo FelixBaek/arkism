@@ -45,6 +45,19 @@ status, revision checks, resume, hold and restricted cancellation. Initializatio
 refuses to proceed during active maintenance; use the matching maintenance CLI
 to complete it first. Installing the migration does not start maintenance.
 
+The Docker image holds that CLI. In the folder of the repository, this shows
+whether a maintenance is active and how far it is:
+
+```bash
+docker compose -f deploy/docker/compose.yaml run --rm --no-deps api memory-maintenance status
+```
+
+It uses the connection of the schema owner. The two commands that begin a
+maintenance also need the token of a person: add `--token-file
+secrets/owner.token`. For a server installed by hand, build the CLI in a copy of
+this repository of the same version with `go build ./cmd/memory-maintenance`, and
+run it with `MEMORY_DATABASE_URL` set to the connection of `arkism_init`.
+
 Version ten (`0010_job_queue_indexes`) adds three job indexes: ordered waiting
 jobs by kind, ordered running jobs by kind, and update-order polling by kind.
 The matching worker preserves `run_at ASC NULLS LAST,id` priority, expired-lease

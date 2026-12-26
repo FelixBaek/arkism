@@ -1,5 +1,5 @@
 #!/bin/sh
-# arkism-entrypoint setup|roles|api|worker|retention|new-token|memoryd|mcp|health
+# arkism-entrypoint setup|roles|api|worker|retention|new-token|memoryd|memory-maintenance|mcp|health
 #   setup   roles, schema (memoryd -init-db) and the owner/worker/agent principals; safe to run again
 #   roles   only the first part of setup: a restore loads the schema next (guide/backup-restore.md)
 #   api     the HTTP API on 0.0.0.0:8091
@@ -8,6 +8,7 @@
 #           tokens before they end
 #   new-token owner|agent|worker  replace a token now (docs/guides/docker.md)
 #   memoryd FLAGS  one memoryd command with this server's settings, such as --collect-blobs
+#   memory-maintenance COMMAND  the state and the steps of a global maintenance (guide/database-migrations.md)
 #   mcp     the remote MCP on 0.0.0.0:8787 (docs/guides/remote-mcp.md)
 #   rotate  [owner|agent|worker]: a new token in place of the current one (default owner)
 #   retention  [preview|execute]: count or delete old audit events, model call and recall traces
@@ -230,6 +231,11 @@ memoryd)
 		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
 		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" exec memoryd "$@"
 	;;
+memory-maintenance)
+	shift
+	wait_db
+	MEMORY_DATABASE_URL="$(url arkism_init "$(cat "$SECRETS/init.pass")")" exec memory-maintenance "$@"
+	;;
 mcp)
 	[ -s "$SECRETS/mcp.token" ] || secret mcp.token > /dev/null
 	watch
@@ -259,7 +265,7 @@ health)
 	exec curl -fsS -o /dev/null http://127.0.0.1:8091/healthz
 	;;
 *)
-	echo "usage: arkism-entrypoint setup|roles|api|worker|retention|new-token|memoryd|mcp" >&2
+	echo "usage: arkism-entrypoint setup|roles|api|worker|retention|new-token|memoryd|memory-maintenance|mcp" >&2
 	exit 2
 	;;
 esac
