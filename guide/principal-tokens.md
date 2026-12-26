@@ -197,8 +197,10 @@ tokens. When rotation is due it first saves a pending secret privately, stops
 the local consumers, commits the database change, and records completion. A
 restart can replay either side of a crash. Agent connection files are refreshed
 before consumers resume. The [Docker server](../docs/guides/docker.md#renew-tokens)
-renews its worker token by itself and has a `rotate` command for the owner and
-agent tokens. Other self-hosted principals require operator rotation; the desktop
+renews its worker token by itself. It warns for 30 days before the owner or agent
+token ends and replaces it on its last day; the old one stops working at once, and
+the new one is in `secrets/owner.token` or `secrets/agent.token`. Its `rotate`
+command does the same on a day you choose. Other self-hosted principals require operator rotation; the desktop
 does not possess their administrative connection.
 
 Backups now use format 2 and preserve pending token state as well as current
