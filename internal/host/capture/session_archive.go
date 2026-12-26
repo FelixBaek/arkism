@@ -529,7 +529,8 @@ type collector struct {
 	state   *host.Obj
 	execute bool
 	counts  *counter
-	stderr  io.Writer // where a skipped or failed file is named; nil says nothing
+	stderr  io.Writer       // where a skipped or failed file is named; nil says nothing
+	restore map[string]bool // archive ids the server wants back (archive_restore.go)
 }
 
 func newCollector(client archivePoster, state *host.Obj, execute bool) *collector {
@@ -577,12 +578,8 @@ func (c *collector) upload(path, device, origin, sid, logical string, observed f
 	if observed > now+60 {
 		return valueErr("future_time")
 	}
-	if observed+spoolTTL <= now {
-		c.counts.inc("older_than_7d")
-		return nil
-	}
-	if c.unchanged(aid, cacheKey) {
-		c.counts.inc("unchanged")
+	restore := c.restore[aid]
+	if !restore && c.settled(aid, cacheKey, observed, now) {
 		return nil
 	}
 	if !c.execute {
@@ -630,6 +627,8 @@ func (c *collector) upload(path, device, origin, sid, logical string, observed f
 	}
 	payload := map[string]any{"id": aid, "session_id": sid, "device": device, "origin": origin, "format": format,
 		"observed_at": archiveISO(observed), "sha256": sum, "chunks": chunks, "text": text}
+	readArchiveAbout(snapshot, origin, sid).addTo(payload)
+	c.askBack(aid, payload)
 	reply, err := c.commit(policy, payload)
 	if err != nil {
 		return err
@@ -638,6 +637,19 @@ func (c *collector) upload(path, device, origin, sid, logical string, observed f
 		{Key: "chunks", Value: chunks}, {Key: "observed_at", Value: archiveISO(observed)}, {Key: "state", Value: reply["state"]}})
 	c.counts.inc("committed")
 	return nil
+}
+
+// settled counts and skips a file that is past the collection window or was uploaded as it is.
+func (c *collector) settled(aid string, cacheKey any, observed, now float64) bool {
+	switch {
+	case observed+spoolTTL <= now:
+		c.counts.inc("older_than_7d")
+	case c.unchanged(aid, cacheKey):
+		c.counts.inc("unchanged")
+	default:
+		return false
+	}
+	return true
 }
 
 // archiveObservedAt is the given observed time, or with observed < 0 the file's
@@ -715,9 +727,14 @@ func (c *collector) uploadChunks(policy *archivePolicy, aid string, f io.Reader)
 	return chunks, hex.EncodeToString(full.Sum(nil)), nil
 }
 
-// commit posts the commit payload, retrying once without text when the API flags a secret in it.
+// commit posts the commit payload, retrying once without text when the API flags a secret in it, and
+// without what the log says about its session when an older server does not know those fields.
 func (c *collector) commit(policy *archivePolicy, payload map[string]any) (map[string]any, error) {
 	reply, err := c.archivePost(policy, "commit", payload)
+	var old *APIError
+	if errors.As(err, &old) && old.Status == 400 && payload["restore"] == nil && dropArchiveAbout(payload) {
+		reply, err = c.archivePost(policy, "commit", payload)
+	}
 	if err != nil {
 		var api *APIError
 		if !errors.As(err, &api) || !strings.Contains(api.Code, "secret") {
@@ -729,6 +746,14 @@ func (c *collector) commit(policy *archivePolicy, payload map[string]any) (map[s
 		}
 	}
 	return reply, nil
+}
+
+func dropArchiveAbout(payload map[string]any) bool {
+	n := len(payload)
+	delete(payload, "title")
+	delete(payload, "folder")
+	delete(payload, "started_at")
+	return len(payload) < n
 }
 
 func objGet(v any, key string) (any, bool) {
@@ -767,7 +792,10 @@ func (c *collector) file(path, device, origin, logical, sid string, observed flo
 		if observed <= 0 {
 			observed = float64(latest) / 1e9
 		}
-		if observed+spoolTTL <= timeNow() {
+		if sid == "" {
+			sid = strings.TrimSuffix(filepath.Base(path), ext)
+		}
+		if observed+spoolTTL <= timeNow() && !c.restore[archiveIdentity(device, origin, sid, logical)] {
 			c.counts.inc("older_than_7d")
 			return nil
 		}
@@ -794,9 +822,6 @@ func (c *collector) file(path, device, origin, logical, sid string, observed flo
 		db.Close()
 		if err != nil {
 			return err
-		}
-		if sid == "" {
-			sid = strings.TrimSuffix(filepath.Base(path), ext)
 		}
 		return c.upload(snapshot, device, origin, sid, logical, observed, "sqlite_snapshot", []any{mark, walmark}, path)
 	}
@@ -1081,7 +1106,7 @@ func saveArchiveState(state host.Obj) error {
 }
 
 func sessionArchiveMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	const usage = "usage: arkism session-archive [-h] [--database DATABASE] [--execute] {collect,migrate,expire}\n"
+	const usage = "usage: arkism session-archive [-h] [--database DATABASE] [--execute] {collect,migrate,expire,restore}\n"
 	var command, database string
 	execute := false
 	for i := 0; i < len(args); i++ {
@@ -1100,10 +1125,10 @@ func sessionArchiveMain(args []string, _ io.Reader, stdout, stderr io.Writer) in
 			database = args[i]
 		case strings.HasPrefix(a, "--database="):
 			database = strings.TrimPrefix(a, "--database=")
-		case command == "" && (a == "collect" || a == "migrate" || a == "expire"):
+		case command == "" && (a == "collect" || a == "migrate" || a == "expire" || a == "restore"):
 			command = a
 		case command == "" && !strings.HasPrefix(a, "-"):
-			fmt.Fprintf(stderr, "%sarkism session-archive: error: argument command: invalid choice: '%s' (choose from collect, migrate, expire)\n", usage, a)
+			fmt.Fprintf(stderr, "%sarkism session-archive: error: argument command: invalid choice: '%s' (choose from collect, migrate, expire, restore)\n", usage, a)
 			return 2
 		default:
 			fmt.Fprintf(stderr, "%sarkism session-archive: error: unrecognized arguments: %s\n", usage, a)
@@ -1115,6 +1140,24 @@ func sessionArchiveMain(args []string, _ io.Reader, stdout, stderr io.Writer) in
 		return 2
 	}
 	return runSessionArchive(usage, command, database, execute, stdout, stderr)
+}
+
+// expire asks the server to expire what is past its time until nothing is left, 100 batches at most.
+func (c *collector) expire() error {
+	for range 100 {
+		result, err := c.client.post("expire", map[string]any{"limit": 50})
+		if err != nil {
+			return err
+		}
+		expired, _ := result["expired"].([]any)
+		c.counts.add("expired", len(expired))
+		orphans, _ := host.Int(result["orphans"])
+		c.counts.add("orphans", int(orphans))
+		if len(expired) == 0 && orphans == 0 {
+			break
+		}
+	}
+	return nil
 }
 
 // runSessionArchive runs one parsed session-archive command under the collector lock.
@@ -1154,19 +1197,17 @@ func runSessionArchive(usage, command, database string, execute bool, stdout, st
 	switch command {
 	case "expire":
 		if execute {
-			for range 100 {
-				result, err := client.post("expire", map[string]any{"limit": 50})
-				if err != nil {
-					fmt.Fprintln(stderr, "APIError:", err)
-					return 1
-				}
-				expired, _ := result["expired"].([]any)
-				c.counts.add("expired", len(expired))
-				orphans, _ := host.Int(result["orphans"])
-				c.counts.add("orphans", int(orphans))
-				if len(expired) == 0 && orphans == 0 {
-					break
-				}
+			if err := c.expire(); err != nil {
+				fmt.Fprintln(stderr, "APIError:", err)
+				return 1
+			}
+			c.restoreDaily()
+		}
+	case "restore":
+		if execute {
+			if err := c.restoreLost(); err != nil {
+				fmt.Fprintln(stderr, pyType(err)+":", err)
+				return 1
 			}
 		}
 	case "migrate":
