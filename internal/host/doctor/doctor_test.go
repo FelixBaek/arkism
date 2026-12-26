@@ -482,20 +482,39 @@ func TestCaptureSettingsFailClosedDiagnostics(t *testing.T) {
 	checkEnabled()
 }
 
-// Hermes Agent is checked where its home exists: the arkism entry in config.yaml must start our client.
-func TestHermesAgentMCPEntry(t *testing.T) {
+// Hermes Agent is checked where its home exists: config.yaml must start our client as a server and for both hooks,
+// and the person must have allowed the hooks in Hermes.
+func TestHermesAgentConnection(t *testing.T) {
 	t.Setenv("HERMES_HOME", "")
 	f := healthy(t, http.StatusOK)
-	cfg := filepath.Join(host.HermesHome(f.home), "config.yaml")
+	home := host.HermesHome(f.home)
+	cfg := filepath.Join(home, "config.yaml")
+	check := func() Check {
+		t.Helper()
+		_, r, _ := f.run()
+		return find(t, r, "agent.hermes")
+	}
 	write(t, cfg, "model:\n  default: x\nmcp_servers:\n  arkism:\n    command: other\n", 0o600)
-	_, r, _ := f.run()
-	if c := find(t, r, "agent.hermes"); c.Status != Fail || !strings.Contains(c.Message, "config.yaml MCP(arkism)") {
+	if c := check(); c.Status != Fail || !strings.Contains(c.Message, "config.yaml MCP(arkism)") || !strings.Contains(c.Message, "훅 없음(pre_llm_call,post_llm_call)") {
 		t.Fatal(c)
 	}
-	write(t, cfg, "model:\n  default: x  # mine\nmcp_servers:\n  arkism:\n    command: \""+f.env.client()+"\"\n    args:\n      - windows\n      - mcp\n      - hermes\n", 0o600)
-	_, r, _ = f.run()
-	if c := find(t, r, "agent.hermes"); c.Status != OK || strings.Contains(c.Message, "훅·MCP") {
-		t.Fatal("Hermes Agent has only the MCP entry:", c)
+	text := "model:\n  default: x  # mine\nmcp_servers:\n  arkism:\n    command: \"" + f.env.client() + "\"\n    args:\n      - windows\n      - mcp\n      - hermes\n"
+	command := host.HermesHookCommand(f.env.client())
+	var approvals []any
+	for _, event := range host.HermesHookEvents {
+		var err error
+		if text, err = host.YAMLHookAdd(text, event, command, 30); err != nil {
+			t.Fatal(err)
+		}
+		approvals = append(approvals, map[string]any{"event": event, "command": command})
+	}
+	write(t, cfg, text, 0o600)
+	if c := check(); c.Status != Warn || !strings.Contains(c.Fix, "hermes chat") || len(c.Details["waiting"].([]any)) != 2 {
+		t.Fatal("not allowed yet:", c)
+	}
+	write(t, filepath.Join(home, "shell-hooks-allowlist.json"), host.MustDumps(map[string]any{"approvals": approvals}, host.DumpOpts{}), 0o600)
+	if c := check(); c.Status != OK || !strings.Contains(c.Message, "훅·MCP") {
+		t.Fatal(c)
 	}
 }
 
