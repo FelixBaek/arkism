@@ -297,6 +297,8 @@ type SpaceBundleRecord struct {
 	// imported memory would start at the import time and a temporary one would never expire.
 	EffectiveAt *time.Time `json:"effective_at,omitempty"`
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	// Occurred is when the event of the memory took place; new in version 3.
+	Occurred *RecallTimeWindow `json:"occurred,omitempty"`
 }
 
 type spaceBundleLine struct {
@@ -811,7 +813,7 @@ func (s *Service) ExportSpace(ctx context.Context, token string, scope Scope, in
 	}
 	job := SpaceJob{Kind: spaceJobExport, Include: in.Include, Parts: in.Parts, Template: in.Template, DocumentIDs: in.DocumentIDs, BundleID: "sb_" + ID()}
 	// The job counts what the bundle holds now; the download streams it fresh.
-	return s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob) error {
+	return s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob, _ func(context.Context) error) error {
 		manifest, err := s.writeSpaceBundle(ctx, token, d, scope, in, job.BundleID, time.Now().UTC().Truncate(time.Millisecond), io.Discard)
 		job.Manifest = &manifest
 		return err
@@ -855,9 +857,9 @@ func (s *Service) importSpace(ctx context.Context, token string, scope Scope, in
 	}
 	template := manifest.Template || in.AsTemplate
 	job := SpaceJob{Kind: spaceJobImport, ImportAs: in.ImportAs, Template: template, BundleID: manifest.BundleID, Manifest: &manifest}
-	view, err := s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob) error {
+	view, err := s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob, alive func(context.Context) error) error {
 		defer src.done()
-		imp := &spaceImporter{s: s, token: token, d: d, scope: scope, m: manifest, approved: in.ImportAs == "approved", template: in.AsTemplate, conflict: in.DocumentConflict}
+		imp := &spaceImporter{s: s, token: token, d: d, scope: scope, m: manifest, approved: in.ImportAs == "approved", template: in.AsTemplate, conflict: in.DocumentConflict, alive: alive}
 		report, err := s.runSpaceImport(ctx, imp, src.lines())
 		job.Report = &report
 		return err
@@ -938,7 +940,7 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 	}
 	job := SpaceJob{Kind: spaceJobClone, Include: in.Include, Parts: in.Parts, ImportAs: in.ImportAs, Target: &target, NewTarget: fresh, BundleID: "sb_" + ID()}
 	// Lines go straight from the source pages into the target: no bundle is built or held.
-	return s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob) error {
+	return s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob, alive func(context.Context) error) error {
 		now := time.Now().UTC().Truncate(time.Millisecond)
 		// Read everything once before the first write: a space that cannot be read leaves no half copy behind.
 		check := s.newSpaceReader(token, d, scope, nil, now)
@@ -954,7 +956,7 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 		}
 		r := s.newSpaceReader(token, d, scope, nil, now)
 		manifest := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: job.BundleID, Source: scope, ExportedBy: d.PrincipalID, Covers: r.covers(ctx), CreatedAt: now}
-		imp := &spaceImporter{s: s, token: token, d: td, scope: target, m: manifest, approved: approved, history: true}
+		imp := &spaceImporter{s: s, token: token, d: td, scope: target, m: manifest, approved: approved, history: true, alive: alive}
 		report, err := s.runSpaceImport(ctx, imp, func(yield func(spaceBundleLine) error) error {
 			var err error
 			manifest.Sections, manifest.Skipped, err = r.lines(ctx, spaceSections(export), yield)
@@ -1002,8 +1004,9 @@ func (s *Service) openSpace(ctx context.Context, token string, d Decision, sourc
 	return s.authorize(ctx, token, "write:memory_candidates", target, "", "")
 }
 
-// startSpaceJob stores a queued job and runs it in the background with the caller's request values.
-func (s *Service) startSpaceJob(ctx context.Context, scope Scope, d Decision, job SpaceJob, run func(context.Context, *SpaceJob) error) (SpaceJobView, error) {
+// startSpaceJob stores a queued job and runs it in the background with the caller's request values. alive ends with
+// ErrNotFound when the job's row is gone, which only the deletion of its space does.
+func (s *Service) startSpaceJob(ctx context.Context, scope Scope, d Decision, job SpaceJob, run func(ctx context.Context, job *SpaceJob, alive func(context.Context) error) error) (SpaceJobView, error) {
 	now := time.Now().UTC()
 	job.State = "queued"
 	rec := Record{ID: "spj_" + ID(), Scope: scope, Kind: job.Kind, Status: JobStatusDone, Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role, SpaceJob: &job}
@@ -1020,7 +1023,10 @@ func (s *Service) startSpaceJob(ctx context.Context, scope Scope, d Decision, jo
 		runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), spaceJobTimeout)
 		defer cancel()
 		result := job
-		err := run(runCtx, &result)
+		err := run(runCtx, &result, func(ctx context.Context) error {
+			_, err := s.Repo.Get(ctx, colJobs, scope, rec.ID)
+			return err
+		})
 		finished := time.Now().UTC()
 		result.State, result.FinishedAt = "done", &finished
 		if err != nil {
@@ -1130,13 +1136,18 @@ func (s *Service) dropSpaceBundle(ctx context.Context, rec Record) {
 	})
 }
 
+// restoredKind is the kind a record of a bundle gets here.
+func restoredKind(kind string) string {
+	if !slices.Contains(captureKinds, kind) {
+		return "semantic"
+	}
+	return kind
+}
+
 // spaceClaim keeps the provenance: the bundle id rides on the capture event and
 // source, the original collection and id in the candidate's summary.
-func spaceClaim(bundleID, section string, r SpaceBundleRecord) CaptureClaim {
-	kind := r.Kind
-	if !slices.Contains(captureKinds, kind) {
-		kind = "semantic"
-	}
+func spaceClaim(m SpaceManifest, section string, r SpaceBundleRecord) CaptureClaim {
+	bundleID, kind := m.BundleID, restoredKind(r.Kind)
 	subject := "import"
 	if len(r.Keywords) > 0 && validRunLabel(r.Keywords[0], 128) {
 		subject = r.Keywords[0]
@@ -1151,6 +1162,10 @@ func spaceClaim(bundleID, section string, r SpaceBundleRecord) CaptureClaim {
 	if from != nil && storableTime(*from) && (r.ExpiresAt == nil || r.ExpiresAt.After(*from) && storableTime(*r.ExpiresAt)) {
 		c.effectiveAt, c.expiresAt = from, r.ExpiresAt
 	}
+	// The text of a memory names no day of the export, so only an older bundle, which has no date, is read for one.
+	if c.dated = m.FormatVersion > spaceBundleVersionV2; c.dated && validOccurred(r.Occurred, time.Now()) {
+		c.occurred = r.Occurred
+	}
 	if c.MemoryContext != nil && !validCaptureClaim(c) {
 		// A bundle proves nobody's words, so where and when the memory applies stays, as an inference.
 		if c.MemoryContext.EvidenceKind = "inference"; !validCaptureClaim(c) {
@@ -1161,6 +1176,11 @@ func spaceClaim(bundleID, section string, r SpaceBundleRecord) CaptureClaim {
 	// A label this server would refuse is left behind rather than failing the memory.
 	for _, label := range []func(*CaptureClaim){
 		func(l *CaptureClaim) { l.Tags, l.Metadata = spaceClaimLabels(r.Tags) },
+		func(l *CaptureClaim) {
+			if i := slices.IndexFunc(r.Tags, func(t string) bool { return strings.HasPrefix(t, "repo:") }); i >= 0 {
+				l.Repo = strings.TrimPrefix(r.Tags[i], "repo:")
+			}
+		},
 		func(l *CaptureClaim) { l.Entities = r.Entities },
 		func(l *CaptureClaim) { l.Keywords = r.Keywords[:min(len(r.Keywords), 20)] },
 	} {

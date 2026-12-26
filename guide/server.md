@@ -806,7 +806,9 @@ wiki. What a person approves and how is described in
     [`memory-principal`](principal-tokens.md). An import or a clone that stops later keeps what it
     stored, says how much in the job's `report`, and the same one again adds
     only the rest; with `import_as=approved` it also approves what the first one
-    left waiting (`approval_failed` counts what was refused). A bundle also
+    left waiting (`approval_failed` counts what was refused). A memory of the
+    same text, kind, repository and date that its level holds already is not
+    stored again, whoever made it, so a space can take its own export. A bundle also
     brings back memories that were erased after it was imported. A candidate or
     memory that waits in a conflict arrives as a candidate. `as_template` takes the
     settings and definitions of any bundle into a space without settings. A
@@ -867,21 +869,27 @@ wiki. What a person approves and how is described in
     runs it. An administrator of the space (`--users '*'`) can also rename it in
     the app (`POST /v1/spaces/{workspace}/{project}/rename`, preview first):
     the same move, with everyone's grants. The new name needs no grant, and a
-    name that is in use, or that a deleted space still has its record under, is
-    refused. Every write of the server waits for the move, so the app moves up
+    name that is in use is refused. A deleted space holds its name until the
+    audit retention removes the entry that says who deleted it
+    (`MEMORY_AUDIT_RETENTION_DAYS`, 0 keeps it). Its decision counts stay longer
+    but do not hold the name: the space that takes it starts counting anew. Every write of the server waits for the move, so the app moves up
     to 30,000 rows (records, code index, traces and graph; a memory counts ten)
     and 64 MiB of records; use the command for more. It is refused while an
     import, export or copy of the space runs, and when other work holds the
     tables for more than three seconds. What was deleted stays deleted: a
     conversation turn or file that was erased under the old name cannot be saved
-    again under the new one. Afterwards set `ARKISM_PROJECT` and every agent and device to the new
+    again under the new one. What the space already took is recognized under
+    every name it had: the same import, conversation or knowledge file adds
+    nothing twice. The old name is free then, also for a copy of the same
+    space. Afterwards set `ARKISM_PROJECT` and every agent and device to the new
     id.
 24. **Space delete.** A person (never an agent) can delete a space with
     everything in it (`DELETE /v1/spaces/{workspace}/{project}?confirm=<project>`,
     or several at once with `POST /v1/spaces/delete`), or clear only its
     memories (`DELETE /v1/spaces/{workspace}/{project}/memories`). The typed
     confirm must repeat the project id. A space with a running job or a privacy
-    deletion on legal hold is refused. Accepting an agent's `space_delete` or
+    deletion on legal hold is refused, and so is one that is being exported,
+    imported into or copied, from it or to it; clearing its memories, too. Accepting an agent's `space_delete` or
     `memories_clear` proposal with the same confirm now runs it. Grant
     `delete:spaces` to owners who list actions.
 23. **Unnamed keys.** The secret check now also catches long random tokens

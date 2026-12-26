@@ -10,13 +10,15 @@ import (
 // free-form decision reason is never returned, and no request or response
 // body is ever stored: the request is described by its metadata only.
 type AuditEventView struct {
-	ID               string    `json:"id"`
-	Action           string    `json:"action"`
-	Actor            string    `json:"actor"`
-	ActorType        string    `json:"actor_type,omitempty"`
-	Target           *Ref      `json:"target,omitempty"`
-	Decision         string    `json:"decision,omitempty"`
-	ReasonCode       string    `json:"reason_code,omitempty"`
+	ID         string `json:"id"`
+	Action     string `json:"action"`
+	Actor      string `json:"actor"`
+	ActorType  string `json:"actor_type,omitempty"`
+	Target     *Ref   `json:"target,omitempty"`
+	Decision   string `json:"decision,omitempty"`
+	ReasonCode string `json:"reason_code,omitempty"`
+	// Count is how many records the act decided when one row stands for several.
+	Count            int64     `json:"count,omitempty"`
 	RequestID        string    `json:"request_id,omitempty"`
 	PolicyDecisionID string    `json:"policy_decision_id,omitempty"`
 	Transport        string    `json:"transport,omitempty"`
@@ -47,6 +49,7 @@ func viewAuditEvent(r Record) AuditEventView {
 	v := AuditEventView{ID: r.ID, Action: opsText(r.Kind), Actor: opsText(r.CreatedBy), ActorType: opsText(r.CreatedByType), Target: opsRef(r.Target), CreatedAt: r.CreatedAt,
 		Mandatory: r.Audit != nil && r.Audit.Decision == "deny" || strings.HasPrefix(r.Kind, "decision:") || auditMandatory(r.Kind)}
 	if a := r.Audit; a != nil {
+		v.Count = a.Count
 		v.Decision, v.ReasonCode, v.RequestID, v.PolicyDecisionID = opsText(a.Decision), opsText(a.ReasonCode), opsText(a.RequestID), opsText(a.PolicyDecisionID)
 		v.Transport, v.Method, v.Route, v.DurationMS = opsText(a.Transport), opsText(a.Method), opsText(a.Route), a.DurationMS
 		v.RequestBody, v.ResponseStatus, v.ResponseBody = opsText(a.RequestBody), a.ResponseStatus, opsText(a.ResponseBody)

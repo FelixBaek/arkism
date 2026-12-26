@@ -63,8 +63,8 @@ func (s *Service) autoApplySpaceTemplate(ctx context.Context, token string, d De
 		}
 	}
 	job := SpaceJob{Kind: spaceJobImport, Template: true, BundleID: manifest.BundleID, Manifest: &manifest}
-	if _, err = s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob) error {
-		report, err := s.importSpaceLines(ctx, token, d, scope, manifest, sliceLines(lines), false)
+	if _, err = s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob, alive func(context.Context) error) error {
+		report, err := s.runSpaceImport(ctx, &spaceImporter{s: s, token: token, d: d, scope: scope, m: manifest, alive: alive}, sliceLines(lines))
 		job.Report = &report
 		return err
 	}); err != nil {

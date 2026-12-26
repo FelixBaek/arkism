@@ -605,7 +605,7 @@ func (s *Service) removeWikiSource(ctx context.Context, token, sourceID string, 
 	if err != nil {
 		return out, err
 	}
-	anchor := "knowledge-source-" + ContentHash(sourceID)
+	anchor := knowledgeAnchorID(sourceID)
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		out = WikiCleanupResult{Deleted: []string{}, Detached: []string{}, Unlinked: []string{}, JobsEnded: []string{}}
 		deleted, err := s.detachWikiSource(ctx, tx, in.Scope, d, pages, sourceID, anchor, &out)
