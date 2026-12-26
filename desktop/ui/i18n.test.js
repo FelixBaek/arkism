@@ -189,6 +189,12 @@ test("a line of joined labels is read label by label", () => {
   assert.equal(t("사실 · 1시간 전 · 끝"), "Fakt: vor 1 Std. (Ende)"); // a pattern that names the separator still counts
 });
 
+test("a text with hundreds of lines does not freeze the page", () => {
+  const long = Array.from({ length: 60 }, (_, i) => `- 확인 ${i}: 문장 ${i}을 다시 읽어요.`).join("\n"), from = performance.now();
+  translate(long);
+  assert.ok(performance.now() - from < 3000, `${Math.round(performance.now() - from)} ms`);
+});
+
 test("one API key is singular", () => {
   assert.equal(translate("API 키"), "API key"); // #192: the key dialog labels a single key
 });
