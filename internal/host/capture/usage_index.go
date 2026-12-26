@@ -101,6 +101,7 @@ type usageSession struct {
 	Tools, Skills                      []usagePair
 	Calls                              []usageCall // MCP calls paired with their results
 	Messages                           int64
+	typed                              string // a command a person typed, until the next line says whether it is a skill
 }
 
 // usageCall is one MCP tool call and its result: when it was asked (microseconds), how long the
@@ -479,6 +480,7 @@ func (p *usageParser) claude(path string) error {
 		}
 		m := obj(d["message"])
 		if t == "user" {
+			usageClaudeTyped(s, d, m)
 			p.claudeResults(s, m, when)
 			usageClaudeUser(s, d, m, when)
 			return
@@ -553,6 +555,25 @@ func (p *usageParser) claudeResults(s *usageSession, m map[string]any, when *int
 			}
 		}
 		s.Calls = append(s.Calls, usageCall{Tool: use.tool, At: use.at, MS: max(0, (*when-use.at)/1000), Err: code})
+	}
+}
+
+// usageClaudeTyped counts a skill that a person called by typing /name: no Skill tool call stands in the log then. The
+// log has the command and, for a skill, the skill's text as a meta line right after it. A command of the program
+// itself (/clear, /model) prints its own output instead, or nothing.
+func usageClaudeTyped(s *usageSession, d, m map[string]any) {
+	text, _ := evidenceContentText(m["content"]).(string)
+	if truthy(d["isMeta"]) {
+		if s.typed != "" && !strings.HasPrefix(text, "<local-command-caveat>") && !strings.HasPrefix(text, "Caveat:") {
+			usageAdd(&s.Skills, s.typed, 1)
+		}
+		s.typed = ""
+		return
+	}
+	s.typed = ""
+	if typed, ok := claudeCommandPrompt(text); ok && !truthy(d["isSidechain"]) {
+		name, _, _ := strings.Cut(typed, " ")
+		s.typed = head(strings.TrimPrefix(name, "/"), 200)
 	}
 }
 
@@ -1150,7 +1171,7 @@ func usageMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	// A JSON cache beside the state (the Python tool kept a pickle, files.pickle).
-	cachePath := filepath.Join(dir, "files-v3.json") // v3 keeps MCP call timings, v2 each session's folder and file; an older cache is read again once
+	cachePath := filepath.Join(dir, "files-v4.json") // v4 counts typed skills, v3 keeps MCP call timings, v2 each session's folder and file; an older cache is read again once
 	cache := map[string]*usageFile{}
 	if raw, err := os.ReadFile(cachePath); err == nil && json.Unmarshal(raw, &cache) != nil {
 		cache = map[string]*usageFile{}

@@ -180,6 +180,32 @@ func TestInstOpenCodeCommentedConfigIsSkippedNotRewritten(t *testing.T) {
 	}
 }
 
+// An OpenCode that keeps its config as opencode.jsonc gets the entry there. A new opencode.json beside it would hide
+// the servers in the first file from the list. The removal finds the entry also after a second file was made.
+func TestInstOpenCodeWithOnlyAJSONCFile(t *testing.T) {
+	root := instInstallFixture(t)
+	oc := filepath.Join(root, ".config", "opencode")
+	os.MkdirAll(oc, 0o755)
+	jsonc, plain := filepath.Join(oc, "opencode.jsonc"), filepath.Join(oc, "opencode.json")
+	os.WriteFile(jsonc, []byte(`{"mcp": {"notes": {"type": "local", "command": ["notes-mcp"]}}}`), 0o644)
+	if _, _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(plain); !os.IsNotExist(err) {
+		t.Fatal("a second config was made", err)
+	}
+	if got := obj(instLoad(t, jsonc)["mcp"]); len(got) != 2 || got["notes"] == nil || got["arkism"] == nil {
+		t.Fatal(got)
+	}
+	os.WriteFile(plain, []byte(`{"model": "x"}`), 0o644)
+	if _, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
+		t.Fatal(err)
+	}
+	if got := obj(instLoad(t, jsonc)["mcp"]); len(got) != 1 || got["notes"] == nil {
+		t.Fatal("our entry stayed", got)
+	}
+}
+
 // OpenCode's opencode.db has ZCode's session/message/part tables (ZCode is a fork); the usage list
 // reads it with the same reader, and the root's glob finds the channel databases but not the WAL.
 func TestUsageReadsOpenCodeDatabase(t *testing.T) {
