@@ -243,6 +243,11 @@
 .app:is(.memory-mode, .skills-mode, .v4-connect).wide .panel-main > :is(.controls, .chips, .stats) { width: auto; }
 .app.wide .panel-main > .notice { width: auto; } /* it has side margins: full width went past the right edge */
 .set-more { border: 0; border-radius: 0; background: none; }
+/* a page behind 더 보기: the way back and its name, the same on all of them */
+.set-sub { display: flex; flex-direction: column; align-items: flex-start; padding: 16px 0 12px; }
+.set-sub > .mem-back { display: inline-flex; height: auto; min-height: 28px; margin: 0; }
+.set-sub > h2 { margin: 0; color: var(--nc-text); font: 600 calc(22px * var(--fs, 1))/1.4 var(--sans); letter-spacing: -.01em; }
+.set-sub > h2:focus { outline: 0; } /* focused only so that a screen reader starts here; nothing to press */
 .set-more-row, .set-more-row + .set-more-row { padding: 18px 0; border: 0; border-bottom: 1px solid var(--nc-line); }
 .set-more-row strong { font-size: calc(16px * var(--fs, 1)); }
 .set-more-row small { color: var(--nc-muted); }

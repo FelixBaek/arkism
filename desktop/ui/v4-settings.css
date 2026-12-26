@@ -463,7 +463,6 @@ button.v4-tr:hover { background: var(--nc-raised); }
 /* One column for every page that opens no item; 더 보기 is a plain list of pages */
 .pg-content.v4-set:not(.v4-set-agents, .v4-set-categories) { max-width: 760px; }
 .v4-side-in { display: flex; flex-direction: column; padding: 0 4px 16px; }
-.v4-set > .mem-back { align-self: flex-start; }
 .set-more { display: flex; flex-direction: column; border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); background: var(--nc-surface); overflow: hidden; }
 .set-more-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 18px; border: 0; background: none; color: var(--nc-text); text-align: left; cursor: pointer; }
 .set-more-row + .set-more-row { border-top: 1px solid var(--nc-line); }

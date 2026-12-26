@@ -1590,6 +1590,15 @@ window.ArkismPages = (ctx) => {
     }
     return [list];
   }
+  // The top of a page behind 더 보기, like the memory sub-screens: the way back, then its own name. Back puts the focus on the row that led here.
+  function subHead(tab) {
+    const head = el("div", "set-sub"), back = el("button", "mem-back"), title = el("h2", "", SETTINGS_TABS[tab][0]);
+    back.type = "button"; title.tabIndex = -1;
+    back.append(icon("arrow-left"), "더 보기");
+    back.addEventListener("click", () => { openTab("more"); document.querySelectorAll(".set-more-row")[SETTINGS_MORE.indexOf(tab)]?.focus(); });
+    head.append(back, title);
+    return head;
+  }
   // Figma 07 · 설정 / 03 · 모델: the area tabs pick the page; each page fills the main column, the right column and the area-bar buttons.
   let shownTab = null;
   function renderSettings() {
@@ -1602,10 +1611,9 @@ window.ArkismPages = (ctx) => {
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
     const body = { general: tabGeneral, agents: tabAgents, connect: () => [...tabConnect(), ...connectors.tab(kit)], more: tabMore, roles: agentRoleCards,
       space: () => [memoryPrefs(), ...spaceSettings.tab(kit, spaces.groups(kit))], categories: tabCategories, stats: statistics.tab, advanced: tabAdvanced, info: tabInfo }[tab]();
-    const content = el("div", `pg-content v4-set v4-set-${tab}`);
+    const content = el("div", `pg-content v4-set v4-set-${tab}`), keepFocus = document.activeElement?.closest?.(".set-sub") ? document.activeElement.tagName : "";
     if (SETTINGS_MORE.includes(tab)) {
-      const back = button("더 보기", "mem-back", "arrow-left", () => openTab("more"));
-      content.append(back);
+      content.append(subHead(tab));
     }
     content.append(...body);
     // One column: only the lists that open an item (에이전트 · 카테고리) keep the right side.
@@ -1616,6 +1624,10 @@ window.ArkismPages = (ctx) => {
     $("#table").replaceChildren(content);
     $("#detail").replaceChildren(twoColumns ? side : el("div", "detail-body v4-side"));
     $("#head-actions").replaceChildren(...headParts);
+    // The page a person just opened reads out its name; a redraw behind them only keeps the focus where it was.
+    if (state.arrived === "settings" || keepFocus === "H2") content.querySelector(".set-sub > h2")?.focus({ preventScroll: true });
+    else if (keepFocus) content.querySelector(".set-sub > .mem-back")?.focus({ preventScroll: true });
+    state.arrived = "";
     if (tab === "agents") agentsResizer();
   }
   // 설정 › 에이전트: model names need a wider right column, and its left border drags (or arrow keys) to resize it.

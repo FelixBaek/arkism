@@ -75,6 +75,7 @@ export function startApp() {
     crewCat: "all",
     toolTab: "mcp",
     settingsTab: "general",
+    arrived: "", // the screen go() just opened, until that screen has moved the focus to its name (설정 › 더 보기)
     designTab: "color",
     skillCat: "all",
     imageTab: "image",
@@ -1448,7 +1449,7 @@ export function startApp() {
       state.query = "";
       $("#search").value = "";
     }
-    state.view = view;
+    state.view = state.arrived = view;
     if (view === "todo") inbox.open(tab, item);
     state.skillPage = null;
     if (view === "usage") usage.leave();

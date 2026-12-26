@@ -212,6 +212,35 @@ test("일반: keep running, the open shortcut, language and the alerts", async (
   await press("알림 소리");
 });
 
+test("every page behind 더 보기 shows its own name once and a way back to the row that led there", async () => {
+  await settings("more");
+  const names = app.$$(".set-more-row strong").map(text);
+  assert.equal(names.length, 6);
+  for (const [i, name] of names.entries()) {
+    app.$$(".set-more-row")[i].click(); await app.settle();
+    const head = app.$("#table .set-sub"), title = head.querySelector("h2"), back = head.querySelector("button.mem-back");
+    assert.equal(text(title), name); assert.equal(text(back), "더 보기");
+    assert.ok(app.$("#table .v4-set").firstElementChild === head, `${name}: first on the page`);
+    assert.equal(app.$$("#table h2").filter((h) => text(h) === name).length, 1, `${name}: named once`);
+    assert.ok(app.document.activeElement === title, `${name}: opening the page moves the focus to its name`);
+    back.focus(); back.click(); await app.settle();
+    assert.ok(app.$("#table .set-more")); assert.ok(app.document.activeElement === app.$$(".set-more-row")[i], `${name}: back on its row`);
+  }
+  // The other pages are named by their tab.
+  for (const tab of ["general", "agents", "connect", "more"]) { await settings(tab); assert.ok(!app.$(".set-sub"), tab); }
+});
+
+test("a redraw behind an open 더 보기 page does not move the focus", async () => {
+  await settings("info");
+  const redraw = async () => { const was = app.$(".set-sub"); await press("다시 확인"); assert.ok(app.$(".set-sub") !== was, "the page was drawn anew"); };
+  app.$(".set-sub .mem-back").focus(); await redraw();
+  assert.ok(app.document.activeElement === app.$(".set-sub .mem-back"));
+  app.$(".set-sub h2").focus(); await redraw();
+  assert.ok(app.document.activeElement === app.$(".set-sub h2"));
+  app.document.activeElement.blur(); await redraw();
+  assert.ok(app.document.activeElement !== app.$(".set-sub h2"), "nothing is taken when the focus was elsewhere");
+});
+
 test("에이전트: switches, removal, shared folders and the add dialog", async () => {
   await settings("agents");
   assert.match(text(app.$("#table")), /적용 대기/);
@@ -221,7 +250,7 @@ test("에이전트: switches, removal, shared folders and the add dialog", async
   assert.equal(app.$(".ag-roles"), null);
   assert.deepEqual(app.$$("#area-tabs button").map(text), ["화면", "에이전트", "연결", "더 보기"]);
   await settings("roles");
-  // one card per kind of work, no page title under the tab that already names it (asked three times)
+  // one card per kind of work; the page's own name stands above them, not in them
   assert.deepEqual(app.$$(".ag-roles").map((g) => text(g.querySelector("h2"))), ["기억", "스킬", "요청 처리"]);
   assert.match(app.$$(".ag-roles").map(text).join(" "), /기억 추출.*반성·검토.*임베딩.*스킬 요약.*스킬 후보 찾기.*스킬 판정.*스킬 보안 검사/);
   await settings("agents");
@@ -589,7 +618,7 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
 
   // 문제 해결 sits at the top of 정보.
   await settings("info");
-  assert.match(table(), /^더 보기문제 해결/);
+  assert.match(table(), /^더 보기정보문제 해결/);
   await press("점검", app.$("#table"));
   assert.match(table(), /정상 1 · 확인 필요 1 · 문제 1/);
   assert.match(table(), /디스크 부족/);
