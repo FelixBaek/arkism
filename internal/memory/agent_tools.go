@@ -129,7 +129,7 @@ type AgentInfo struct {
 type AgentToolRequest struct {
 	ID        string   `json:"id"`
 	Agent     string   `json:"agent"`
-	Kind      string   `json:"kind"` // mcp | mcp_restart | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check
+	Kind      string   `json:"kind"` // mcp | mcp_restart | mcp_remove | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check
 	SkillsDir string   `json:"skills_dir,omitempty"`
 	ChatsDir  string   `json:"chats_dir,omitempty"`
 	Command   []string `json:"command,omitempty"` // mcp_add over stdio: program then arguments
@@ -716,10 +716,10 @@ const skillZipMaxBytes = 160 << 10
 // skillInstallTargets are the skill folders skill_install may write: ~/.claude/skills, ~/.codex/skills, ~/.agents/skills, ~/.zcode/skills.
 var (
 	skillInstallTargets = []string{"claude_code", "codex", "agents", "zcode"}
-	skillSourceRe       = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}(/[A-Za-z0-9_.-]+)*(@[A-Za-z0-9_./-]+)?$`)
+	skillSourceRe       = regexp.MustCompile(`^[A-Za-z0-9_-]{1,39}/[A-Za-z0-9_.-]{1,100}(/[A-Za-z0-9_.-]+)*(@[A-Za-z0-9_./-]+)?$`)
 )
 
-// validSkillSource is owner/repo[/path][@ref] with no . or .. segment.
+// validSkillSource is owner/repo[/path][@ref] with no . or .. segment. An owner has no dot, so no other site passes as one.
 func validSkillSource(s string) bool {
 	if len(s) > 400 || !skillSourceRe.MatchString(s) {
 		return false
@@ -787,7 +787,7 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 // knownMCPServer refuses an MCP on/off switch for a server the host never
 // reported for that agent; before the first report nothing is known, so it passes.
 func (s *Service) knownMCPServer(ctx context.Context, in AgentToolSwitch) error {
-	if in.Kind != "mcp" && in.Kind != "mcp_restart" {
+	if in.Kind != "mcp" && in.Kind != "mcp_restart" && in.Kind != "mcp_remove" {
 		return nil
 	}
 	r, err := agentToolsDoc(ctx, s.Repo, in.Scope)
@@ -798,7 +798,7 @@ func (s *Service) knownMCPServer(ctx context.Context, in AgentToolSwitch) error 
 		return err
 	}
 	for _, e := range r.AgentTools.Servers {
-		if _, ok := e.Agents[in.Agent]; ok && e.Name == in.Name {
+		if _, ok := e.Agents[in.Agent]; e.Name == in.Name && (ok || in.Kind == "mcp_remove") {
 			return nil
 		}
 	}
@@ -824,7 +824,11 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 		}
 	case "agent": // add (enabled) or remove an agent; Name is its display name
 		return validAgentSwitch(in)
-	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; its key only in secrets
+	case "mcp_remove": // forget a server that is off for every agent: the settings the host keeps to switch it on again
+		if in.Agent != "shared" || in.Enabled || !validRunLabel(in.Name, 128) || switchHasExtras(in) {
+			return invalidf("mcp_remove: agent is shared, enabled is false, name is the server's; it takes nothing else")
+		}
+	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; no keys or headers
 		return validMCPAddSwitch(in)
 	case "skill_update", "skill_check": // update: pull one skill repository forward (git pull --ff-only); check: ask its upstream again now. Name is the repository folder
 		if in.Agent != "shared" || !validAgentDir(in.Name, true) || switchHasExtras(in) {

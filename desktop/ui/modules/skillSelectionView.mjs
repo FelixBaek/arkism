@@ -213,7 +213,7 @@ async function selectionItems(deps,skill,pins,isCurrent,historyFile,checkLinks,o
         history.text = item.bundle?.files.find(f => f.path === historyFile.path)?.content;
       }
     }
-    return {history,version:item.resolved_version,id:expected,hash:item.content_hash,instructions:item.instructions,analysis:analysis?.content_hash===item.content_hash ? analysis : {},
+    return {history,status:v.status,version:item.resolved_version,id:expected,hash:item.content_hash,instructions:item.instructions,analysis:analysis?.content_hash===item.content_hash ? analysis : {},
       requirements:item.requirements || {}, resolution:{compatibility:item.compatibility}, files, bundleVerified:!!item.bundle && v.skill_bundle_sha256===item.bundle.sha256};
   }));
   if (!isCurrent()) fail();
@@ -293,7 +293,8 @@ function verifiedFileCopy(el, path, evidence, live) {
   return area;
 }
 
-export function skillSelectionView(deps,skillID,preferred) {
+// back(version id): where a person goes back to an earlier version; the view itself changes nothing.
+export function skillSelectionView(deps,skillID,preferred,back) {
   const {el,state}=deps;
   const panel=el("details","skill-selection-compare"),inner=el("div");
   panel.append(el("summary","","승인 버전 비교"),inner);
@@ -331,6 +332,10 @@ export function skillSelectionView(deps,skillID,preferred) {
           const {a,b,changes}=await selectionEvidence(deps,skill,Number(pick.value),() => live(current));
           if (!live(current)) return;
           result.replaceChildren(el("p","meta",`선택 ${a.version}판 · 최신 승인 ${b.version}판 · 본문 ${a.hash===b.hash?"같음":"변경"}`));
+          if(back && a.status==="superseded"){
+            const button=el("button","btn small","이 버전으로 되돌리기");
+            button.type="button";button.addEventListener("click",()=>back(a.id));result.append(button);
+          }
           const body=el("details");
           body.append(el("summary","",`선택한 ${a.version}판 지침 보기`),el("pre","skill-instructions",a.instructions));
           result.append(body);

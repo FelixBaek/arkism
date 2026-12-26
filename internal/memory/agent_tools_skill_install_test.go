@@ -20,6 +20,7 @@ func TestSkillInstallRequestsAreValidatedAndCarryTheHostDetail(t *testing.T) {
 		{Scope: scopeA, Agent: "codex", Kind: "skill_install", Name: "o/r"},
 		{Scope: scopeA, Agent: "shared", Kind: "skill_install", Name: "o/r/../x"},
 		{Scope: scopeA, Agent: "shared", Kind: "skill_install", Name: "o"},
+		{Scope: scopeA, Agent: "shared", Kind: "skill_install", Name: "git.example.com/a/b"}, // another site, not an owner
 		{Scope: scopeA, Agent: "shared", Kind: "skill_install", Name: "o/r; rm -rf"},
 		{Scope: scopeA, Agent: "shared", Kind: "skill_install", Name: "o/r", Enabled: true},                                      // install with no target
 		{Scope: scopeA, Agent: "shared", Kind: "skill_install", Name: "o/r", Targets: []string{"codex"}},                         // targets on a preview

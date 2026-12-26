@@ -57,6 +57,7 @@ var (
 	agentRun      = runAgentCLI
 	claudeServers = readClaudeServers
 	codexServers  = readCodexServers
+	geteuid       = os.Geteuid
 	loginStep     = postLoginStep
 	loginRequest  = getLoginRequest
 	lookPath      = exec.LookPath
@@ -1086,6 +1087,9 @@ func applyRequest(req, stash map[string]any) error {
 	if !agentNameRx.MatchString(name) {
 		return runtimeError{"이름이 올바르지 않아요"}
 	}
+	if kind == "mcp_remove" {
+		return removeServer(name, stash)
+	}
 	if kind == "plugin" {
 		if agent != "claude_code" {
 			return runtimeError{"플러그인은 Claude Code만 지원해요"}
@@ -1135,6 +1139,38 @@ func restartServer(agent, name string, stash map[string]any) error {
 		return runtimeError{"설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: " + err.Error()}
 	}
 	return nil
+}
+
+// removeServer forgets a server that is off for every agent: the settings kept to switch it on again, and the entry
+// an agent still has in its own file as switched off. One that is on somewhere stays: a person switches it off first.
+func removeServer(name string, stash map[string]any) error {
+	held := fileAgentServers()
+	held["claude_code"], held["codex"] = claudeServers(), codexServers()
+	labels := map[string]string{"claude_code": "Claude Code", "codex": "Codex"}
+	for _, a := range mcpFileAgents {
+		labels[a.id] = a.name
+	}
+	var on, off []string
+	for _, agent := range sortedKeys(labels) {
+		if d, ok := held[agent][name]; ok && enabledOf(asMap(d)) {
+			on = append(on, labels[agent])
+		} else if ok {
+			off = append(off, agent)
+		}
+	}
+	if len(on) > 0 {
+		return runtimeError{strings.Join(on, "·") + "에서 아직 켜져 있어요. 먼저 꺼 주세요"}
+	}
+	for _, agent := range off { // out of its file and into the stash, which is cleared next
+		if err := switches[agent](name, false, stash); err != nil {
+			return err
+		}
+	}
+	for _, kept := range stash {
+		delete(orMap(kept), name)
+	}
+	forgetServer(name)
+	return saveStash(stash)
 }
 
 func syncAgents() error {
@@ -1225,7 +1261,10 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 			continue
 		}
 		if req["kind"] == "mcp_login" {
-			startLogin(req)
+			if err := startLogin(req); err != nil { // else the sign-in itself reports how it goes
+				results = append(results, failedRequest(req["id"], err))
+				failed++
+			}
 			continue
 		}
 		for _, k := range []string{"agent", "kind", "name", "enabled", "id"} { // a malformed request stops the sync, as a KeyError did
@@ -1242,7 +1281,7 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 				failed++
 			}
 		} else if err := applyRequest(req, stash); err != nil {
-			results = append(results, host.Obj{{Key: "id", Value: id}, {Key: "status", Value: "failed"}, {Key: "error", Value: runeCut(err.Error(), 300)}})
+			results = append(results, failedRequest(id, err))
 			failed++
 		} else {
 			results = append(results, host.Obj{{Key: "id", Value: id}, {Key: "status", Value: "done"}})
@@ -1250,6 +1289,10 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 		}
 	}
 	return results, done, failed, nil
+}
+
+func failedRequest(id any, err error) host.Obj {
+	return host.Obj{{Key: "id", Value: id}, {Key: "status", Value: "failed"}, {Key: "error", Value: runeCut(err.Error(), 300)}}
 }
 
 // ---------------------------------------------------------------- MCP sign-in (mcp_login)
@@ -1270,26 +1313,47 @@ func loginBusy(marker string) bool {
 
 // startLogin hands one sign-in to its own process. Under systemd it gets its own transient unit:
 // this minute's oneshot sync ends and systemd would otherwise kill everything left in its cgroup.
-func startLogin(req map[string]any) {
+// An error means that nothing was started, so nobody would answer the person who waits for the sign-in page.
+func startLogin(req map[string]any) error {
 	agent, name, id := str(req["agent"]), str(req["name"]), str(req["id"])
-	if _, ok := loginCLIs[agent]; !ok || !agentNameRx.MatchString(name) || !loginIDRx.MatchString(id) {
-		return
+	if _, ok := loginCLIs[agent]; !ok {
+		return runtimeError{"이 에이전트는 앱에서 로그인할 수 없어요. 서버에서 직접 로그인해 주세요"}
+	}
+	if !agentNameRx.MatchString(name) || !loginIDRx.MatchString(id) {
+		return runtimeError{"이름이 올바르지 않아요"}
 	}
 	if loginBusy(filepath.Join(agentsState, "login-"+id)) {
-		return
+		return nil
 	}
 	argv := []string{host.Executable(), "agents", "login", id, agent, name}
+	start := startDetached
 	if _, err := lookPath("systemd-run"); err == nil && os.Getenv("INVOCATION_ID") != "" {
-		unit := []string{"systemd-run", "--quiet", "--collect", "--unit=arkism-login-" + id, fmt.Sprintf("--property=RuntimeMaxSec=%d", loginMaxSeconds),
-			"--setenv=HOME=" + agentsHome, "--setenv=PATH=" + os.Getenv("PATH")}
-		for _, kv := range os.Environ() {
-			if strings.HasPrefix(kv, "ARKISM_") {
-				unit = append(unit, "--setenv="+kv)
-			}
+		argv = append(loginUnit(id), argv...)
+		start = func(argv []string) error { // it ends once the unit runs, and fails when the unit could not start
+			_, err := agentRun(20*time.Second, argv...)
+			return err
 		}
-		argv = append(unit, argv...)
 	}
-	_ = startDetached(argv)
+	if err := start(argv); err != nil {
+		return runtimeError{"로그인 프로그램을 시작하지 못했어요: " + err.Error()}
+	}
+	return nil
+}
+
+// loginUnit is the systemd-run call that starts a sign-in as a unit of its own.
+func loginUnit(id string) []string {
+	unit := []string{"systemd-run"}
+	if geteuid() != 0 {
+		unit = append(unit, "--user") // the timers run in the account's own service manager; the system's one asks for an administrator
+	}
+	unit = append(unit, "--quiet", "--collect", "--unit=arkism-login-"+id, fmt.Sprintf("--property=RuntimeMaxSec=%d", loginMaxSeconds),
+		"--setenv=HOME="+agentsHome, "--setenv=PATH="+os.Getenv("PATH"))
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "ARKISM_") {
+			unit = append(unit, "--setenv="+kv)
+		}
+	}
+	return unit
 }
 
 func postLoginStep(reqID string, body host.Obj) error {

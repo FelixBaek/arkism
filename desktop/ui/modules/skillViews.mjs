@@ -735,7 +735,7 @@ export function createSkillViews(deps) {
     const versionText = deps.el("span", "mono");
     verCell.append(versionText);
     const link = (label, onClick) => { const b = deps.el("button", "v4s-link", label); b.type = "button"; b.addEventListener("click", onClick); return b; };
-    const versions = sk.status === "deprecated" ? null : skillSelectionView(deps, sk.id);
+    const versions = sk.status === "deprecated" ? null : skillSelectionView(deps, sk.id, "", (version) => openSkillPage(improvePage(sk.id, 2, version)));
     let history = null;
     if (versions) {
       if (ups.length) verCell.append(deps.button("업데이트 받기", "small", null, () => deps.updateSkills(ups)));
@@ -1098,19 +1098,35 @@ export function createSkillViews(deps) {
   // The step's module fills the right panel (side.box) with its live status and actions, and may add a second card (side.extra).
   // version: the version the page is about; without it the steps take the newest one.
   const improvePage = (id, step, version) => ({ kind: "improve", id, step, ...(version && { version }) });
+  // Which steps the version of a page has been through: there is a proposal, its comparison passed, a person approved it.
+  // Without a version the page is about the newest one, and only while that one is still open.
+  async function stepsDone(id, version) {
+    const read = (path) => deps.request(`${path}?${deps.query()}`);
+    const v = await read(`/v1/skill_versions/${encodeURIComponent(version || (await read(`/v1/skills/${encodeURIComponent(id)}`)).version_history.at(-1))}`);
+    if (!["candidate", "approved"].includes(v.status) && !(version && v.base_version)) return [];
+    const approved = ["approved", "active", "superseded"].includes(v.status);
+    // Only a version with a comparison plan is ever compared, and it is not approved before it passed.
+    const compared = v.comparison_plan && (approved || (await deps.request("/v1/evaluations/summary", { method: "POST",
+      body: JSON.stringify({ scope: deps.state.scope, target: { collection: "skill_versions", id: v.id, revision: v.revision } }) })).eligible_validation_ids?.length);
+    return [true, !!compared, approved];
+  }
   function improveMain(sk, page, box) {
     const { step, version } = page, open = (i) => openSkillPage({ ...page, step: i });
     const wrap = deps.el("div", "v4s-improve");
     const steps = deps.el("ol", "v4s-steps");
     IMPROVE_STEPS.forEach(([label], i) => {
-      const li = deps.el("li", i < step ? "done" : i === step ? "current" : "");
+      const li = deps.el("li", i === step ? "current" : "");
       const b = deps.el("button", "", ""); b.type = "button";
-      b.append(deps.el("i", "", i < step ? "✓" : String(i + 1)), deps.el("span", "", label));
+      b.append(deps.el("i", "", String(i + 1)), deps.el("span", "", label));
       if (i === step) b.setAttribute("aria-current", "step");
       b.addEventListener("click", () => { if (i !== step) open(i); });
       li.append(b);
       steps.append(li);
     });
+    // ✓ only on a step that is really done, once that is known; the step on screen keeps its number.
+    void stepsDone(sk.id, version).then((done) => steps.querySelectorAll("li").forEach((li, i) => {
+      if (done[i] && i !== step) { li.classList.add("done"); li.querySelector("i").textContent = "✓"; }
+    }), () => {});
     const [, title, lead] = IMPROVE_STEPS[step];
     const card = deps.el("section", "v4s-card");
     card.append(deps.el("h3", "", title), ...(step === 2 ? [] : [deps.el("p", "v4s-card-lead", lead)])); // 검토·승인 has no lead (Figma 198:4070)
@@ -1124,7 +1140,7 @@ export function createSkillViews(deps) {
     return wrap;
   }
 
-  // The step cards' read-only grid (실행 기록 · 평가 결과 · 시험 기록): rows are [cells, onPick?, on?]; a cell is text or [text, cls].
+  // The step cards' read-only grid (실행 기록 · 평가 결과 · 시험 기록): rows are [cells, onPick?, on?]; a cell is text, [text, cls] or a node.
   // A row with onPick is a button; the picked one gets a light background, not an accent bar.
   function improveTable(head, rows) {
     const t = deps.el("div", "v4s-table"), top = deps.el("div", "v4s-tr head");
@@ -1133,7 +1149,7 @@ export function createSkillViews(deps) {
     for (const [cells, onPick, on] of rows) {
       const row = deps.el(onPick ? "button" : "div", `v4s-tr${on ? " on" : ""}`);
       if (onPick) { row.type = "button"; row.setAttribute("aria-pressed", on ? "true" : "false"); row.addEventListener("click", onPick); }
-      cells.forEach((c) => { const [text, cls] = Array.isArray(c) ? c : [c, ""]; row.append(deps.el("span", cls, text)); });
+      cells.forEach((c) => { const [text, cls] = Array.isArray(c) ? c : [c, ""]; row.append(text?.nodeType ? text : deps.el("span", cls, text)); });
       t.append(row);
     }
     return t;
@@ -1229,16 +1245,10 @@ export function createSkillViews(deps) {
 
   deps.$("#change-revert").addEventListener("click", () => dropChanges());
 
-
-  // ---------------------------------------------------------------- MCP·플러그인 (TOOLS)
-  // Which agents' tool servers the host sync reads; the rest are only filtered by what the server reported.
-  const AGENT_SYNC = { claude_code: "서버의 ~/.claude.json을 1분마다 읽어요", codex: "서버의 codex mcp list를 1분마다 읽어요" };
-
   return {
     get draftsTodo() { return draftsTodo; },
     get findingText() { return findingText; },
     get loadDrafts() { return loadDrafts; },
-    get AGENT_SYNC() { return AGENT_SYNC; },
     get allowed() { return allowed; },
     get compatOf() { return compatOf; },
     get openSkillPage() { return openSkillPage; },

@@ -216,11 +216,16 @@ test("install page: preview list, side detail, agent picks, cancel and install",
   assert.deepEqual([post.name, post.targets, post.update], ["o/r@abcdef1234567", ["agents"], true]);
   assert.match(t.notices.at(-1), /스킬을 설치했어요: agents/);
   assert.equal(t.reloads(), 1);
+  // the install is over: no "서버가 1분 안에 설치해요…" and no 설치 button to press again
+  const empty = () => [status.textContent, page.querySelector(".v4s-list").hidden, page.querySelector(".v4s-install-foot").hidden, /SKILL.md를 찾아요/.test(side.textContent)];
+  assert.deepEqual(empty(), ["", true, true, true]);
 
+  t.host.poll = done(preview);
+  submit();
+  await dom.flush();
+  assert.equal(page.querySelector(".v4s-install-foot").hidden, false);
   btn(page, "취소").click();
-  assert.equal(page.querySelector(".v4s-list").hidden, true);
-  assert.equal(status.textContent, "");
-  assert.match(side.textContent, /SKILL.md를 찾아요/);
+  assert.deepEqual(empty(), ["", true, true, true]);
   alive = false;
 });
 
@@ -262,6 +267,7 @@ test("install page reports each preview and install outcome", async () => {
   const cases = [
     [{ post: () => ({ agent_tools: { requests: [] } }) }, /아직 답이 없어요/],
     [{ poll: (q) => [{ ...q, status: "failed", error: "404" }] }, /^저장소를 확인하지 못했어요\. 주소가 맞는지 보고 다시 불러와 주세요\.자세히404$/],
+    [{ poll: (q) => [{ ...q, status: "failed", error: "GitHub에서 찾지 못했어요 (공개 저장소만 설치할 수 있어요)" }] }, /^GitHub에서 찾지 못했어요 \(공개 저장소만 설치할 수 있어요\)$/], // the server's own sentence, not hidden
     [{ poll: (q) => [{ ...q, status: "failed" }] }, /다시 불러와 주세요\.$/],
     [{ poll: done({ skills: [] }) }, /SKILL.md를 찾지 못했어요/],
     [{ postError: "boom" }, /요청하지 못했어요\. 잠시 뒤 다시 불러와 주세요\.자세히boom/]
@@ -298,20 +304,68 @@ test("install page reports each preview and install outcome", async () => {
   ok.click(); await dom.flush();
   assert.equal(t.calls.filter((c) => c[1] === "POST").at(-1)[2].update, false);
   assert.match(status.textContent, /^설치하지 못했어요\. 다시 설치를 눌러 주세요\.자세히disk$/);
+  t.host.poll = (q) => [{ ...q, status: "failed", error: "~/.claude/skills에 doc 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요" }];
+  ok.click(); await dom.flush();
+  assert.equal(status.textContent, "설치하지 못했어요. ~/.claude/skills에 doc 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요");
+  assert.equal(page.querySelector(".v4s-install-foot").hidden, false); // the person can press 설치 again
   alive = false;
   t.host.poll = (q) => [{ ...q, status: "failed" }];
   ok.click(); await dom.flush();
   assert.equal(t.notices.at(-1), "설치하지 못했어요. 스킬 › 설치에서 다시 해 주세요.");
-  t.host.post = () => ({ agent_tools: { requests: [] } });
-  ok.click(); await dom.flush();
-  assert.match(t.notices.at(-1), /설치 결과를 아직 받지 못했어요/);
   t.host.postError = "net";
   ok.click(); await dom.flush();
   assert.match(status.textContent, /요청하지 못했어요\. 잠시 뒤 다시 설치를 눌러 주세요\.자세히net/);
-  delete t.host.postError; delete t.host.post;
+  delete t.host.postError;
   t.host.poll = (q) => [{ ...q, status: "done" }];
   ok.click(); await dom.flush();
   assert.equal(t.notices.at(-1), "스킬을 설치했어요: . 목록에는 몇 분 안에 보여요.");
+  // never answered: the page does not go on saying that the server installs within a minute
+  alive = true;
+  t.host.poll = done({ ...SKILLS, skills: [SKILLS.skills[1]] });
+  dom.fire(page.querySelector("form"), "submit");
+  await dom.flush();
+  t.host.post = () => ({ agent_tools: { requests: [] } });
+  ok.click(); await dom.flush();
+  assert.match(t.notices.at(-1), /설치 결과를 아직 받지 못했어요/);
+  assert.equal(status.textContent, "");
+});
+
+test("install page: a zip the server cannot read says so, and an install that ends leaves a newer preview alone", async () => {
+  const t = setup({ poll: (q) => [{ ...q, status: "failed", error: "zip 파일을 읽지 못했어요" }] });
+  const page = t.catalog.installPage(h.el("aside"), () => true);
+  const status = page.querySelector(".v4s-status");
+  const pick = (name) => {
+    const made = [], create = document.createElement;
+    document.createElement = (tag) => { const n = create.call(document, tag); if (tag === "input") made.push(n); return n; };
+    try { btn(page, "zip 파일").click(); } finally { document.createElement = create; }
+    made[0].files = [{ name, size: 3, arrayBuffer: async () => new TextEncoder().encode("abc").buffer }];
+    dom.fire(made[0], "change");
+  };
+  pick("broken.zip");
+  await dom.flush();
+  assert.equal(status.textContent, "zip 파일을 읽지 못했어요"); // nothing about a repository address
+  t.host.poll = (q) => [{ ...q, status: "failed", error: "unexpected EOF" }];
+  pick("broken.zip");
+  await dom.flush();
+  assert.equal(status.textContent, "zip 파일을 확인하지 못했어요. 파일을 다시 골라 주세요.자세히unexpected EOF");
+
+  t.host.poll = done({ ...SKILLS, skills: [SKILLS.skills[1]] });
+  page.querySelector("input").value = "o/r";
+  dom.fire(page.querySelector("form"), "submit");
+  await dom.flush();
+  let answer = "pending"; // the install takes a while; meanwhile another repository is previewed
+  t.host.poll = (q) => t.calls.filter((c) => c[1] === "POST").at(-1)[2].enabled ? [{ ...q, status: answer, detail: "{}" }] : [{ id: "q4", status: answer, detail: "{}" }, { ...q, status: "done", detail: JSON.stringify({ ...SKILLS, source: "x/y", skills: [SKILLS.skills[1]] }) }];
+  btn(page, "설치").click();
+  await dom.flush(1);
+  page.querySelector("input").value = "x/y";
+  dom.fire(page.querySelector("form"), "submit");
+  await dom.flush(6);
+  assert.match(status.textContent, /x\/y/);
+  answer = "done";
+  await dom.flush(10);
+  assert.match(t.notices.at(-1), /스킬을 설치했어요/);
+  assert.match(status.textContent, /x\/y/);
+  assert.equal(page.querySelector(".v4s-install-foot").hidden, false);
 });
 
 test("install page shows the safety scan, defaults to the shown agents and makes a risky install a deliberate choice", async () => {
@@ -342,13 +396,13 @@ test("install page shows the safety scan, defaults to the shown agents and makes
   await dom.flush();
   assert.equal(posts(), before);
   assert.match(t2.needs.at(-1)[1], /보안 위험이 있는 스킬이에요/);
+  rows[1].click();
+  assert.match(side.textContent, /보안 검사에서 걸린 것이 없어요/);
   riskBox.checked = true;
   t2.host.poll = done({ installed: ["claude_code", "codex"] });
   btn(page, "설치").click();
   await dom.flush();
   assert.deepEqual(t2.calls.filter((c) => c[1] === "POST").at(-1)[2].targets, ["claude_code", "codex"]);
-  rows[1].click();
-  assert.match(side.textContent, /보안 검사에서 걸린 것이 없어요/);
 });
 
 test("preset picker fills name, method and program or address", () => {

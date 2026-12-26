@@ -25,9 +25,11 @@
   const REF = /^[A-Za-z0-9_./-]{1,100}$/;
   // parseSource turns owner/repo[/path][@ref] or a github.com address into "owner/repo[/path][@ref]", or "" when invalid.
   function parseSource(raw) {
-    let s = String(raw || "").trim().replace(/^https?:\/\//, "");
+    const typed = String(raw || "").trim();
+    let s = typed.replace(/^https?:\/\//, "");
     let ref = "";
     const url = /^(www\.)?github\.com\//.test(s);
+    if (!url && s !== typed) return ""; // an address of another site
     if (url) s = s.slice(s.indexOf("/") + 1).split(/[?#]/)[0];
     else if (s.includes("@")) { ref = s.slice(s.lastIndexOf("@") + 1); s = s.slice(0, s.lastIndexOf("@")); }
     let parts = s.replace(/^\/+/, "").split("/");
@@ -39,7 +41,8 @@
       ref = rest[1]; rest = rest.slice(2);
       if (rest.at(-1) === "SKILL.md") rest = rest.slice(0, -1);
     } else if (url && rest.length) return "";
-    if (!/^[A-Za-z0-9_.-]{1,39}$/.test(owner) || ref && (!REF.test(ref) || ref.includes(".."))) return "";
+    // A GitHub account name has no dot, so git.example.com/a/b is not the repository a of an account git.example.com.
+    if (!/^[A-Za-z0-9_-]{1,39}$/.test(owner) || ref && (!REF.test(ref) || ref.includes(".."))) return "";
     if ([repo, ...rest].some((x) => !SEG.test(x) || x === "." || x === "..")) return "";
     return [owner, repo, ...rest].join("/") + (ref ? `@${ref}` : "");
   }
@@ -201,13 +204,17 @@
       riskL.append(risk, " 보안 위험이 있는 스킬인 걸 알고 설치할게요"); riskL.hidden = true;
       const foot = el("div", "v4s-install-foot"); foot.hidden = true;
       const count = el("strong", "");
-      const cancel = button("취소", "ghost", null, () => { found = null; pick = 0; update.checked = risk.checked = false; list.hidden = foot.hidden = updateL.hidden = riskL.hidden = true; status.textContent = ""; list.replaceChildren(); drawSide(); });
+      // clear: no preview on the page, and the status line saying text.
+      const clear = (text) => { found = null; pick = 0; update.checked = risk.checked = false; list.hidden = foot.hidden = updateL.hidden = riskL.hidden = true; status.textContent = text; list.replaceChildren(); drawSide(); };
+      const cancel = button("취소", "ghost", null, () => clear(""));
       const ok = button("설치", "primary");
       foot.append(count, cancel, ok);
       page.append(top, status, list, updateL, riskL, foot);
       const risky = () => !!found?.skills?.some((s) => s.verdict === "DO_NOT_INSTALL");
-      // fail: a plain sentence; the server's own words sit under 자세히.
-      const fail = (text, code) => {
+      // fail: a plain sentence with the raw error under 자세히. With lead, a reason the server gives as a sentence of
+      // its own (they are Korean) is shown right after lead instead: as its own text, so each is translated whole.
+      const fail = (text, code, lead) => {
+        if (lead !== undefined && /[가-힣]/.test(code)) { status.replaceChildren(lead, code); return; }
         status.replaceChildren(text);
         if (code) { const d = el("details", "meta"); d.append(el("summary", "", "자세히"), el("span", "mono", code)); status.append(d); }
       };
@@ -274,15 +281,15 @@
       async function preview() {
         const name = zip ? zip.name : parseSource(src.value);
         if (!name) { window.ArkismNeed(src, "GitHub 주소를 owner/repo 또는 owner/repo/경로 형태로 넣어 주세요."); return; }
-        look.disabled = pickZip.disabled = true; found = null; pick = 0; update.checked = risk.checked = false; list.hidden = foot.hidden = updateL.hidden = riskL.hidden = true; drawSide();
-        status.textContent = zip ? "서버가 zip을 확인하고 있어요. 1분쯤 걸려요…" : "서버가 저장소를 내려받아 확인하고 있어요. 1분쯤 걸려요…";
+        look.disabled = pickZip.disabled = true;
+        clear(zip ? "서버가 zip을 확인하고 있어요. 1분쯤 걸려요…" : "서버가 저장소를 내려받아 확인하고 있어요. 1분쯤 걸려요…");
         try {
           const r = await post({ agent: "shared", kind: "skill_install", name, enabled: false, ...(zip ? { zip: zip.data } : {}) });
           const mine = latest(r, "skill_install", name);
           const q = mine && (await settle([mine.id], alive))?.[0];
           if (!alive()) return;
           if (!q) { status.textContent = "아직 답이 없어요. 에이전트 동기화가 켜져 있는지 확인해 주세요."; return; }
-          if (q.status === "failed") { fail("저장소를 확인하지 못했어요. 주소가 맞는지 보고 다시 불러와 주세요.", q.error); return; }
+          if (q.status === "failed") { fail(zip ? "zip 파일을 확인하지 못했어요. 파일을 다시 골라 주세요." : "저장소를 확인하지 못했어요. 주소가 맞는지 보고 다시 불러와 주세요.", q.error, ""); return; }
           found = readDetail(q);
           if (!found?.skills?.length) { found = null; status.textContent = "이 경로에서 SKILL.md를 찾지 못했어요."; return; }
           drawList(); drawSide();
@@ -294,17 +301,19 @@
         if (!found) return;
         if (!picked.size) { notice("넣을 에이전트를 골라 주세요."); return; }
         if (risky() && !risk.checked) { window.ArkismNeed(risk, "보안 위험이 있는 스킬이에요. 알고 설치하려면 체크해 주세요."); return; }
-        const name = zip ? zip.name : `${found.source}@${found.commit}`;
+        const name = zip ? zip.name : `${found.source}@${found.commit}`, asked = found;
+        // over: the install is asked for and settled; the page starts again unless another preview is on it by now.
+        const over = (text) => { notice(text); if (found === asked) clear(""); };
         ok.disabled = true;
         status.textContent = "설치를 요청했어요. 서버가 1분 안에 설치해요…";
         try {
           const r = await post({ agent: "shared", kind: "skill_install", name, targets: TARGETS.map(([k]) => k).filter((k) => picked.has(k)), update: !updateL.hidden && update.checked, ...(zip ? { zip: zip.data } : {}) });
           const mine = latest(r, "skill_install", name);
           const q = mine && (await settle([mine.id], () => true))?.[0];
-          if (!q) { notice("설치 결과를 아직 받지 못했어요. 잠시 뒤 스킬 목록을 확인해 주세요."); return; }
-          if (q.status === "failed") { if (alive()) fail("설치하지 못했어요. 다시 설치를 눌러 주세요.", q.error); else notice("설치하지 못했어요. 스킬 › 설치에서 다시 해 주세요."); return; }
+          if (!q) { over("설치 결과를 아직 받지 못했어요. 잠시 뒤 스킬 목록을 확인해 주세요."); return; }
+          if (q.status === "failed") { if (alive() && found === asked) fail("설치하지 못했어요. 다시 설치를 눌러 주세요.", q.error, "설치하지 못했어요. "); else notice("설치하지 못했어요. 스킬 › 설치에서 다시 해 주세요."); return; }
           const done = readDetail(q)?.installed || [];
-          notice(`스킬을 설치했어요: ${done.join(", ")}. 목록에는 몇 분 안에 보여요.`);
+          over(`스킬을 설치했어요: ${done.join(", ")}. 목록에는 몇 분 안에 보여요.`);
           reload?.();
         } catch (err) {
           fail("요청하지 못했어요. 잠시 뒤 다시 설치를 눌러 주세요.", err.message);

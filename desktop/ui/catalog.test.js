@@ -12,7 +12,8 @@ test('skill sources normalize to owner/repo[/path][@ref] like the host and serve
     'https://github.com/o/r/blob/abc/x/SKILL.md': 'o/r/x@abc', 'https://github.com/o/r?tab=readme': 'o/r',
   };
   for (const [input, want] of Object.entries(cases)) assert.equal(catalog.parseSource(input), want, input);
-  for (const bad of ['o', '', 'o/r/../x', 'o/r/./x', 'https://github.com/o/r/issues/1', 'o/r; rm -rf ~', 'o/r@..', 'o/r/a b'])
+  for (const bad of ['o', '', 'o/r/../x', 'o/r/./x', 'https://github.com/o/r/issues/1', 'o/r; rm -rf ~', 'o/r@..', 'o/r/a b',
+    'https://git.example.com/a/b', 'git.example.com/a/b', 'http://localhost/a/b', 'https://github.example.com/a/b'])
     assert.equal(catalog.parseSource(bad), '', bad);
 });
 

@@ -89,6 +89,28 @@ async function views(o) { const s = setup(o); const { createSkillViews } = await
 const btn = (root, label) => root.querySelectorAll("button").find((b) => b.textContent.includes(label));
 const SK = (id, x = {}) => ({ id, name: id, version_id: `v-${id}`, revision: 1, status: "active", description: "", source_path: `/home/u/.claude/skills/${id}/SKILL.md`, ...x });
 
+test("an earlier version opens the page that brings it back; the version in use does not", async () => {
+  const sha = (x) => require("node:crypto").createHash("sha256").update(x).digest("hex"), ids = ["skill-" + sha("1"), "skill-" + sha("2")];
+  const scope = { project_id: "p" }, text = JSON.stringify({ content_hash: sha("same") }), sk = SK("a", { active_version: ids[1], version_history: ids });
+  const s = await views({ skills: [sk], handler: (path, body) => {
+    if (path.startsWith("/v1/skills/a?")) return { id: "a", scope, active_version: ids[1], version_history: ids };
+    if (path === "/v1/skills/resolve") return { items: body.refs.map((ref) => { const i = ref.endsWith("@1") ? 0 : 1; return { ref, skill_id: "a", resolved_version: i + 1, version_id: ids[i], content_hash: sha("same"), instructions: "same" }; }) };
+    const i = ids.findIndex((id) => path.startsWith(`/v1/skill_versions/${id}?`));
+    return i < 0 ? {} : { id: ids[i], skill_id: "a", scope, status: i ? "active" : "superseded", text, content_hash: sha(text) };
+  } });
+  s.state.selected = "skill:a";
+  await s.v.skillDetailV4(sk);
+  const versions = s.doc.querySelector(".skill-selection-compare");
+  versions.open = true; await versions.fire("toggle");
+  const pick = versions.querySelector("select");
+  assert.equal(pick.value, "0"); // the one before the version in use
+  const back = btn(versions, "이 버전으로 되돌리기");
+  pick.value = "1"; await pick.fire("change");
+  assert.ok(!btn(versions, "이 버전으로 되돌리기"));
+  back.click();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: ids[0] });
+});
+
 test("a finding names its line, or only the file when no line is known", async () => {
   const { v } = await views();
   assert.equal(v.findingText("remote_exec · curl_pipe_shell · CRITICAL · scripts/run.sh:4"), "인터넷에서 받은 코드를 바로 실행해요 · scripts/run.sh 4번째 줄 · 심각도 아주 높음");
@@ -145,7 +167,6 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   s.state.versions.set("v-held", { skill_security_check: { verdict: "DO_NOT_INSTALL", top_findings: ["destructive · CRITICAL · SKILL.md:7"] } });
   assert.deepEqual(s.v.skillChecks(SK("held", { enabled_after_scan: [] })).security, { label: "위험", cls: "bad", reasons: ["destructive · CRITICAL · SKILL.md:7"] });
   assert.notEqual(s.v.skillChecks(SK("held")).security.cls, "bad");
-  assert.equal(s.v.AGENT_SYNC.codex.includes("codex"), true);
 });
 
 // Nothing noticed at import is not a passed check: the skill says it was not checked until its files were.
@@ -636,7 +657,6 @@ test("improve pages walk the four steps and their side text", async () => {
   assert.equal(s.state.skillPage.step, 2);
   s.v.renderSkills();
   assert.ok(s.doc.querySelector("#table .review-review"));
-  assert.match(s.doc.querySelector("#table .v4s-steps").textContent, /✓/);
   // 198:4328: only the step tabs move between steps, no 이전/다음 buttons
   assert.equal(s.doc.querySelector("#table .v4s-actions"), null);
   s.doc.querySelectorAll("#table .v4s-steps button")[1].click();
@@ -708,6 +728,30 @@ test("waiting versions: the newest usable one per skill, a row for 검토 and a 
   assert.doesNotMatch(s.doc.querySelectorAll(".detail").at(-1).textContent, /새 버전이 기다려요/);
   s.deps.request = async () => { throw new Error("offline"); };
   assert.equal(await s.v.loadDrafts(), null, "a failed read is not an empty list");
+});
+
+test("the step bar ticks only what the version of the page has been through", async () => {
+  const bar = async (page, version, eligible = []) => {
+    const s = await views({ skills: [SK("a")], handler: (path) => path.startsWith("/v1/skills/a?") ? { id: "a", version_history: ["v-0", "v-1"] }
+      : path.startsWith("/v1/skill_versions/v-1?") ? { id: "v-1", revision: 2, ...version } : path === "/v1/evaluations/summary" ? { eligible_validation_ids: eligible } : {} });
+    s.v.openSkillPage({ kind: "improve", id: "a", ...page });
+    s.v.renderSkills();
+    await flush();
+    return s.doc.querySelectorAll("#table .v4s-steps i").map((i) => i.textContent).join(" ");
+  };
+  const plan = { comparison_plan: {} }, synced = { base_version: "v-0" };
+  // never evaluated, nothing proposed: 개선하기 › 자세히 › 시험 적용
+  assert.equal(await bar({ step: 3 }, { status: "active" }), "1 2 3 4");
+  assert.equal(await bar({ step: 3 }, { status: "active", ...synced }), "1 2 3 4", "the last proposal is closed");
+  // a version from a changed folder waits: there is a proposal, nobody compared it
+  assert.equal(await bar({ step: 2, version: "v-1" }, { status: "candidate", ...synced }), "✓ 2 3 4");
+  assert.equal(await bar({ step: 3 }, { status: "candidate", ...synced }), "✓ 2 3 4");
+  // a comparison plan counts when a comparison passed
+  assert.equal(await bar({ step: 2 }, { status: "candidate", ...synced, ...plan }), "✓ 2 3 4");
+  assert.equal(await bar({ step: 2 }, { status: "candidate", ...synced, ...plan }, ["e"]), "✓ ✓ 3 4");
+  assert.equal(await bar({ step: 3 }, { status: "approved", ...synced, ...plan }), "✓ ✓ ✓ 4");
+  assert.equal(await bar({ step: 3, version: "v-1" }, { status: "active", ...synced }), "✓ 2 ✓ 4");
+  assert.equal(await bar({ step: 3 }, { status: undefined }), "1 2 3 4", "an answer that says nothing ticks nothing");
 });
 
 test("a skill page keeps the version it was opened with, and its right column cannot be closed", async () => {

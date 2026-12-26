@@ -9599,7 +9599,7 @@
         }}
     },
     "/v1/agent_tools/requests": {
-      "post": {"summary": "Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)", "description": "The host sync tool applies it with the agent's own CLI within a minute. A newer switch for the same thing replaces one still waiting. kind mcp_restart takes a server out of the agent's config and puts it back as it was, in one step. kind mcp_login (claude_code or codex) starts an MCP OAuth sign-in: see /v1/agent_tools/requests/{id}/login. Server entries carry login{agent: needed} where a sign-in is missing.", "responses": {"200": {"description": "Updated document"}, "403": {"description": "Not a human principal"},
+      "post": {"summary": "Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)", "description": "The host sync tool applies it with the agent's own CLI within a minute. A newer switch for the same thing replaces one still waiting. kind mcp_restart takes a server out of the agent's config and puts it back as it was, in one step. kind mcp_remove (agent shared, enabled false) forgets a server that is off for every agent, with the settings kept to switch it on again. kind mcp_login (claude_code or codex) starts an MCP OAuth sign-in: see /v1/agent_tools/requests/{id}/login. Server entries carry login{agent: needed} where a sign-in is missing.", "responses": {"200": {"description": "Updated document"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -72234,7 +72234,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "mcp | mcp_restart | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check"
+            "description": "mcp | mcp_restart | mcp_remove | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check"
           },
           "skills_dir": {
             "type": "string"
