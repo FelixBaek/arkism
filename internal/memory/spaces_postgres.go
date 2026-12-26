@@ -63,6 +63,24 @@ func (p *Postgres) SpaceAliasOwners(ctx context.Context, workspace, alias string
 	return out, pgErr(rows.Err())
 }
 
+// SpaceStrangers returns those of the user names that have no access to the space, for an administrator of it.
+func (p *Postgres) SpaceStrangers(ctx context.Context, space Scope, names []string) ([]string, error) {
+	rows, err := p.q().Query(ctx, `SELECT x FROM arkism.space_strangers($1,$2,$3) x ORDER BY 1`, space.WorkspaceID, space.ProjectID, names)
+	if err != nil {
+		return nil, spaceGrantErr(err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, ErrUnavailable
+		}
+		out = append(out, name)
+	}
+	return out, spaceGrantErr(rows.Err())
+}
+
 // PersonLevels lists the shared level of a project and the levels of the scope's user, as far as they hold a row of the
 // collection in one of the statuses (nil: any), ordered, at most limit.
 func (p *Postgres) PersonLevels(ctx context.Context, scope Scope, collection string, statuses []string, limit int) ([]Scope, error) {

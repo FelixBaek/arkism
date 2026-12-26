@@ -111,7 +111,7 @@ func TestPostgresSpaceExportDeleteImportBringsEveryLevelBack(t *testing.T) {
 	}
 	ownerCtx := ContextWithPostgresToken(testCtx, e.owner)
 	doc := SpaceBundleDocument{ID: "doc-1", Ref: "file:rules.txt", Label: "rules.txt", Chunks: []SpaceDocumentChunk{{Locator: "p1", Text: "The quokka rules, page one."}}}
-	if _, err := e.svc.restoreSpaceDocument(ownerCtx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, doc, ""); err != nil {
+	if _, err := e.svc.restoreSpaceDocument(ownerCtx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, "team:owner", doc, ""); err != nil {
 		t.Fatal(err)
 	}
 	before := e.levelRows(t, colMemories, e.project)
@@ -160,6 +160,33 @@ func TestPostgresSpaceExportDeleteImportBringsEveryLevelBack(t *testing.T) {
 	again := e.spaceJob(t, e.owner, "POST", spacePath(e.project, "/import"), SpaceImportInput{Bundle: bundle, ImportAs: "approved"})
 	if again.Report.Imported != 0 || again.Report.Merged != lines {
 		t.Fatalf("second import = %+v", again.Report)
+	}
+
+	// The file also brings back memories that were erased after it was imported.
+	if _, err := e.svc.ClearSpaceMemories(ownerCtx, e.owner, e.project, e.project.ProjectID, ""); err != nil || len(e.levelRows(t, colMemories, e.project)) != 0 {
+		t.Fatalf("clearing: %v", err)
+	}
+	back := e.spaceJob(t, e.owner, "POST", spacePath(e.project, "/import"), SpaceImportInput{Bundle: bundle, ImportAs: "approved"})
+	if after := e.levelRows(t, colMemories, e.project); !sameLevels(after, before) || back.Report.Approved != 4 {
+		t.Fatalf("import after clearing %+v: %v, before %v", back.Report, after, before)
+	}
+	if len(back.Report.UnknownUsers) != 0 {
+		t.Fatalf("Alice is known here: %v", back.Report.UnknownUsers)
+	}
+
+	// A space that does not know Alice keeps her memory for her and says that nobody can see it yet.
+	elsewhere := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "elsewhere"}
+	e.grant(t, elsewhere, "team:owner", roleHuman, e.owner, "*", AsUserAction+"*")
+	job = e.spaceJob(t, e.owner, "POST", spacePath(elsewhere, "/import"), SpaceImportInput{Bundle: bundle, ImportAs: "approved"})
+	if !slices.Equal(job.Report.UnknownUsers, []string{"team:alice"}) || job.Report.Approved != 4 {
+		t.Fatalf("import into another space = %+v", job.Report)
+	}
+	e.grant(t, elsewhere, "team:alice", roleHuman, e.alice, "*")
+	hers := elsewhere
+	hers.UserID = "team:alice"
+	var list MemoryPage
+	if code := e.call(t, e.alice, "GET", "/v1/memories?"+userScopeQuery(hers), nil, &list); code != 200 || len(list.Items) != 1 {
+		t.Fatalf("Alice's list after she was registered = %d %+v", code, list)
 	}
 }
 

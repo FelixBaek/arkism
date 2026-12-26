@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -163,7 +164,18 @@ func (imp *spaceImporter) addDocument(ctx context.Context, at Scope, doc SpaceBu
 		imp.report.skip(spaceSectionDocuments, "not_human", 1)
 		return
 	}
-	got, err := imp.s.restoreSpaceDocument(ctx, imp.token, imp.d, at, doc, imp.conflict)
+	// A person's document is theirs to edit, whoever restores it.
+	owner := cmp.Or(at.UserID, imp.d.PrincipalID)
+	if imp.docs == nil {
+		imp.docs = map[string]bool{}
+	}
+	if imp.docs[extractDocID(at, owner, doc.Ref)] {
+		// Two people's documents of one name become one person's here: the second is stored beside the first,
+		// under a name made from its old id, so that the same import again finds it.
+		doc.Ref = copiedDocumentRef(doc.Ref, ContentHash(doc.ID)[:8])
+	}
+	imp.docs[extractDocID(at, owner, doc.Ref)] = true
+	got, err := imp.s.restoreSpaceDocument(ctx, imp.token, imp.d, at, owner, doc, imp.conflict)
 	switch {
 	case err != nil:
 		imp.report.skip(spaceSectionDocuments, captureErrorCode(err), 1)
@@ -192,10 +204,13 @@ func validDocConflict(v string) bool {
 	return v == "" || v == docConflictReplace || v == docConflictSkip || v == docConflictNewID
 }
 
-// restoreSpaceDocument stores one bundle document under conflict (validDocConflict) and says
+// copiedDocumentRef: the reference names the document, so a new reference makes a separate copy.
+func copiedDocumentRef(ref, id string) string { return runeCutString(ref, 1000) + "#copy-" + id }
+
+// restoreSpaceDocument stores one bundle document as owner's under conflict (validDocConflict) and says
 // whether it was imported, merged (nothing changed) or skipped. The text is kept as evidence
 // unless the space's store_document_text is off.
-func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Decision, scope Scope, doc SpaceBundleDocument, conflict string) (string, error) {
+func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Decision, scope Scope, owner string, doc SpaceBundleDocument, conflict string) (string, error) {
 	if !validSpaceDocument(doc, time.Now().UTC()) || !validDocConflict(conflict) {
 		return "", ErrInvalid
 	}
@@ -207,7 +222,7 @@ func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Deci
 	for _, ch := range doc.Chunks {
 		chunks = append(chunks, FileExtractChunk{Locator: ch.Locator, Text: ch.Text, Hash: ContentHash(extractSpaces(ch.Text))})
 	}
-	docID := extractDocID(scope, d.PrincipalID, doc.Ref)
+	docID := extractDocID(scope, owner, doc.Ref)
 	prev, _, err := s.extractDocState(ctx, scope, docID)
 	if err != nil {
 		return "", err
@@ -216,9 +231,8 @@ func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Deci
 		return docRestoreSkipped, nil
 	}
 	if len(prev) > 0 && conflict == docConflictNewID {
-		// The reference names the document, so a new reference makes a separate copy.
-		doc.Ref = runeCutString(doc.Ref, 1000) + "#copy-" + ID()[:8]
-		docID, prev = extractDocID(scope, d.PrincipalID, doc.Ref), nil
+		doc.Ref = copiedDocumentRef(doc.Ref, ID()[:8])
+		docID, prev = extractDocID(scope, owner, doc.Ref), nil
 	}
 	fresh, kept, delta := diffExtractChunks(prev, chunks)
 	if len(fresh) == 0 && delta.ChunksRemoved == 0 {
@@ -241,7 +255,7 @@ func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Deci
 		k.Locator = ch.Locator
 		all = append(all, k)
 	}
-	plan := FileExtractJob{Label: doc.Label, Document: docID, Ref: doc.Ref, Chunks: []FileExtractChunk{}, Kept: all, Delta: delta,
+	plan := FileExtractJob{restoredFor: owner, Label: doc.Label, Document: docID, Ref: doc.Ref, Chunks: []FileExtractChunk{}, Kept: all, Delta: delta,
 		Settings: doc.Settings, Options: doc.Options, Zone: doc.Zone, Language: doc.Language, Tags: slices.Clone(doc.Tags), Skipped: []ExtractSkip{}}
 	if _, err = s.createExtractJob(ctx, d, scope, plan); err != nil {
 		return "", err

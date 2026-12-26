@@ -231,3 +231,75 @@ func TestSpaceBundleLevelsOfTheOtherParts(t *testing.T) {
 		t.Fatalf("own observation arrived as %q", got)
 	}
 }
+
+// A template is handed to others, so what a person keeps for themselves is neither written into one nor read from a
+// file that is used as one.
+func TestSpaceTemplateHoldsNoPersonalLevel(t *testing.T) {
+	f := spaceLevelsFixture(t)
+	for at, title := range map[Scope]string{scopeA: "Team habits", level(scopeA, "human-1", ""): "Own habits", level(scopeA, "human-2", ""): "Neighbour habits"} {
+		token := f.human
+		if at.UserID == "human-2" {
+			token = f.human2
+		}
+		if _, err := f.svc.CreateMentalModel(testCtx, token, MentalModelInput{Scope: at, Title: title, Query: "how do we work", Refresh: MentalModelRefresh{Mode: "manual"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	template, m := exportBundleAs(t, f, f.human, scopeA, SpaceExportInput{Template: true})
+	skips := bundleSkips(SpaceReport{Skipped: m.Skipped})
+	if !strings.Contains(template, "Team habits") || strings.Contains(template, "Own habits") || strings.Contains(template, "Neighbour habits") || strings.Contains(template, `"user_id"`) || m.Covers != "" || skips["mental_models:personal"] != 2 {
+		t.Fatalf("template = %+v\n%s", m, template)
+	}
+	full, _ := exportBundleAs(t, f, f.human, scopeA, SpaceExportInput{})
+	job, err := f.svc.ImportSpace(testCtx, f.human, scopeB, SpaceImportInput{Bundle: full, AsTemplate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := *waitSpaceJob(t, f, scopeB, job.ID).Report
+	if r.MentalModels != 1 || bundleSkips(r)["mental_models:template_only"] != 2 || len(scopeRecords(f, colMentalModels, scopeB)) != 1 {
+		t.Fatalf("a whole file used as a template = %+v", r)
+	}
+}
+
+// What waits in a conflict waits for the person like any other suggestion, so a file or a copy without it would lose
+// it; a memory held in one goes along as a suggestion too.
+func TestSpaceExportTakesWhatWaitsInAConflict(t *testing.T) {
+	f := spaceLevelsFixture(t)
+	f.editRecord(colMemories, scopeRecords(f, colMemories, scopeA)[0].ID, func(r *Record) { r.Status = "conflicted" })
+	held := scopeRecords(f, "memory_candidates", level(scopeA, "human-1", ""))[0]
+	held.ID, held.Text, held.Status = "cand-held", "own held fact", "conflicted"
+	f.put("memory_candidates", held)
+	bundle, m := exportBundleAs(t, f, f.human, scopeA, SpaceExportInput{})
+	if m.Sections[1].Count != 4 || m.Sections[2].Count != 2 || len(m.Skipped) != 1 || m.Skipped[0].Count != 1 { // the suggestion that became the shared fact
+		t.Fatalf("manifest = %+v", m)
+	}
+	r := importBundleAs(t, f, f.human, scopeB, bundle, "approved")
+	if r.Imported != 6 || r.Approved != 3 || levelTexts(f, colMemories, scopeB) != "" || levelTexts(f, "memory_candidates", scopeB) != "shared fact" {
+		t.Fatalf("import = %+v", r)
+	}
+	if got := levelTexts(f, "memory_candidates", level(scopeB, "human-1", "")); !strings.Contains(got, "own held fact") || strings.Contains(levelTexts(f, colMemories, level(scopeB, "human-1", "")), "own held fact") {
+		t.Fatalf("own suggestions = %q", got)
+	}
+}
+
+// An import that ended before its approvals is finished by the same import again, and an approval that is refused is
+// counted.
+func TestSpaceImportApprovesWhatAnEarlierOneLeftWaiting(t *testing.T) {
+	f := spaceLevelsFixture(t)
+	bundle, _ := exportBundleAs(t, f, f.human, scopeA, SpaceExportInput{})
+	verbs := f.auth.actors[f.human].verbs
+	verbs["!transition:memory_candidates"] = true
+	if r := importBundleAs(t, f, f.human, scopeB, bundle, "approved"); r.Imported != 5 || r.Approved != 0 || r.ApprovalFailed != 4 {
+		t.Fatalf("refused approvals = %+v", r)
+	}
+	delete(verbs, "!transition:memory_candidates")
+	if r := importBundleAs(t, f, f.human, scopeB, bundle, "approved"); r.Merged != 5 || r.Approved != 4 || r.ApprovalFailed != 0 {
+		t.Fatalf("second import = %+v", r)
+	}
+	if got := levelTexts(f, colMemories, level(scopeB, "human-1", "")); got != "own fact" {
+		t.Fatalf("own memories = %q", got)
+	}
+	if r := importBundleAs(t, f, f.human, scopeB, bundle, "approved"); r.Merged != 5 || r.Approved != 0 || r.ApprovalFailed != 0 {
+		t.Fatalf("third import = %+v", r)
+	}
+}

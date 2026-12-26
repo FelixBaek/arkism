@@ -91,6 +91,18 @@ BEGIN
   ON CONFLICT (principal_id,organization_id,project_id,action) DO UPDATE SET allowed=t.allowed OR excluded.allowed;
 END $$;
 
+-- Those of the names that have no access to the space, for whoever may write for everybody there: an import
+-- says which people's memories it stored that nobody can see yet.
+CREATE OR REPLACE FUNCTION arkism.space_strangers(org text, project text, names text[]) RETURNS SETOF text
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
+BEGIN
+ IF NOT arkism.user_scope_permitted(org,project,'*') THEN
+  RAISE EXCEPTION 'space administrator required' USING ERRCODE='AKS01';
+ END IF;
+ RETURN QUERY SELECT x FROM unnest(names) x WHERE NOT EXISTS (SELECT 1 FROM arkism.project_memberships m
+  JOIN arkism.principals p ON p.id=m.principal_id WHERE m.organization_id=org AND m.project_id=project AND m.principal_id=x AND m.active AND p.active);
+END $$;
+
 -- The end of a rename, when the rows have moved: the decision counts follow, the OAuth grants and API keys
 -- that name the old space end (0018, 0019), and nobody keeps a grant for the old name. A row left behind
 -- undoes the whole rename.
@@ -113,11 +125,12 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION arkism.space_admin(text,text), arkism.space_contents(text,text), arkism.space_inventory(text,text),
- arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text) FROM PUBLIC;
+ arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text),
+ arkism.space_strangers(text,text,text[]) FROM PUBLIC;
 DO $$ DECLARE role_name text; BEGIN
  FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','arkism_app'] LOOP
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=role_name) THEN
-   EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.space_inventory(text,text), arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text) TO %I', role_name);
+   EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.space_inventory(text,text), arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text), arkism.space_strangers(text,text,text[]) TO %I', role_name);
   END IF;
  END LOOP;
 END $$;

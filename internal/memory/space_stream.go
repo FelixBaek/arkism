@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -75,6 +77,7 @@ func countSpaceSkip(list []SpaceSkip, section, reason string, n int) []SpaceSkip
 // see; history, knowledge files and attachments only a person gets.
 func (s *Service) writeSpaceBundle(ctx context.Context, token string, d Decision, scope Scope, in SpaceExportInput, bundleID string, at time.Time, w io.Writer) (SpaceManifest, error) {
 	r := s.newSpaceReader(token, d, scope, in.DocumentIDs, at)
+	r.template = in.Template
 	m := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: bundleID, Template: in.Template, Source: scope, ExportedBy: d.PrincipalID, Covers: r.covers(ctx),
 		CreatedAt: at, Sections: []SpaceSection{}, Skipped: []SpaceSkip{}}
 	bw := bufio.NewWriter(w)
@@ -171,7 +174,7 @@ func (r *spaceReader) section(ctx context.Context, name string, emit func(spaceB
 
 func spaceRecordLine(name string, r Record) spaceBundleLine {
 	return spaceBundleLine{Section: name, Record: &SpaceBundleRecord{ID: r.ID, Kind: r.Kind, Status: r.Status,
-		Approved: name == colMemories, Text: r.Text, Summary: r.Summary, Keywords: r.Keywords, Tags: r.Tags, Entities: r.Entities,
+		Approved: name == colMemories && r.Status != "conflicted", Text: r.Text, Summary: r.Summary, Keywords: r.Keywords, Tags: r.Tags, Entities: r.Entities,
 		MemoryContext: copyMemoryContext(r.MemoryContext), Directive: r.Directive, MentalModel: mentalModelDefinition(r), CreatedAt: r.CreatedAt, EffectiveAt: r.EffectiveAt, ExpiresAt: r.ExpiresAt}}
 }
 
@@ -387,6 +390,9 @@ type spaceImporter struct {
 	claims            []CaptureClaim
 	origin            []bool
 	chunks            map[Scope]int
+	docs              map[string]bool // document ids this import wrote
+	people            map[string]bool // other people whose level a line went to
+	unavailable       int             // lines skipped as unavailable so far (stopped)
 	report            SpaceReport
 	// piece is a split attachment still waiting for its next part.
 	piece *spacePiece
@@ -398,12 +404,61 @@ func (s *Service) importSpaceLines(ctx context.Context, token string, d Decision
 
 func (s *Service) runSpaceImport(ctx context.Context, imp *spaceImporter, lines spaceLines) (SpaceReport, error) {
 	imp.report.Skipped = []SpaceSkip{}
-	err := lines(func(l spaceBundleLine) error { return imp.add(ctx, l) })
+	err := lines(func(l spaceBundleLine) error {
+		if err := imp.add(ctx, l); err != nil {
+			return err
+		}
+		return imp.stopped(ctx)
+	})
 	imp.dropPiece(spaceSectionAttachments)
 	if err == nil {
 		err = imp.flush(ctx)
 	}
+	if err == nil {
+		err = imp.stopped(ctx)
+	}
+	if err == nil {
+		imp.report.UnknownUsers = imp.unknownUsers(ctx)
+	}
 	return imp.report, err
+}
+
+// stopped ends an import whose time is up or whose store does not answer, so that it is not reported as done. What
+// is unavailable for one line only (this server stores no files, say) stays a skip.
+func (imp *spaceImporter) stopped(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ErrUnavailable
+	}
+	n := 0
+	for _, s := range imp.report.Skipped {
+		if s.Reason == ErrUnavailable.Error() {
+			n += s.Count
+		}
+	}
+	if n == imp.unavailable {
+		return nil
+	}
+	imp.unavailable = n
+	if _, err := spaceConfigDoc(ctx, imp.s.Repo, imp.scope); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+// unknownUsers are the people of the lines stored here whom this space does not know: nobody sees those lines
+// before a person is registered under that name. A store that cannot tell names nobody.
+func (imp *spaceImporter) unknownUsers(ctx context.Context) []string {
+	store, ok := imp.s.Repo.(interface {
+		SpaceStrangers(context.Context, Scope, []string) ([]string, error)
+	})
+	if !ok || len(imp.people) == 0 {
+		return nil
+	}
+	names, err := store.SpaceStrangers(ctx, imp.scope, slices.Sorted(maps.Keys(imp.people)))
+	if err != nil {
+		slog.Warn("space import: the people of the space could not be read", "error", err)
+	}
+	return names
 }
 
 func (imp *spaceImporter) add(ctx context.Context, line spaceBundleLine) error {
@@ -412,7 +467,7 @@ func (imp *spaceImporter) add(ctx context.Context, line spaceBundleLine) error {
 	switch {
 	case line.Section == spaceSectionConfig && line.Config != nil:
 		imp.report.Config = imp.s.importSpaceConfig(ctx, imp.d, imp.scope, *line.Config)
-	case imp.template && !(defs && line.Record != nil):
+	case imp.template && (!(defs && line.Record != nil) || at != imp.scope):
 		imp.report.skip(line.Section, "template_only", 1)
 	case !ok:
 		imp.report.skip(line.Section, skipOtherUser, 1)

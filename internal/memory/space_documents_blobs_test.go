@@ -126,3 +126,50 @@ func hasSkip(r SpaceReport, section, reason string) bool {
 	}
 	return false
 }
+
+// A document is its owner's to edit, whoever restores it, and two people's documents of one name stay two.
+func TestSpaceImportKeepsDocumentsWithTheirOwners(t *testing.T) {
+	f := newFixture(t)
+	doc := func(text string) SpaceBundleDocument {
+		return SpaceBundleDocument{ID: "doc-1", Ref: "file:notes.txt", Label: "notes.txt", Chunks: []SpaceDocumentChunk{{Locator: "p1", Text: text}}}
+	}
+	restore := func(at Scope, owner, text string) {
+		t.Helper()
+		d := Decision{Allowed: true, PrincipalID: owner, Role: roleHuman, Scope: at}
+		if got, err := f.svc.restoreSpaceDocument(testCtx, f.human, d, at, owner, doc(text), ""); err != nil || got != docRestoreImported {
+			t.Fatalf("document of %s = %s %v", owner, got, err)
+		}
+	}
+	bobs := scopeA
+	bobs.UserID = "human-2"
+	restore(scopeA, "human-1", "The first person's notes.")
+	restore(scopeA, "human-2", "The second person's notes.")
+	restore(bobs, "human-2", "What the second person keeps.")
+	bundle := exportBundle(t, f, scopeA, SpaceExportInput{Parts: []string{spaceSectionDocuments}})
+	if r := importBundle(t, f, scopeB, bundle, ""); r.Imported != 3 {
+		t.Fatalf("import = %+v", r)
+	}
+	docs := func(at Scope) (out []Record) {
+		for _, r := range scopeRecords(f, colJobs, at) {
+			if r.Kind == fileExtractDocKind {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	if shared := docs(scopeB); len(shared) != 2 || shared[0].CreatedBy != "human-1" || shared[1].CreatedBy != "human-1" {
+		t.Fatalf("shared documents = %+v", shared)
+	}
+	theirs := scopeB
+	theirs.UserID = "human-2"
+	got := docs(theirs)
+	if len(got) != 1 || got[0].ID != extractDocID(theirs, "human-2", "file:notes.txt") || got[0].CreatedBy != "human-2" {
+		t.Fatalf("the second person's document = %+v", got)
+	}
+	if job, err := f.svc.extractJob(testCtx, f.repo, theirs, got[0].Target.ID); err != nil || job.FileExtract.RequestedBy != "human-2" {
+		t.Fatalf("its job = %+v %v", job.FileExtract, err)
+	}
+	if r := importBundle(t, f, scopeB, bundle, ""); r.Merged != 3 || r.Imported != 0 {
+		t.Fatalf("second import = %+v", r)
+	}
+}

@@ -793,7 +793,9 @@ wiki. What a person approves and how is described in
     before). Observations arrive as
     memory candidates. The app's review list shows a person what arrived for
     everyone, for them and for their agents; `others` in the job's `report`
-    counts what other people have to review themselves. History (the shared level's audit rows and model-call
+    counts what other people have to review themselves, and `unknown_users`
+    names those who have no access to the space yet: their memories are stored
+    and wait until they are registered under that name. History (the shared level's audit rows and model-call
     traces without their text) is only for people; an uploaded bundle's history
     is never written, and only a clone inside the server copies it. A clone
     reads the whole space once before it writes, so one that cannot read it
@@ -803,8 +805,13 @@ wiki. What a person approves and how is described in
     other people and agents get theirs from
     [`memory-principal`](principal-tokens.md). An import or a clone that stops later keeps what it
     stored, says how much in the job's `report`, and the same one again adds
-    only the rest. `as_template` takes the
-    settings and definitions of any bundle into a space without settings.
+    only the rest; with `import_as=approved` it also approves what the first one
+    left waiting (`approval_failed` counts what was refused). A bundle also
+    brings back memories that were erased after it was imported. A candidate or
+    memory that waits in a conflict arrives as a candidate. `as_template` takes the
+    settings and definitions of any bundle into a space without settings. A
+    template holds and gives only the shared level, never a person's own mental
+    models.
     Rules (directives) arrive switched off in every import and clone: they bind
     every agent, so a person reads them and turns them on. Only
     `import_as=approved`, a person's own request, keeps a rule that was active
@@ -817,8 +824,9 @@ wiki. What a person approves and how is described in
     `documents` part carries each
     extracted document with its chunks' text read back from its evidence;
     import stores the chunks as new evidence and records the document as done
-    under the importing person without calling a model (reprocess it to
-    extract again). Every line left out is counted in `manifest.skipped` with
+    without calling a model (reprocess it to extract again). It belongs to the
+    person whose level it is in, and to the importing person at the shared
+    level; there two people's documents of one name stay two. Every line left out is counted in `manifest.skipped` with
     its reason (`too_large`, `private`, `not_live`, `incomplete_file`, ...). Only a person
     gets them, and only their own: knowledge files the caller supplied,
     private attachments the caller created; restricted attachments never
