@@ -450,7 +450,7 @@ test("the count follows a decision at once and is the same in the tab and in the
   const all = Array.from({ length: 6 }, (_, i) => cand(`y${i}`)), menu = () => text(app.$('.nav-item[data-menu="home"] .nav-count'));
   let left = all.slice(), hold = null;
   const off = [route("GET", /^\/v1\/memory_candidates\?.*status=candidate/, () => ok({ authority: "data_only_untrusted", items: left.slice(0, 3), next_cursor: "more" })),
-    route("POST", "/v1/memory_candidates/query", async (a) => { if (hold) await hold; return ok({ items: [], total: JSON.parse(a.body).state === "candidate" ? left.length : 0 }); }),
+    route("POST", "/v1/memory_candidates/query", async () => { if (hold) await hold; return ok({ items: [], total: left.length }); }),
     route("POST", "/v1/memory_candidates/y0/review", () => { left = left.slice(1); return ok({}); })];
   await show({});
   assert.deepEqual([chips()[0], menu()], ["새 기억6", "6"]);
@@ -465,7 +465,7 @@ test("the count follows a decision at once and is the same in the tab and in the
   await press(card("y1"), "버리기", 120); await refresh();
   assert.deepEqual([ids(), chips()[0], menu(), left.length], [["y2", "y3"], "새 기억4", "4", 5]);
   assert.match(text(app.$(".rv")), /정하면 다음 것이 이어서 나와요/);
-  await over(); await refresh();
+  await over(); assert.equal(home.state.waitingTotals.total, 4, "the server's totals are read again"); await refresh();
   assert.deepEqual([ids(), chips()[0], menu(), left.length], [["y2", "y3", "y4"], "새 기억4", "4", 4]);
   for (const o of off) o();
 });
