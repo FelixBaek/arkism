@@ -65,7 +65,8 @@ func (x fakeTx) SourceMetadata(ctx context.Context, scope Scope, ids []string, i
 		if e != nil {
 			return nil, e
 		}
-		meta := Record{TrustLevel: r.TrustLevel, ID: r.ID, Scope: r.Scope, Status: r.Status, ExpiresAt: r.ExpiresAt, Sensitivity: r.Sensitivity, ContentErased: r.ContentErased}
+		meta := Record{TrustLevel: r.TrustLevel, ID: r.ID, Scope: r.Scope, Status: r.Status, ExpiresAt: r.ExpiresAt, Sensitivity: r.Sensitivity, ContentErased: r.ContentErased,
+			CollectedAt: r.CollectedAt, SavedFrom: r.SavedFrom, OriginProduct: r.OriginProduct, SourceRef: r.SourceRef, ArchiveMessages: r.ArchiveMessages, Conversation: r.Conversation}
 		if includeText {
 			meta.Text = r.Text
 		}

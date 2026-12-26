@@ -92,6 +92,26 @@ bounded batches (up to 30 seconds a run; a very large store finishes on the next
 the capture event's product names the agent. Anything else stays unlabelled (`[]`), and no memory
 text changes.
 
+### In which conversation a memory was said
+
+Each memory answers with `conversation`: the agent or app, the title of the conversation, the project,
+the date (`at`) and whether the whole text can still be read (`full_text`: `available`, `expired` or
+`none`). MCP `recall` and `trace_memory_sources`, the assistant API and
+`POST /v1/memories/conversations` (up to 50 ids) show it.
+
+- It is read from what the memory's sources cite: the messages, or the agent's own session id. The title
+  and folder come from the agent's own log, or from what the assistant said when it saved the memory
+  (`conversation_title`, `conversation_url` of `remember`). Nothing is guessed: `known: false` means that
+  only who saved the memory and when is known.
+- A memory merged from several conversations also has `other_conversations`.
+- An agent that may read session archives opens the text with `search_session_archives` and the
+  `archive_id`. An API key or a connector reads who, title, project name and date, never a folder path, a
+  computer's name or a session id, and no text unless it already has the right to archives.
+- A title with a password or key in it is left out, or refused when an assistant sends it.
+- A conversation is kept past its keeping time (7, 30 or 90 days) while an active memory comes from it.
+  When the memory is gone, the keeping time starts again. `POST /v1/session-archives/settings` with
+  `"keep_for_memories": false` turns this off. Deleting a session always deletes its text at once.
+
 ### Agents with a name of their own
 
 A connection may carry an agent name (`ARKISM_AGENT`, or `X-Arkism-Agent` on the remote endpoint).

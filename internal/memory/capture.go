@@ -52,15 +52,27 @@ func claimLikeInstruction(c CaptureClaim) bool {
 }
 
 type CaptureEvent struct {
-	ID            string     `json:"id"`
-	Type          string     `json:"type"`
-	OriginProduct string     `json:"origin_product"`
-	SessionID     string     `json:"session_id,omitempty"`
-	TraceID       string     `json:"trace_id,omitempty"`
-	OccurredAt    *time.Time `json:"occurred_at"`
+	ID            string `json:"id"`
+	Type          string `json:"type"`
+	OriginProduct string `json:"origin_product"`
+	SessionID     string `json:"session_id,omitempty"`
+	TraceID       string `json:"trace_id,omitempty"`
+	// ConversationTitle and ConversationURL name the chat the event comes from, as its assistant calls it (conversation_origin.go).
+	ConversationTitle string     `json:"conversation_title,omitempty"`
+	ConversationURL   string     `json:"conversation_url,omitempty"`
+	OccurredAt        *time.Time `json:"occurred_at"`
 	// Host is the machine the client ran on, pc or server, from its X-Arkism-Host header (saved_from.go);
 	// a label only. Not a body field, so a newer client still talks to an older server.
 	Host string `json:"-"`
+}
+
+// conversation is what the event says about where it was said, nil when nothing.
+func (e CaptureEvent) conversation() *SourceConversation {
+	c := SourceConversation{SessionID: e.SessionID, Title: e.ConversationTitle, URL: e.ConversationURL}
+	if c == (SourceConversation{}) {
+		return nil
+	}
+	return &c
 }
 
 type CaptureClaim struct {
@@ -186,7 +198,7 @@ func captureInputError(in CaptureInput, now time.Time) error {
 			return invalidf("%s", c.detail)
 		}
 	}
-	return nil
+	return checkConversationInput(e.ConversationTitle, e.ConversationURL)
 }
 
 // maxCaptureClaims is how many claims one capture request may carry.
@@ -782,7 +794,7 @@ func (s *Service) captureEnsurePreparation(ctx context.Context, token string, in
 		Scope:           scope, Kind: "message", Text: sourceText, Generator: sourceGenerator, Generated: sourceGenerator != nil, OriginProduct: in.Event.OriginProduct,
 		SourceRef: sourceRef, CollectedAt: in.Event.OccurredAt,
 		IdempotencyKey: "cap-" + ContentHash(key + "\n" + in.Event.ID)[:60], OnSecret: "block",
-		savedFrom: captureSavedFrom(in),
+		savedFrom: captureSavedFrom(in), conversation: in.Event.conversation(),
 	})
 	if errors.Is(err, ErrConflict) {
 		return s.captureSourceConflict(ctx, token, scope, write, stale, canonicalSources, err)

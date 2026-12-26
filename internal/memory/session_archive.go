@@ -10,13 +10,15 @@ package memory
 //   - 검색 노출은 헤더의 safe projection(Text, 최대 64KiB, secret 발견 시 거부)뿐이다.
 //   - 실제 사용 확인(use:session_archives)만 기한을 now+7d로 갱신한다. 검색 노출,
 //     목록 조회, 재수집(동일 원문)은 기한을 늘리지 않는다. 기존 context_usage
-//     검색기록은 절대 사용 근거로 쓰지 않는다.
+//     검색기록은 절대 사용 근거로 쓰지 않는다. 기억이 인용하는 대화는 기억이 살아 있는
+//     동안 지우지 않는다(session_archive_keep.go).
 //   - 만료는 헤더 상태를 expired로 바꾸고 청크 암호문을 지운다. 기억(memories)과
 //     sources는 절대 바꾸거나 지우지 않으며, 원본은 SHA-256과 observed 시각으로만 남는다.
 //
 // 두 컬렉션은 private 경로로만 접근하며 일반 CRUD/기존 source 삭제와 분리한다.
 
 import (
+	"cmp"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -81,6 +83,13 @@ type SessionArchiveData struct {
 	LastUsedAt *time.Time `json:"-" bson:"last_used_at,omitempty"`
 	Chunks     []string   `json:"-" bson:"chunks,omitempty"`
 	SHA256     string     `json:"-" bson:"sha256,omitempty"`
+	// Title, Folder and StartedAt are what the log says about its session (SessionArchiveAbout). They outlive
+	// the text, so a memory can still name its conversation; deleting the session clears them.
+	Title     string     `json:"-" bson:"title,omitempty"`
+	Folder    string     `json:"-" bson:"folder,omitempty"`
+	StartedAt *time.Time `json:"-" bson:"started_at,omitempty"`
+	// KeptAt is set while a memory keeps the text past the archive period (session_archive_keep.go).
+	KeptAt *time.Time `json:"-" bson:"kept_at,omitempty"`
 }
 
 // SessionArchiveStore is the optional repository extension for session
@@ -123,6 +132,31 @@ type SessionArchiveCommitInput struct {
 	SHA256     string    `json:"sha256"`
 	Chunks     []string  `json:"chunks"`
 	Text       string    `json:"text"`
+	SessionArchiveAbout
+	// Restore brings back a text that expired although an active memory cites it (LostSessionArchives).
+	Restore bool `json:"restore,omitempty"`
+}
+
+// SessionArchiveAbout is what the agent's own log says about its session. A value that is not fit to keep is
+// left out; it never stops the archive.
+type SessionArchiveAbout struct {
+	Title     string     `json:"title,omitempty"`
+	Folder    string     `json:"folder,omitempty"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
+}
+
+// describe adds what the log says to the header, keeping what it already knows where the log says nothing.
+func (d *SessionArchiveData) describe(in SessionArchiveAbout, observed time.Time) bool {
+	before := *d
+	d.Title = cmp.Or(conversationTitle(in.Title), d.Title)
+	if in.Folder != "" && usagePath(in.Folder) && !hasPrivateMarker(in.Folder) && !containsSecret(in.Folder) {
+		d.Folder = in.Folder
+	}
+	if at := in.StartedAt; d.StartedAt == nil && at != nil && !at.IsZero() && storableTime(at.UTC()) && !at.After(observed) {
+		started := at.UTC().Truncate(time.Millisecond)
+		d.StartedAt = &started
+	}
+	return d.Title != before.Title || d.Folder != before.Folder || d.StartedAt != before.StartedAt
 }
 
 type SessionArchiveCommitOutput struct {
@@ -469,26 +503,10 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		return SessionArchiveCommitOutput{}, ErrUnavailable
 	}
 	now := s.sessionArchiveNow()
-	if !validScope(in.Scope) || !sourceHashPattern.MatchString(in.ID) || !sourceHashPattern.MatchString(in.SHA256) || !validSessionArchiveLabels(in) {
-		return SessionArchiveCommitOutput{}, ErrInvalid
+	if e := checkSessionArchiveCommit(in, now); e != nil {
+		return SessionArchiveCommitOutput{}, e
 	}
-	if containsSecret(in.SessionID + "\n" + in.Device + "\n" + in.Origin + "\n" + in.Format) {
-		return SessionArchiveCommitOutput{}, ErrSecretDetected
-	}
-	if in.ObservedAt.IsZero() || in.ObservedAt.After(now.Add(time.Minute)) || !storableTime(in.ObservedAt.UTC()) {
-		return SessionArchiveCommitOutput{}, ErrInvalid
-	}
-	if len(in.Chunks) == 0 || len(in.Chunks) > sessionArchiveMaxChunks || len(in.Text) > sessionArchiveMaxText {
-		return SessionArchiveCommitOutput{}, ErrInvalid
-	}
-	for _, c := range in.Chunks {
-		if !sourceHashPattern.MatchString(c) {
-			return SessionArchiveCommitOutput{}, ErrInvalid
-		}
-	}
-	if containsSecret(in.Text) {
-		return SessionArchiveCommitOutput{}, ErrSecretDetected
-	}
+	in.Title = conversationTitle(in.Title)
 	d, e := s.authorize(ctx, token, "write:"+colSessionArchives, in.Scope, in.ID, structuredText(in))
 	if e != nil {
 		return SessionArchiveCommitOutput{}, e
@@ -497,6 +515,10 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		return SessionArchiveCommitOutput{}, ErrDenied
 	}
 	observed := in.ObservedAt.UTC().Truncate(time.Millisecond)
+	restorable, e := s.mayRestoreArchive(ctx, in)
+	if e != nil {
+		return SessionArchiveCommitOutput{}, e
+	}
 	var out SessionArchiveCommitOutput
 	e = s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
 		out = SessionArchiveCommitOutput{}
@@ -520,18 +542,13 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		if old.SessionID != in.SessionID || old.Device != in.Device || old.Origin != in.Origin || old.Format != in.Format {
 			return ErrConflict
 		}
+		if in.Restore && sessionArchiveStateOf(header, now) != sessionArchiveStateActive {
+			out, err = s.restoreSessionArchive(ctx, tx, in, d, header, restorable, now, observed)
+			return err
+		}
 		if in.SHA256 == old.SHA256 {
-			if sessionArchiveStateOf(header, now) != sessionArchiveStateActive {
-				out = sessionArchiveCommitOutput(header, sessionArchiveStateExpired)
-				return nil
-			}
-			// Re-collection of identical bytes: the manifest must still check out,
-			// but the TTL never moves and an expired header stays expired.
-			if _, verr := s.verifySessionArchiveChunks(ctx, tx, in.Scope, in.ID, in.Chunks, in.SHA256); verr != nil {
-				return verr
-			}
-			out = sessionArchiveCommitOutput(header, sessionArchiveStateOf(header, now))
-			return nil
+			out, err = s.recollectSessionArchive(ctx, tx, in, header, now, observed)
+			return err
 		}
 		if !observed.After(old.ObservedAt) {
 			return ErrConflict
@@ -558,7 +575,9 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		header.SessionArchive = &SessionArchiveData{
 			SessionID: old.SessionID, Device: old.Device, Origin: old.Origin, Format: old.Format,
 			ObservedAt: observed, LastUsedAt: old.LastUsedAt, Chunks: manifest, SHA256: in.SHA256,
+			Title: old.Title, Folder: old.Folder, StartedAt: old.StartedAt,
 		}
+		header.SessionArchive.describe(in.SessionArchiveAbout, observed)
 		if err := tx.Replace(ctx, colSessionArchives, header, previous); err != nil {
 			return err
 		}
@@ -577,6 +596,49 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		return SessionArchiveCommitOutput{}, e
 	}
 	return out, nil
+}
+
+func checkSessionArchiveCommit(in SessionArchiveCommitInput, now time.Time) error {
+	if !validScope(in.Scope) || !sourceHashPattern.MatchString(in.ID) || !sourceHashPattern.MatchString(in.SHA256) || !validSessionArchiveLabels(in) {
+		return ErrInvalid
+	}
+	if containsSecret(in.SessionID + "\n" + in.Device + "\n" + in.Origin + "\n" + in.Format) {
+		return ErrSecretDetected
+	}
+	if in.ObservedAt.IsZero() || in.ObservedAt.After(now.Add(time.Minute)) || !storableTime(in.ObservedAt.UTC()) {
+		return ErrInvalid
+	}
+	if len(in.Chunks) == 0 || len(in.Chunks) > sessionArchiveMaxChunks || len(in.Text) > sessionArchiveMaxText {
+		return ErrInvalid
+	}
+	for _, c := range in.Chunks {
+		if !sourceHashPattern.MatchString(c) {
+			return ErrInvalid
+		}
+	}
+	if containsSecret(in.Text) {
+		return ErrSecretDetected
+	}
+	return nil
+}
+
+// recollectSessionArchive answers for identical bytes: the manifest must still check out, but the TTL never
+// moves and an expired header stays expired. The header learns what the log says about its session.
+func (s *Service) recollectSessionArchive(ctx context.Context, tx Tx, in SessionArchiveCommitInput, header Record, now, observed time.Time) (SessionArchiveCommitOutput, error) {
+	if sessionArchiveStateOf(header, now) != sessionArchiveStateActive {
+		return sessionArchiveCommitOutput(header, sessionArchiveStateExpired), nil
+	}
+	if _, err := s.verifySessionArchiveChunks(ctx, tx, in.Scope, in.ID, in.Chunks, in.SHA256); err != nil {
+		return SessionArchiveCommitOutput{}, err
+	}
+	if metadata := *header.SessionArchive; metadata.describe(in.SessionArchiveAbout, observed) {
+		previous := header.Revision
+		header.SessionArchive, header.Revision, header.UpdatedAt = &metadata, previous+1, now
+		if err := tx.Replace(ctx, colSessionArchives, header, previous); err != nil {
+			return SessionArchiveCommitOutput{}, err
+		}
+	}
+	return sessionArchiveCommitOutput(header, sessionArchiveStateOf(header, now)), nil
 }
 
 func (s *Service) createSessionArchive(ctx context.Context, tx Tx, in SessionArchiveCommitInput, d Decision, now, observed time.Time) (SessionArchiveCommitOutput, error) {
@@ -598,6 +660,7 @@ func (s *Service) createSessionArchive(ctx context.Context, tx Tx, in SessionArc
 			ObservedAt: observed, Chunks: manifest, SHA256: in.SHA256,
 		},
 	}
+	created.SessionArchive.describe(in.SessionArchiveAbout, observed)
 	if err := tx.Insert(ctx, colSessionArchives, created); err != nil {
 		return SessionArchiveCommitOutput{}, err
 	}
@@ -975,22 +1038,9 @@ func (s *Service) ExpireSessionArchives(ctx context.Context, token string, in Se
 		return SessionArchiveExpireOutput{}, ErrUnavailable
 	}
 	now := s.sessionArchiveNow()
-	rows, e := store.SessionArchiveExpiredRows(ctx, in.Scope, now, in.Limit)
+	rows, e := s.dueSessionArchives(ctx, token, store, in, actor, now)
 	if e != nil {
 		return SessionArchiveExpireOutput{}, e
-	}
-	expire := s.itemAuthorizer(ctx, token, "expire:"+colSessionArchives, in.Scope)
-	for _, r := range rows {
-		if r.Scope != in.Scope || !isSessionArchiveHeader(r) || !sessionArchiveDueForExpiry(r, now) {
-			return SessionArchiveExpireOutput{}, ErrUnavailable
-		}
-		d, e := expire(r.ID, "")
-		if e != nil {
-			return SessionArchiveExpireOutput{}, e
-		}
-		if d.PrincipalID != actor.PrincipalID || d.Role != actor.Role {
-			return SessionArchiveExpireOutput{}, ErrDenied
-		}
 	}
 	out := SessionArchiveExpireOutput{Expired: []string{}}
 	e = s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -1031,6 +1081,35 @@ func (s *Service) ExpireSessionArchives(ctx context.Context, token string, in Se
 	}
 	return s.expireSessionArchiveOrphans(ctx, token, store, in, actor, now, out)
 }
+
+// dueSessionArchives is one batch of headers to expire: past their time and not kept by a memory
+// (session_archive_keep.go). A batch of kept ones only does not end the caller's round: the next is read.
+func (s *Service) dueSessionArchives(ctx context.Context, token string, store SessionArchiveStore, in SessionArchiveExpireInput, actor Decision, now time.Time) ([]Record, error) {
+	expire := s.itemAuthorizer(ctx, token, "expire:"+colSessionArchives, in.Scope)
+	for {
+		rows, err := store.SessionArchiveExpiredRows(ctx, in.Scope, now, in.Limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if r.Scope != in.Scope || !isSessionArchiveHeader(r) || !sessionArchiveDueForExpiry(r, now) {
+				return nil, ErrUnavailable
+			}
+			d, err := expire(r.ID, "")
+			if err != nil {
+				return nil, err
+			}
+			if d.PrincipalID != actor.PrincipalID || d.Role != actor.Role {
+				return nil, ErrDenied
+			}
+		}
+		over, renewed, err := s.keepCitedArchives(ctx, in.Scope, rows, actor.PrincipalID, now)
+		if err != nil || len(over) > 0 || renewed == 0 {
+			return over, err
+		}
+	}
+}
+
 func (s *Service) expireSessionArchiveOrphans(ctx context.Context, token string, store SessionArchiveStore, in SessionArchiveExpireInput, actor Decision, now time.Time, out SessionArchiveExpireOutput) (SessionArchiveExpireOutput, error) {
 	orphans, e := store.SessionArchiveOrphanRows(ctx, in.Scope, now, in.Limit)
 	if e != nil {
@@ -1138,6 +1217,7 @@ func (p *Postgres) SessionArchiveExpiredRows(ctx context.Context, scope Scope, n
 func sessionArchiveRoutes(mux routeRegistrar, s *Service) {
 	sessionArchiveSearchRoutes(mux, s)
 	sessionArchiveSettingsRoutes(mux, s)
+	sessionArchiveKeepRoutes(mux, s)
 	mux.HandleFunc("POST /v1/session-archives/chunks", func(w http.ResponseWriter, r *http.Request) {
 		var in SessionArchiveChunkInput
 		if !decodeLimit(w, r, &in, sessionArchiveChunkBodyLimit) {

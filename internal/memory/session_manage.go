@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -58,11 +59,15 @@ func redactSessionPrivate(text string) string {
 }
 
 type SessionTranscriptInput struct {
-	Scope     Scope  `json:"scope"`
-	ID        string `json:"id"`
+	Scope Scope `json:"scope"`
+	// ID is the session's row in the session list. It may be left out with an archive_id: a conversation
+	// a memory came from (MemoryConversation) need not be in that list.
+	ID        string `json:"id,omitempty"`
 	ArchiveID string `json:"archive_id,omitempty"`
-	After     string `json:"after,omitempty"`
-	Limit     int    `json:"limit,omitempty"`
+	// Message opens the conversation at this message of the archive; the first page starts there.
+	Message *ArchiveMessageRef `json:"message,omitempty"`
+	After   string             `json:"after,omitempty"`
+	Limit   int                `json:"limit,omitempty"`
 }
 
 type SessionTranscriptArchive struct {
@@ -73,6 +78,7 @@ type SessionTranscriptArchive struct {
 	ObservedAt time.Time  `json:"observed_at"`
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"` // last time a memory use renewed the archive
+	Kept       bool       `json:"kept,omitempty"`         // stays while a memory comes from it (session_archive_keep.go)
 }
 
 // SessionArchiveStatusInput asks, for up to 50 usage sessions, whether their dialogue is still kept.
@@ -115,8 +121,10 @@ type SessionTranscriptOutput struct {
 	ArchiveID string                     `json:"archive_id,omitempty"`
 	Items     []SessionTranscriptMessage `json:"items"`
 	Next      string                     `json:"next_cursor,omitempty"`
-	Hidden    SessionTranscriptHidden    `json:"hidden"`
-	Authority string                     `json:"authority"`
+	// AtMessage: the first item is the message asked for. Without it the page starts at the beginning.
+	AtMessage bool                    `json:"at_message,omitempty"`
+	Hidden    SessionTranscriptHidden `json:"hidden"`
+	Authority string                  `json:"authority"`
 }
 
 type SessionExportInput struct {
@@ -239,7 +247,7 @@ func (s *Service) transcriptArchives(headers []Record) []SessionTranscriptArchiv
 		a := SessionTranscriptArchive{ID: h.ID, State: state, Format: h.SessionArchive.Format, Supported: archiveSupported(h.SessionArchive.Format),
 			ObservedAt: h.SessionArchive.ObservedAt}
 		if state == sessionArchiveStateActive {
-			a.ExpiresAt, a.LastUsedAt = h.ExpiresAt, h.SessionArchive.LastUsedAt
+			a.ExpiresAt, a.LastUsedAt, a.Kept = h.ExpiresAt, h.SessionArchive.LastUsedAt, h.SessionArchive.KeptAt != nil
 		}
 		out = append(out, a)
 	}
@@ -279,6 +287,71 @@ func (s *Service) transcriptPage(ctx context.Context, token string, scope Scope,
 	return items, page.Next, nil
 }
 
+// transcriptHeaders are the archives of the session asked for, or the one archive named without it.
+func (s *Service) transcriptHeaders(ctx context.Context, token string, in SessionTranscriptInput) ([]Record, error) {
+	if in.ID != "" {
+		row, err := s.usageSessionRecord(ctx, token, in.Scope, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		return s.sessionArchiveHeaders(ctx, in.Scope, row.UsageSession)
+	}
+	for _, agent := range agentScopes(in.Scope) { // a memory of one agent, its conversation saved for the space
+		scope := in.Scope
+		scope.AgentID = agent
+		if _, err := s.authorize(ctx, token, "read:"+colSessionArchives, scope, in.ArchiveID, ""); err != nil {
+			return nil, err
+		}
+		h, err := s.Repo.Get(ctx, colSessionArchives, scope, in.ArchiveID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !isSessionArchiveHeader(h) || h.PrivacyQuarantined {
+			return nil, ErrNotFound
+		}
+		return []Record{h}, nil
+	}
+	return nil, ErrNotFound
+}
+
+// transcriptStart is the cursor of a page that begins at ref, "" when that message is not in the text any
+// more or is withheld: the reader then starts at the beginning.
+func (s *Service) transcriptStart(ctx context.Context, token string, scope Scope, archiveID string, ref ArchiveMessageRef) (string, error) {
+	if ref.ArchiveID != archiveID {
+		return "", nil
+	}
+	view, err := s.ReadSessionArchiveMessage(ctx, token, ArchiveMessageInput{Scope: scope, Ref: ref})
+	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrSecretDetected) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	at := view.Ref
+	at.MessageSHA256, at.RecordKey = "", ""
+	if at.SQLiteStep != "" { // that reader goes on after the step it names
+		step, err := strconv.ParseInt(at.SQLiteStep, 10, 64)
+		if err != nil || step < 1 {
+			return "", nil
+		}
+		at.SQLiteStep = strconv.FormatInt(step-1, 10)
+	}
+	return encodeArchiveCursor(archiveSearchCursor{ArchiveID: archiveID, Ref: at, QueryHash: ContentHash("")}), nil
+}
+
+// pickTranscriptArchive is the archive with id, or without one the first that still holds its text.
+func pickTranscriptArchive(archives []SessionTranscriptArchive, id string) *SessionTranscriptArchive {
+	for i, a := range archives {
+		if id != "" && a.ID == id || id == "" && a.State == sessionArchiveStateActive {
+			return &archives[i]
+		}
+	}
+	return nil
+}
+
 // SessionTranscript is 대화 보기: one page of the archived dialogue of one usage session.
 func (s *Service) SessionTranscript(ctx context.Context, token string, in SessionTranscriptInput) (SessionTranscriptOutput, error) {
 	if s.Repo == nil {
@@ -290,22 +363,12 @@ func (s *Service) SessionTranscript(ctx context.Context, token string, in Sessio
 	if !validSessionTranscriptInput(in) {
 		return SessionTranscriptOutput{}, ErrInvalid
 	}
-	row, err := s.usageSessionRecord(ctx, token, in.Scope, in.ID)
-	if err != nil {
-		return SessionTranscriptOutput{}, err
-	}
-	headers, err := s.sessionArchiveHeaders(ctx, in.Scope, row.UsageSession)
+	headers, err := s.transcriptHeaders(ctx, token, in)
 	if err != nil {
 		return SessionTranscriptOutput{}, err
 	}
 	out := SessionTranscriptOutput{ID: in.ID, State: "none", Archives: s.transcriptArchives(headers), Items: []SessionTranscriptMessage{}, Authority: AuthorityDataOnly}
-	var pick *SessionTranscriptArchive
-	for i := range out.Archives {
-		a := &out.Archives[i]
-		if in.ArchiveID != "" && a.ID == in.ArchiveID || in.ArchiveID == "" && pick == nil && a.State == sessionArchiveStateActive {
-			pick = a
-		}
-	}
+	pick := pickTranscriptArchive(out.Archives, in.ArchiveID)
 	if in.ArchiveID != "" && pick == nil {
 		return SessionTranscriptOutput{}, ErrNotFound
 	}
@@ -321,7 +384,19 @@ func (s *Service) SessionTranscript(ctx context.Context, token string, in Sessio
 		return out, nil
 	}
 	out.State = sessionArchiveStateActive
-	out.Items, out.Next, err = s.transcriptPage(ctx, token, in.Scope, pick.ID, in.After, in.Limit, &out.Hidden)
+	scope := in.Scope
+	for _, h := range headers {
+		if h.ID == pick.ID {
+			scope = h.Scope
+		}
+	}
+	if in.After == "" && in.Message != nil {
+		if in.After, err = s.transcriptStart(ctx, token, scope, pick.ID, *in.Message); err != nil {
+			return SessionTranscriptOutput{}, err
+		}
+		out.AtMessage = in.After != ""
+	}
+	out.Items, out.Next, err = s.transcriptPage(ctx, token, scope, pick.ID, in.After, in.Limit, &out.Hidden)
 	if err != nil {
 		return SessionTranscriptOutput{}, err
 	}
@@ -373,7 +448,8 @@ func (s *Service) SessionArchiveStatuses(ctx context.Context, token string, in S
 }
 
 func validSessionTranscriptInput(in SessionTranscriptInput) bool {
-	if !validScope(in.Scope) || !sourceHashPattern.MatchString(in.ID) || in.ArchiveID != "" && !sourceHashPattern.MatchString(in.ArchiveID) ||
+	if !validScope(in.Scope) || in.ID == "" && in.ArchiveID == "" || in.ID != "" && !sourceHashPattern.MatchString(in.ID) ||
+		in.ArchiveID != "" && !sourceHashPattern.MatchString(in.ArchiveID) || in.Message != nil && !validArchiveMessageRef(*in.Message) ||
 		in.After != "" && in.ArchiveID == "" || len(in.After) > 2048 || in.Limit < 1 || in.Limit > 50 {
 		return false
 	}
@@ -704,7 +780,7 @@ func eraseSessionArchive(ctx context.Context, tx Tx, scope Scope, id string, now
 	r.ContentErased = true
 	r.Text = ""
 	metadata := *r.SessionArchive
-	metadata.Chunks = nil
+	metadata.Chunks, metadata.Title, metadata.Folder, metadata.StartedAt, metadata.KeptAt = nil, "", "", nil, nil
 	r.SessionArchive = &metadata
 	return true, tx.Replace(ctx, colSessionArchives, r, previous)
 }

@@ -22,6 +22,7 @@ func TestPostgresSessionArchiveUseExpiryRace(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	scope := Scope{WorkspaceID: "archive-race", ProjectID: ID()}
 	parent := ContentHash(scope.ProjectID)
+	expireCitedArchives(t, f, scope)
 	chunk, err := f.svc.UploadSessionArchiveChunk(testCtx, f.human, SessionArchiveChunkInput{Scope: scope, ParentID: parent, SHA256: ContentHash("race"), Data: base64.StdEncoding.EncodeToString([]byte("race"))})
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +104,15 @@ func TestSessionArchiveRepeatedChunksPermissionsAndOrphans(t *testing.T) {
 	}
 }
 
+// expireCitedArchives turns off keeping a conversation for its memories, so that the period alone decides.
+func expireCitedArchives(t *testing.T, f *fixture, scope Scope) {
+	t.Helper()
+	keep := false
+	if _, err := f.svc.SetSessionArchiveSettings(testCtx, f.human, SessionArchiveSettingsInput{Scope: scope, Days: int(SessionArchiveTTL / (24 * time.Hour)), KeepForMemories: &keep}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func archiveLifecycle(t *testing.T, p Repository) {
 	f := newFixture(t)
 	f.svc.Repo = p
@@ -112,6 +122,7 @@ func archiveLifecycle(t *testing.T, p Repository) {
 	f.svc.SessionArchiveNow = func() time.Time { return now }
 	scope := Scope{WorkspaceID: "session-archive-test", ProjectID: ID()}
 	parent := ContentHash("archive-" + scope.ProjectID)
+	expireCitedArchives(t, f, scope)
 	raw := []byte("original transcript with exact bytes\n")
 	chunk, err := f.svc.UploadSessionArchiveChunk(testCtx, f.human, SessionArchiveChunkInput{
 		Scope: scope, ParentID: parent, SHA256: ContentHash(string(raw)), Data: base64.StdEncoding.EncodeToString(raw),
