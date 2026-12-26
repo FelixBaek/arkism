@@ -149,6 +149,37 @@ func TestSkillWatchRollsBackAVersionWithoutEvaluationOnlyOnAClearRise(t *testing
 	}
 }
 
+// A skill as a person brought it in never had an evaluation. Going back to it during the watch must give it to agents
+// again, not only put it on the skill's page.
+func TestSkillWatchGivesTheImportedVersionBackToAgents(t *testing.T) {
+	f := newFixture(t)
+	in := ImportSkillInput{Scope: scopeA, SkillID: "docs", Path: "/skills/docs/SKILL.md", Content: "# Docs\nv1.", Analysis: detailedSkillAnalysis()}
+	v1, e := f.svc.ImportSkill(testCtx, f.human, in)
+	if e != nil {
+		t.Fatal(e)
+	}
+	in.Content = "# Docs\nv2."
+	in.ComparisonPlan = comparisonPlan()
+	in.ComparisonPlan.BaselineVersion = v1.Record.ID
+	v2, e := f.svc.ImportSkill(testCtx, f.human, in)
+	if e != nil {
+		t.Fatal(e)
+	}
+	pass := true
+	report := SkillComparisonReport{PlanSHA256: v2.ComparisonPlanSHA256, BaselineScore: .8, CandidateScore: .9, CandidateCost: 1, CandidateDurationMS: 500, RegressionPassed: true, SafetyPassed: true}
+	ev := f.create(f.human2, "evaluations", CreateInput{Scope: scopeA, Text: "Independent comparison", Sources: refs(f.source()), Target: &Ref{Collection: colSkillVersions, ID: v2.Record.ID, Revision: v2.Record.Revision}, Evaluation: &Evaluation{EvalType: "user_rating", Passed: &pass, ComparisonReport: &report}})
+	f.transition(f.human, colSkillVersions, v2.Record.ID, ChangeInput{Scope: scopeA, ExpectedRevision: v2.Record.Revision, Status: "approved", ValidationID: ev.ID})
+	parent := f.apply(f.human, "docs", ChangeInput{Scope: scopeA, ExpectedRevision: v2.Skill.Revision, VersionID: v2.Record.ID}, false)
+	if _, e = f.svc.WatchSkill(testCtx, f.human, "docs", SkillWatchInput{Scope: scopeA, VersionID: v2.Record.ID}); e != nil {
+		t.Fatal(e)
+	}
+	f.apply(f.human, "docs", ChangeInput{Scope: scopeA, ExpectedRevision: parent.Revision, VersionID: v1.Record.ID}, true)
+	got, e := f.svc.ResolveSkills(testCtx, f.human, SkillResolveInput{Scope: scopeA, Refs: []string{"docs@latest-approved"}})
+	if e != nil || len(got.Items) != 1 || got.Items[0].Error != "" || got.Items[0].VersionID != v1.Record.ID {
+		t.Fatal("the version that is in use again does not reach agents", got.Items, e)
+	}
+}
+
 func TestSkillWatchRule(t *testing.T) {
 	for _, c := range []struct {
 		failures, baseline int
