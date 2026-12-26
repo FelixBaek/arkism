@@ -244,15 +244,14 @@ func TestPostgresErasePersonalDataRefusesWhatItCannotTake(t *testing.T) {
 	}
 }
 
-// busyRepo counts its transactions, which end without an answer while it is busy.
+// busyRepo counts its transactions, of which only the first free ones are answered.
 type busyRepo struct {
 	*Postgres
-	busy  bool
-	asked int
+	free, asked int
 }
 
 func (r *busyRepo) Transaction(ctx context.Context, do func(context.Context, Tx) error) error {
-	if r.asked++; r.busy {
+	if r.asked++; r.asked > r.free {
 		return ErrUnavailable
 	}
 	return r.Postgres.Transaction(ctx, do)
@@ -266,17 +265,20 @@ func TestPostgresErasePersonalDataAsksABusyServerOnce(t *testing.T) {
 		r := e.remember(t, e.owner, e.owner, own, "Hollis Marrow likes seat "+strconv.Itoa(i))
 		items = append(items, PrivacyRecord{Collection: colMemories, ID: r.ID, UserID: own.UserID})
 	}
-	busy := &busyRepo{Postgres: e.app, busy: true}
+	busy := &busyRepo{Postgres: e.app}
 	svc := &Service{Repo: busy, Auth: e.svc.Auth}
-	out, err := svc.ErasePersonalData(ContextWithPostgresToken(testCtx, e.owner), e.owner, PrivacyEraseInput{Scope: own, Query: personalName, Items: items})
-	if err != nil || out.Erased != 0 || len(out.Failed) != 8 || out.Failed[0].Code != "dependency_unavailable" || busy.asked != 1 {
-		t.Fatalf("%d transactions, %+v %v", busy.asked, out, err)
+	for free := range 2 { // busy from the look for held records on, or only when the deletion is asked for
+		busy.free, busy.asked = free, 0
+		out, err := svc.ErasePersonalData(ContextWithPostgresToken(testCtx, e.owner), e.owner, PrivacyEraseInput{Scope: own, Query: personalName, Items: items})
+		if err != nil || out.Erased != 0 || len(out.Failed) != 8 || out.Failed[0].Code != "dependency_unavailable" || busy.asked != free+1 {
+			t.Fatalf("%d transactions, %+v %v", busy.asked, out, err)
+		}
 	}
 	held := pgRecord(t, e.admin, colMemories, items[3].ID)
 	e.store(t, "jobs", Record{Scope: own, Kind: privacyDeletionKind, Status: JobStatusPending, PrivacyDeletion: &PrivacyDeletion{TargetType: "source_event", State: privacyHeld,
 		LegalHoldStatus: privacyHoldHeld, Impact: PrivacyImpact{SourceEventIDs: []string{held.Sources[0].SourceID}}}})
-	busy.busy, busy.asked = false, 0
-	out, err = svc.ErasePersonalData(ContextWithPostgresToken(testCtx, e.owner), e.owner, PrivacyEraseInput{Scope: own, Query: personalName, Items: items})
+	busy.free, busy.asked = 100, 0
+	out, err := svc.ErasePersonalData(ContextWithPostgresToken(testCtx, e.owner), e.owner, PrivacyEraseInput{Scope: own, Query: personalName, Items: items})
 	if err != nil || out.Erased != 7 || len(out.Failed) != 1 || out.Failed[0].ID != held.ID || out.Failed[0].Code != privacyCodeHeld || len(out.Deletions) != 1 || busy.asked != 2 {
 		t.Fatalf("beside a held one: %d transactions, %+v %v", busy.asked, out, err)
 	}

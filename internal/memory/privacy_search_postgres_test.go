@@ -367,7 +367,7 @@ func TestPostgresPersonalDataReadsNoOtherRows(t *testing.T) {
 		t.Fatalf("read %d rows to %+v, found %v: %v", seen, last, rows, err)
 	}
 	user := "team:bob"
-	plan := e.planOf(t, e.bob, privacyRowsSQL(colMemories, true, false), e.bobS.WorkspaceID, e.bobS.ProjectID, q.Phrase.quoted, user, nil, user, "", "", 10, colMemories, false)
+	plan := e.planOf(t, e.bob, privacyRowsSQL(colMemories, true, false), e.bobS.WorkspaceID, e.bobS.ProjectID, q.Phrase.quoted, user, nil, "", "", "", 10, colMemories, false)
 	if readsManyRows(plan) {
 		t.Fatalf("the search reads other rows:\n%s", plan)
 	}
