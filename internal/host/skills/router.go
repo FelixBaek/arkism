@@ -268,6 +268,13 @@ var routerCallEnds atomic.Pointer[time.Time]
 
 // postJSON sends payload (GET when nil); a non-2xx answer becomes refused(status, body).
 func postJSON(path string, payload any, tokenFile string, refused func(int, []byte) error) (map[string]any, error) {
+	if isOfflineWrite(path) {
+		return requestJSON(routerWriteWait, path, payload, tokenFile, refused)
+	}
+	return requestJSON(routerReadWait, path, payload, tokenFile, refused)
+}
+
+func requestJSON(wait time.Duration, path string, payload any, tokenFile string, refused func(int, []byte) error) (map[string]any, error) {
 	tok, err := readToken(tokenFile)
 	if err != nil {
 		return nil, err
@@ -279,10 +286,6 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 			return nil, err
 		}
 		method, body = http.MethodPost, strings.NewReader(raw)
-	}
-	wait, write := routerReadWait, isOfflineWrite(path)
-	if write {
-		wait = routerWriteWait
 	}
 	if ends := routerCallEnds.Load(); ends != nil {
 		wait = max(0, min(wait, time.Until(*ends)))
@@ -311,7 +314,7 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 	} else {
 		err = routerUnreachable("Arkism request failed")
 	}
-	if write {
+	if isOfflineWrite(path) {
 		err = unsentWrite{err, payload, tokenFile} // offline_router.go: the queue may keep it
 	}
 	return nil, err
@@ -1515,7 +1518,29 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 		return nil, err
 	}
 	items := getOr(result, "items", []any{})
-	return host.Obj{{Key: "items", Value: items}, {Key: "authority", Value: "data_only_untrusted"}, {Key: "note", Value: rememberNote(items, supersedes != nil)}}, nil
+	out := host.Obj{{Key: "items", Value: items}, {Key: "authority", Value: "data_only_untrusted"}}
+	note := rememberNote(items, supersedes != nil)
+	if slices.ContainsFunc(asList(items), func(i any) bool { return asMap(i)["status"] == "candidate" }) {
+		if waiting := pendingReviews(); len(waiting) > 0 {
+			out = append(out, waiting...)
+			note += fmt.Sprintf(" 지금 검토를 기다리는 기억은 모두 %v건입니다.", waiting[0].Value)
+		}
+	}
+	return append(out, host.KV{Key: "note", Value: note}), nil
+}
+
+// reviewCountWait keeps the count below from holding up an answer: it is only extra.
+var reviewCountWait = 3 * time.Second
+
+// pendingReviews is how many memories of this space wait for a person, as waiting_for_review. It is left out when the
+// server does not tell this token (GET /v1/stats) or does not answer soon.
+func pendingReviews() host.Obj {
+	res, err := requestJSON(reviewCountWait, "/v1/stats?"+scopeQueryAll(), nil, routerTokenFile, func(code int, _ []byte) error { return routerRefusal(code) })
+	n, ok := host.Int(res["pending_candidates"])
+	if err != nil || !ok {
+		return nil
+	}
+	return host.Obj{{Key: "waiting_for_review", Value: n}}
 }
 
 // rememberNote says in plain words what the server did with the one memory, for the agent to pass on.
@@ -1834,7 +1859,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 		if down != nil {
 			return nil, routerNotReady{down}
 		}
-		value = append(host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}, offlineQueueCounts()...)
+		value = append(append(host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}, offlineQueueCounts()...), pendingReviews()...)
 	default:
 		return nil, errors.New("unknown tool")
 	}
