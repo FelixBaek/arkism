@@ -103,16 +103,20 @@ func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInp
 	implied := ordered && in.Reconcile == "" && reconcileMode("") != reconcileSync &&
 		orderRefusal(cand) == "" && !slices.Contains(personGenerators, in.Generator.Model)
 	if implied || reconcileMode(in.Reconcile) == reconcileSync {
-		res := s.reconcileCandidate(ctx, token, scope, cand, in.gateUntil, implied)
+		res := s.reconcileCandidate(ctx, token, scope, cand, in.gateUntil, implied, ordered && orderRefusal(cand) == "")
 		item.Reconcile = &res
 		switch res.Action {
 		case reconcileNoop:
 			item.Status, item.Reason, item.MemoryID = "merged", "duplicate_memory", res.TargetIDs[0]
+			if res.Reason == reconcileRuleAdopted {
+				item.Status, item.Reason = "accepted", "instant_activation"
+			}
 			return item
 		case reconcileUpdate, reconcileInvalidate:
 			item.Status, item.Reason, item.MemoryID = "accepted", "reconciled", cand.ID // the approved memory keeps the candidate's id
 			return item
 		}
+		ordered = ordered && res.Reason != reconcileRuleWaits
 	}
 	held := ""
 	if ordered {
@@ -158,12 +162,14 @@ type reconciler struct {
 	// implied: nobody asked for the comparison (an order to remember), so on a person's credential too
 	// it retires nothing a person wrote.
 	implied bool
+	// ordered: the user ordered the claim to be remembered (userOrder) and nothing holds it (orderRefusal).
+	ordered bool
 }
 
 // reconcileCandidate decides cand against its scope's active memories and applies the decision. The
 // decision ends at MEMORY_RECONCILE_TIMEOUT, and never after until (the capture request's gate budget),
 // so a request with many claims stays bounded too.
-func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Scope, cand Record, until time.Time, implied bool) ReconcileResult {
+func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Scope, cand Record, until time.Time, implied, ordered bool) ReconcileResult {
 	actor, ok := ctx.Value(requestActorKey{}).(Decision)
 	if !ok || s.Repo == nil || cand.Status != "candidate" || cand.Kind == "lesson" || cand.ConflictID != "" {
 		return reconcileAdded("not_eligible")
@@ -181,7 +187,7 @@ func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Sc
 	set.items = 1
 	d := &dreamer{s: s, token: token, scope: scope, set: set, run: run, known: map[string]int64{}, runID: "dream-run-" + ID(),
 		deadline: deadline, principal: actor.PrincipalID, role: actor.Role, reconcile: true}
-	r := &reconciler{d: d, actor: actor, cand: cand, implied: implied}
+	r := &reconciler{d: d, actor: actor, cand: cand, implied: implied, ordered: ordered}
 	decideCtx, cancel := context.WithDeadline(ctx, d.deadline)
 	res, confidence := r.decide(decideCtx)
 	cancel()
@@ -278,10 +284,15 @@ func duplicateOf(cand Record, similar []Record) (string, float64) {
 	return best, 0.9
 }
 
-// reconcileWords are the lower-cased letter and digit runs of text, as a set.
+// wordRuns are the lower-cased letter and digit runs of text, in order.
+func wordRuns(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+// reconcileWords are the wordRuns of text, as a set.
 func reconcileWords(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+	for _, w := range wordRuns(text) {
 		out[w] = true
 	}
 	return out
@@ -393,6 +404,9 @@ func (r *reconciler) apply(ctx context.Context, res ReconcileResult, confidence 
 	}
 	if !r.permitted(ctx) {
 		return reconcileAdded("not_permitted")
+	}
+	if ctx, res = r.settleRule(ctx, res); res.Action == reconcileAdd {
+		return res
 	}
 	if err := r.d.save(ctx, true); err != nil {
 		return reconcileAdded("not_applied")

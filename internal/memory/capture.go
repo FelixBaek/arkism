@@ -538,7 +538,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 		return item, nil
 	}
 	if prepared.Status == "done" {
-		return s.captureConcurrentDone(ctx, scope, prepared, item)
+		return s.captureConcurrentDone(ctx, token, in, c, scope, prepared, item)
 	}
 	write.prepared, canonicalSources, src = prepared, prepared.Sources, preparedSource
 
@@ -556,7 +556,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 		if c.Supersedes != nil || !errors.Is(err, ErrConflict) {
 			return item, err
 		}
-		return s.captureCandidateConflict(ctx, scope, key, item, err)
+		return s.captureCandidateConflict(ctx, token, in, c, scope, key, item, err)
 	}
 
 	item.CandidateID = cand.ID
@@ -736,25 +736,11 @@ func (s *Service) captureFromPointer(ctx context.Context, token string, in Captu
 			return item, true, e
 		}
 		if standing != "" {
-			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", standing
-			if c.Supersedes == nil && userOrder(in, c.Basis) && s.activateWaiting(ctx, token, scope, standing) {
-				item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", standing
-			}
-			return item, true, nil
+			out, ok := s.standingClaim(ctx, token, in, c, scope, standing, "duplicate_claim", item)
+			return out, ok, nil
 		}
 	}
 	return item, false, nil
-}
-
-// activateWaiting activates the candidate that already waits for a claim the user now orders to be
-// remembered, and reports whether it did.
-func (s *Service) activateWaiting(ctx context.Context, token string, scope Scope, id string) bool {
-	cand, err := s.Repo.Get(ctx, "memory_candidates", scope, id)
-	if err != nil {
-		return false
-	}
-	ok, _ := s.activateInstantly(ctx, token, scope, cand, orderRefusal)
-	return ok
 }
 
 // capturePreparation loads the claim's preparation, storing it first when
@@ -825,6 +811,12 @@ func captureSourceText(in CaptureInput, c CaptureClaim) (string, *Generator) {
 		sourceGenerator = in.Generator
 		sourceText += "\n[정정 연결 메타데이터 · 사용자 원문 아님]\n" + structuredText(c.Supersedes) + "\n" + in.Event.ID
 	}
+	if c.Rule != "" && userOrder(in, c.Basis) {
+		// Evidence of its own: the same words saved from another product or as another kind would answer
+		// the claim as a duplicate source, and the rule would be lost (captureSourceConflict).
+		sourceGenerator = in.Generator
+		sourceText += "\n[규칙 표시 · 사용자 원문 아님]\n" + c.Rule
+	}
 	return sourceText, sourceGenerator
 }
 
@@ -854,7 +846,7 @@ func (s *Service) captureSourceConflict(ctx context.Context, token string, scope
 	return false, err
 }
 
-func (s *Service) captureConcurrentDone(ctx context.Context, scope Scope, prepared Record, item CaptureItem) (CaptureItem, error) {
+func (s *Service) captureConcurrentDone(ctx context.Context, token string, in CaptureInput, c CaptureClaim, scope Scope, prepared Record, item CaptureItem) (CaptureItem, error) {
 	if prepared.Target == nil || prepared.Target.Collection != "memory_candidates" {
 		return item, ErrConflict
 	}
@@ -865,8 +857,17 @@ func (s *Service) captureConcurrentDone(ctx context.Context, scope Scope, prepar
 	if standing == "" {
 		return item, ErrConflict
 	}
-	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", standing
-	return item, nil
+	return s.concurrentClaim(ctx, token, in, c, scope, standing, item)
+}
+
+// concurrentClaim answers a claim that another request stored meanwhile. A rule that one could not take
+// over makes the client send the claim again; it then finds the pointer (captureFromPointer).
+func (s *Service) concurrentClaim(ctx context.Context, token string, in CaptureInput, c CaptureClaim, scope Scope, standing string, item CaptureItem) (CaptureItem, error) {
+	out, ok := s.standingClaim(ctx, token, in, c, scope, standing, "concurrent_duplicate", item)
+	if !ok {
+		return item, ErrConflict
+	}
+	return out, nil
 }
 
 func captureTags(in CaptureInput, c CaptureClaim) ([]string, bool) {
@@ -899,7 +900,7 @@ func captureTags(in CaptureInput, c CaptureClaim) ([]string, bool) {
 // instructionLikeTag marks a claim that reads like an instruction: only a person approves it.
 const instructionLikeTag = "review:instruction_like"
 
-func (s *Service) captureCandidateConflict(ctx context.Context, scope Scope, key string, item CaptureItem, err error) (CaptureItem, error) {
+func (s *Service) captureCandidateConflict(ctx context.Context, token string, in CaptureInput, c CaptureClaim, scope Scope, key string, item CaptureItem, err error) (CaptureItem, error) {
 	// A conflict is a concurrent duplicate only if a committed, live
 	// pointer won. Storage/policy failures must leave this event retryable.
 	winner, readErr := s.Repo.Get(ctx, "jobs", scope, key)
@@ -921,8 +922,7 @@ func (s *Service) captureCandidateConflict(ctx context.Context, scope Scope, key
 	}
 	// The losing candidate transaction rolled back. Return the durable
 	// winner rather than the discarded local candidate ID.
-	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", standing
-	return item, nil
+	return s.concurrentClaim(ctx, token, in, c, scope, standing, item)
 }
 
 // captureStanding is the candidate a pointer's claim still stands by, "" when none does: the

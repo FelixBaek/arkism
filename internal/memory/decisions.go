@@ -141,14 +141,14 @@ func reviewDecision(r Record, review CandidateReviewInput, d Decision) (string, 
 
 // handWritten reports whether a person wrote this candidate in the app for the server to remember.
 func handWritten(c Record) bool {
-	return c.CreatedByType == roleHuman && c.Generator != nil && c.Generator.Model == appGenerator && orderedClaim(c)
+	return c.CreatedByType == roleHuman && c.Generator != nil && c.Generator.Model == appGenerator && orderedByUser(c)
 }
 
 // dreamDecision is the reason code of a review a dream run makes: what the user ordered to be remembered is
 // their decision, although the run saves it (capture_instant.go, capture_reconcile.go).
 func dreamDecision(atCapture bool, c Record, action string) string {
 	switch {
-	case !atCapture || action == "reject" || !orderedClaim(c):
+	case !atCapture || action == "reject" || !orderedByUser(c):
 		return countedAutomatic
 	case handWritten(c):
 		return countedByHand

@@ -81,6 +81,7 @@ func TestPostgresSavedFromBackfill(t *testing.T) {
 	f := newFixture(t)
 	f.svc.Repo = p
 	hook := f.captureAndReview(f.human, savedFromCapture(scopeA, "bf-hook", "claude_code", "claude-code-hook-v1", "pc", "Keep migrations forward only."))[0]
+	hook2 := f.captureAndReview(f.human, savedFromCapture(scopeA, "bf-hook-2", "claude_code", "claude-code-hook-v2", "pc", "Squash fixup commits."))[0]
 	mcp := f.captureAndReview(f.human, savedFromCapture(scopeA, "bf-mcp", "antigravity", "memory-mcp-v1", "", "Name branches after the task."))[0]
 	key := f.capture(f.agent, savedFromCapture(scopeA, "bf-key", "codex", "memory-mcp-v1", "", "Ship on Thursdays."))[0]
 	unknown := f.captureAndReview(f.human, savedFromCapture(scopeA, "bf-unknown", "codex", "capture-v1", "", "Prefer short commit titles."))[0]
@@ -90,6 +91,7 @@ func TestPostgresSavedFromBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	pgStripSavedFrom(t, p, colMemories, hook.MemoryID, nil)
+	pgStripSavedFrom(t, p, colMemories, hook2.MemoryID, map[string]string{"source_event_id": "gone"}) // the pipeline names the agent
 	pgStripSavedFrom(t, p, colMemories, mcp.MemoryID, nil)
 	pgStripSavedFrom(t, p, "memory_candidates", key.CandidateID, map[string]string{"created_by": "app:" + keyID})
 	pgStripSavedFrom(t, p, colMemories, unknown.MemoryID, map[string]string{"source_event_id": "gone"})
@@ -97,11 +99,12 @@ func TestPostgresSavedFromBackfill(t *testing.T) {
 	before := pgRecord(t, p, "memory_candidates", pgRecord(t, p, colMemories, hook.MemoryID).Proposal.ID)
 
 	filled, more, err := p.BackfillSavedFrom(testCtx, time.Minute)
-	if err != nil || more || filled != 4 {
+	if err != nil || more || filled != 5 {
 		t.Fatalf("backfill %d %v %v", filled, more, err)
 	}
 	for id, want := range map[string][]SavedFrom{
 		hook.MemoryID:    {{Agent: "claude_code", Channel: savedFromHook}},
+		hook2.MemoryID:   {{Agent: "claude_code", Channel: savedFromHook}},
 		mcp.MemoryID:     {{Agent: "gemini", Channel: savedFromMCP}},
 		unknown.MemoryID: nil,
 	} {

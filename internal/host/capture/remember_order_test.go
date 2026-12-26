@@ -56,6 +56,9 @@ func TestDrainSendsTheOrderApartFromOtherMessages(t *testing.T) {
 	var sent []string
 	capPost = func(_ string, body any, _ time.Duration) (map[string]any, error) {
 		claims := field(body, "claims").([]any)
+		if got := str(field(field(body, "generator"), "pipeline_version")); got != "claude-code-hook-v2" {
+			t.Fatal("the server would not take the order: pipeline", got)
+		}
 		sent = append(sent, str(field(field(body, "event"), "type"))+" "+str(field(field(body, "event"), "id"))+" "+str(field(claims[0], "text")))
 		return map[string]any{"items": []any{map[string]any{"status": "candidate", "candidate_id": str(field(claims[0], "text"))}}}, nil
 	}

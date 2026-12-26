@@ -22,6 +22,7 @@ func TestSavedFromAgentChannelAndFilter(t *testing.T) {
 	for _, c := range []struct{ pipeline, product, want string }{
 		{"memory-mcp-v1", "codex", savedFromMCP},
 		{"claude-code-hook-v1", "claude_code", savedFromHook},
+		{"claude-code-hook-v2", "claude_code", savedFromHook},
 		{"hermes-reflect-v1", "hermes", savedFromHook},
 		{"session-processor-v1", "codex", savedFromHook},
 		{"codex-import-v1", "codex", savedFromImport},

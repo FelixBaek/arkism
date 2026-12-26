@@ -605,6 +605,7 @@ func captureCued(job map[string]any, cued []any, sid, origin string, started flo
 		if err := checkPolicy(); err != nil {
 			return err
 		}
+		// A request prepared without its generator is older than hookPipeline's v2, and so is its event.
 		gen, err := preparedClaimGenerator(prepared, strings.ReplaceAll(origin, "_", "-")+"-hook-v1")
 		if err != nil {
 			return err
@@ -693,7 +694,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 		return nil, err
 	}
 	tagClaimRepo(job, claims)
-	prepared := map[string]any{"event_type": eventType, "occurred_at": cued[len(cued)-1].(map[string]any)["at"], "claims": claims, "generator": extractionGenerator(strings.ReplaceAll(origin, "_", "-") + "-hook-v1")}
+	prepared := map[string]any{"event_type": eventType, "occurred_at": cued[len(cued)-1].(map[string]any)["at"], "claims": claims, "generator": extractionGenerator(hookPipeline(origin))}
 	splitOrder(prepared, linked)
 	if contextReceipt != nil {
 		prepared["context_rejections"], err = bindClaimContextReceipt(contextReceipt, job["event_id"], cued)

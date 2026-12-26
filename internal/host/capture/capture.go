@@ -105,8 +105,13 @@ func generator(pipeline string) host.Obj {
 }
 
 func defaultGenerator() host.Obj {
-	return generator(strings.ReplaceAll(host.Env("ARKISM_ORIGIN", "claude_code"), "_", "-") + "-hook-v1")
+	return generator(hookPipeline(host.Env("ARKISM_ORIGIN", "claude_code")))
 }
+
+// hookPipeline names the hook of an agent. v2 says that the event explicit_remember is an order to remember
+// (rememberRE) sent apart from the rest (splitOrder): the server saves such a claim at once. For v1 the
+// event only meant that some message of the batch held the word.
+func hookPipeline(origin string) string { return strings.ReplaceAll(origin, "_", "-") + "-hook-v2" }
 
 // scopeQuery is urllib.parse.urlencode(scope()) in scope key order, plus extra pairs.
 func scopeQuery(skipEmpty bool, extra ...string) string {
