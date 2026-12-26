@@ -163,7 +163,8 @@ func norm(s string) string {
 // Antigravity's wrapper can be named from the folder of its hooks.
 func (e *env) ours(s string) bool {
 	s = norm(s)
-	for _, m := range []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd"), "/.config/arkism/hook-antigravity.cmd", e.managedClient, e.serverClient} {
+	names := []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd"), "/.config/arkism/hook-antigravity.cmd", e.managedClient, e.serverClient}
+	for _, m := range append(names, e.serverNames...) {
 		if m != "" && strings.Contains(s, norm(m)) {
 			return true
 		}
@@ -235,6 +236,11 @@ func (e *env) namedHooks(path string, events ...string) (missing []string) {
 	return missing
 }
 
+// starts reports whether an MCP entry runs the client, itself or through another program (env NAME=value arkism ...).
+func (e *env) starts(entry map[string]any) bool {
+	return e.mentions(entry["command"]) || e.mentions(entry["args"])
+}
+
 // jsonServer reports whether obj[keys...] is a server entry that runs the client.
 func (e *env) jsonServer(path string, keys ...string) bool {
 	obj, err := readJSON(path)
@@ -242,38 +248,46 @@ func (e *env) jsonServer(path string, keys ...string) bool {
 		return false
 	}
 	entry, ok := child(obj, keys...).(map[string]any)
-	return ok && e.mentions(entry["command"])
+	return ok && e.starts(entry)
 }
 
-// tomlServer reports whether [mcp_servers.skill-router] exists and its command is the client.
-func (e *env) tomlServer(path string) bool {
+var tomlKey = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*=\s*(.*)`)
+
+// tomlServer reports whether [mcp_servers.skill-router] exists and runs the client, and whether it is switched off.
+func (e *env) tomlServer(path string) (ok, off bool) {
 	data, err := readSmall(path)
 	if err != nil {
-		return false
+		return false, false
 	}
-	in := false
+	in, key := false, ""
 	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "[") {
-			in = t == "[mcp_servers.skill-router]" || t == `[mcp_servers."skill-router"]`
+			in, key = t == "[mcp_servers.skill-router]" || t == `[mcp_servers."skill-router"]`, ""
 			continue
 		}
-		if in && strings.HasPrefix(t, "command") && e.ours(t) {
-			return true
+		if !in || strings.HasPrefix(t, "#") {
+			continue
 		}
+		if m := tomlKey.FindStringSubmatch(t); m != nil { // else a further line of the last key's list
+			key = m[1]
+			off = off || key == "enabled" && strings.HasPrefix(m[2], "false")
+		}
+		ok = ok || (key == "command" || key == "args") && e.ours(t)
 	}
-	return false
+	return ok, off
 }
 
-// yamlServer reports whether Hermes Agent's config.yaml has the named MCP entry starting our client.
-func (e *env) yamlServer(path, name string) bool {
+// yamlServer reports whether Hermes Agent's config.yaml has the named MCP entry starting our client, and whether it
+// is switched off.
+func (e *env) yamlServer(path, name string) (ok, off bool) {
 	data, err := readSmall(path)
 	if err != nil {
-		return false
+		return false, false
 	}
 	servers, err := host.YAMLMCPServers(string(data))
-	s, ok := servers[name]
-	return err == nil && ok && e.mentions(s.Def["command"])
+	s := servers[name]
+	return err == nil && e.starts(s.Def), s.Def["_enabled"] == false
 }
 
 // anyNamesClient reports whether any settings file the checks read for this agent names the client.
@@ -323,6 +337,17 @@ func (e *env) checkAgents() []Check {
 		missing, _ := e.hookEvents(file, events, keys...)
 		return noHooks(label, missing)
 	}
+	off := map[string]string{} // the file in which the person switched the MCP entry off
+	tomlMCP := func(name, file string) []string {
+		ok, disabled := e.tomlServer(file)
+		if !ok {
+			return []string{"config.toml [mcp_servers.skill-router] 없음"}
+		}
+		if disabled {
+			off[name] = file
+		}
+		return nil
+	}
 	agents := []agent{
 		{"claude", filepath.Join(h, ".claude"), hooksAndMCP, []string{filepath.Join(h, ".claude", "settings.json"), filepath.Join(h, ".claude.json")}, func() (p []string) {
 			p = hooksProblem(filepath.Join(h, ".claude", "settings.json"), "settings.json", hookEvents4, "hooks")
@@ -333,10 +358,7 @@ func (e *env) checkAgents() []Check {
 		}},
 		{"codex", filepath.Join(h, ".codex"), hooksAndMCP, []string{filepath.Join(h, ".codex", "hooks.json")}, func() (p []string) {
 			p = hooksProblem(filepath.Join(h, ".codex", "hooks.json"), "hooks.json", hookEvents4, "hooks")
-			if !e.tomlServer(filepath.Join(h, ".codex", "config.toml")) {
-				p = append(p, "config.toml [mcp_servers.skill-router] 없음")
-			}
-			return p
+			return append(p, tomlMCP("codex", filepath.Join(h, ".codex", "config.toml"))...)
 		}},
 		{"zcode", filepath.Join(h, ".zcode"), hooksAndMCP, []string{filepath.Join(h, ".zcode", "cli", "config.json")}, func() (p []string) {
 			file := filepath.Join(h, ".zcode", "cli", "config.json")
@@ -359,17 +381,19 @@ func (e *env) checkAgents() []Check {
 			}
 			return p
 		}},
-		{"grok", filepath.Join(h, ".grok"), onlyMCP, nil, func() (p []string) {
-			if !e.tomlServer(filepath.Join(h, ".grok", "config.toml")) {
-				p = append(p, "config.toml [mcp_servers.skill-router] 없음")
-			}
-			return p
+		{"grok", filepath.Join(h, ".grok"), onlyMCP, nil, func() []string {
+			return tomlMCP("grok", filepath.Join(h, ".grok", "config.toml"))
 		}},
 		{"hermes", host.HermesHome(h), onlyMCP, nil, func() (p []string) {
-			if !e.yamlServer(filepath.Join(host.HermesHome(h), "config.yaml"), "arkism") {
-				p = append(p, "config.yaml MCP(arkism) 없음")
+			file := filepath.Join(host.HermesHome(h), "config.yaml")
+			ok, disabled := e.yamlServer(file, "arkism")
+			if !ok {
+				return []string{"config.yaml MCP(arkism) 없음"}
 			}
-			return p
+			if disabled {
+				off["hermes"] = file
+			}
+			return nil
 		}},
 	}
 	var out []Check
@@ -390,6 +414,9 @@ func (e *env) checkAgents() []Check {
 		} else if len(problems) > 0 {
 			out = append(out, Check{ID: id, Status: Fail, Message: a.name + " 연결 빠짐: " + strings.Join(problems, "; "),
 				Fix: fix, Details: map[string]any{"missing": problems}})
+		} else if file := off[a.name]; file != "" {
+			out = append(out, Check{ID: id, Status: Warn, Message: a.name + "의 Arkism MCP가 꺼져 있음",
+				Fix: "일부러 껐으면 그대로 두세요. 쓰려면 " + filepath.Base(file) + "의 그 항목에서 enabled를 true로 바꾸세요", Details: map[string]any{"disabled": true}})
 		} else {
 			out = append(out, Check{ID: id, Status: OK, Message: a.name + " " + a.links})
 		}

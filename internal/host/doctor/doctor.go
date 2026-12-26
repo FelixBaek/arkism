@@ -72,8 +72,9 @@ type env struct {
 	// serverClient is the client of a server install (ARKISM_SERVER_BIN); empty where there is none.
 	// Agents on that computer, and PC agents over SSH, run this path instead of the installed one.
 	serverClient string
-	stateDir     string // the folder that holds the capture state of a server's hooks
-	serverURL    string // the API a server's hooks use
+	serverNames  []string // every path an agent there may name for it
+	stateDir     string   // the folder that holds the capture state of a server's hooks
+	serverURL    string   // the API a server's hooks use
 	// serverDoctor is the report of the server that a PC's agents reach over SSH.
 	serverDoctor func() ([]byte, error)
 	goos         string
@@ -88,11 +89,14 @@ type env struct {
 }
 
 func defaultEnv() *env {
+	exe, _ := os.Executable()
+	server := append(serverClients(exe), "") // never without a first one: empty on a PC
 	return &env{
 		home:          host.Home,
 		connPath:      host.AppConnectionPath(host.Home),
 		managedClient: managedClient(host.Home),
-		serverClient:  serverClient(),
+		serverClient:  server[0],
+		serverNames:   server,
 		stateDir:      host.Env("ARKISM_PC_STATE", filepath.Join(host.Home, ".local", "state")),
 		serverURL:     host.BaseURL,
 		serverDoctor:  capture.ServerDoctor,
@@ -124,23 +128,25 @@ func managedClient(home string) string {
 	return filepath.Join(local, "dev.arkism.desktop", "managed-agent-client", "arkism.exe")
 }
 
-// serverClient is the server install's client on this computer, empty on a PC. Agents may name a small script
-// that starts the program beside it (arkism and arkism.bin): a doctor started by it knows the script by that.
-func serverClient() string {
-	if runtime.GOOS == "windows" {
-		return ""
+// installedServerClient is where a server install has its client; tests replace it.
+var installedServerClient = "/srv/arkism/bin/arkism"
+
+// serverClients are the paths of the server install's client on this computer, none on a PC: ARKISM_SERVER_BIN, the
+// usual path, and a small script beside the running program exe that starts it (arkism and arkism.bin). An agent may
+// name any of them: exe has its symlinks resolved, the path in the settings may go through one.
+func serverClients(exe string) (paths []string) {
+	usable := func(path string) bool { return filepath.IsAbs(path) && isFile(path) }
+	set, ok := os.LookupEnv("ARKISM_SERVER_BIN")
+	if runtime.GOOS == "windows" || ok && !usable(set) { // on a PC the variable names a path of its server
+		return nil
 	}
-	path := "/srv/arkism/bin/arkism"
-	if exe, err := os.Executable(); err == nil {
-		if script, ok := strings.CutSuffix(exe, ".bin"); ok && isFile(script) {
-			path = script
+	script, isScript := strings.CutSuffix(exe, ".bin")
+	for _, path := range []string{set, installedServerClient, script} {
+		if usable(path) && (path != script || isScript) && !slices.Contains(paths, path) {
+			paths = append(paths, path)
 		}
 	}
-	path = host.Env("ARKISM_SERVER_BIN", path)
-	if !filepath.IsAbs(path) || !isFile(path) {
-		return ""
-	}
-	return path
+	return paths
 }
 
 // runInstaller runs `arkism install-arkism` as a child; of its output only the skipped files are kept.
@@ -196,7 +202,7 @@ func report(checks []Check, fixes []Action) Report {
 // unlinked names what the client and agent checks found broken: 클라이언트 for the client, else the agent.
 func unlinked(checks []Check) (names []string) {
 	for _, c := range checks {
-		if name, ok := strings.CutPrefix(c.ID, "agent."); c.Status != OK && ok {
+		if name, ok := strings.CutPrefix(c.ID, "agent."); c.Status != OK && ok && c.Details["disabled"] == nil {
 			names = append(names, name)
 		} else if c.Status != OK && c.ID == "client" {
 			names = append(names, "클라이언트")

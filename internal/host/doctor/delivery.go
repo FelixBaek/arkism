@@ -107,7 +107,18 @@ func (e *env) checkOfflineWrites() []Check {
 	var said, fix []string
 	if w.Queued > 0 {
 		said = append(said, fmt.Sprintf("에이전트가 저장하려던 것 %d건을 아직 서버로 보내지 못함(가장 오래된 것 %s)", w.Queued, ago(time.Since(w.OldestQueued))))
-		fix = append(fix, "에이전트가 켜져 있으면 저절로 보냅니다. 바로 보내려면 arkism sync")
+		switch w.Error {
+		case "":
+			fix = append(fix, "저장하려던 에이전트가 켜져 있으면 저절로 보냅니다. 바로 보내거나, 켜도 남아 있으면 arkism sync")
+		case "http_401", "http_403", "token_unreadable":
+			said[0] += ", 최근 오류 " + w.Error
+			fix = append(fix, "에이전트가 쓰는 토큰 파일과 그 권한을 확인한 뒤 arkism sync")
+		default:
+			fix = append(fix, "서버가 답하면 저절로 보냅니다. 바로 보내거나, 답하는데도 남아 있으면 arkism sync")
+			if codeRe.MatchString(w.Error) {
+				said[0] += ", 최근 오류 " + w.Error
+			}
+		}
 		c.Details["oldest_queued_at"] = w.OldestQueued.UTC().Format(time.RFC3339)
 	}
 	if w.Rejected > 0 {

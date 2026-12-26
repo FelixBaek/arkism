@@ -788,6 +788,14 @@ func TestWritesThatWaitOnThisComputer(t *testing.T) {
 		!strings.HasSuffix(c.Fix, "arkism sync") || strings.Contains(c.Message, "받지 않은") {
 		t.Fatalf("%d %+v", code, c)
 	}
+	// Why they wait shows, and what a person has to do about it.
+	for reason, fix := range map[string]string{"http_401": "토큰 파일", "token_unreadable": "토큰 파일", "http_503": "서버가 답하면"} {
+		writes.Error = reason
+		if _, r, _ = f.run(); !strings.HasSuffix(find(t, r, "offline.writes").Message, "최근 오류 "+reason) || !strings.Contains(find(t, r, "offline.writes").Fix, fix) {
+			t.Fatalf("%s: %+v", reason, find(t, r, "offline.writes"))
+		}
+	}
+	writes.Error = ""
 	writes.Rejected, writes.OldestRejected = 1, timeAgo(2*86400)
 	if _, r, _ = f.run(); !strings.Contains(find(t, r, "offline.writes").Message, "서버가 받지 않은 것 1건(가장 오래된 것 2일 전)") {
 		t.Fatalf("%+v", r.Checks)
