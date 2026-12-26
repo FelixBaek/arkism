@@ -39,7 +39,8 @@ func swapRouter(t *testing.T) {
 	syncDir, offline := offlineSyncDir, routerOffline
 	offlineSyncDir, routerOffline = t.TempDir(), false // the offline cache and queue: never this machine's
 	t.Cleanup(func() { offlineSyncDir, routerOffline = syncDir, offline })
-	stubSpaceTools(t, nil, nil) // every tool, no extension tools: never this machine's server
+	t.Setenv("ARKISM_AGENT_CONNECTION", filepath.Join(t.TempDir(), "no-app.json")) // nor its desktop app
+	stubSpaceTools(t, nil, nil)                                                    // every tool, no extension tools: never this machine's server
 	sessions, maxChars, pinRoot := routerSessions, host.SkillMaxChars, t.TempDir()
 	routerSessions = func() host.SessionStore { return host.SessionStore{Root: pinRoot} }
 	t.Cleanup(func() { routerSessions, host.SkillMaxChars = sessions, maxChars })

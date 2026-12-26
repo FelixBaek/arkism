@@ -20,6 +20,7 @@ import (
 
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/host/capture"
+	"github.com/FelixBaek/arkism/internal/host/skills"
 )
 
 const usage = `usage: arkism doctor [--json] [--fix]
@@ -71,8 +72,9 @@ type env struct {
 	// serverClient is the client of a server install (ARKISM_SERVER_BIN); empty where there is none.
 	// Agents on that computer, and PC agents over SSH, run this path instead of the installed one.
 	serverClient string
-	stateDir     string // the folder that holds the capture state of a server's hooks
-	serverURL    string // the API a server's hooks use
+	serverNames  []string // every path an agent there may name for it
+	stateDir     string   // the folder that holds the capture state of a server's hooks
+	serverURL    string   // the API a server's hooks use
 	// serverDoctor is the report of the server that a PC's agents reach over SSH.
 	serverDoctor func() ([]byte, error)
 	goos         string
@@ -80,16 +82,21 @@ type env struct {
 	http         *http.Client
 	freeBytes    func(dir string) (uint64, error)
 	runInstall   func() (skipped []string, err error) // skipped: settings files the installer left alone
+	// offlineWrites counts what agents wrote that is still on this computer; nil leaves it out.
+	offlineWrites func() (skills.OfflineWrites, error)
 	// agy is the state of Antigravity's program; nil leaves it out.
 	agy func() (installed, signedIn, refused bool)
 }
 
 func defaultEnv() *env {
+	exe, _ := os.Executable()
+	server := append(serverClients(exe), "") // never without a first one: empty on a PC
 	return &env{
 		home:          host.Home,
-		connPath:      connPath(host.Home),
+		connPath:      host.AppConnectionPath(host.Home),
 		managedClient: managedClient(host.Home),
-		serverClient:  serverClient(),
+		serverClient:  server[0],
+		serverNames:   server,
 		stateDir:      host.Env("ARKISM_PC_STATE", filepath.Join(host.Home, ".local", "state")),
 		serverURL:     host.BaseURL,
 		serverDoctor:  capture.ServerDoctor,
@@ -98,6 +105,7 @@ func defaultEnv() *env {
 		http:          &http.Client{Timeout: 2 * time.Second},
 		freeBytes:     freeBytes,
 		runInstall:    runInstaller,
+		offlineWrites: skills.CountOfflineWrites,
 		agy:           agyState,
 	}
 }
@@ -111,20 +119,6 @@ func agyState() (installed, signedIn, refused bool) {
 	return true, host.AgySignedIn(exe, host.Home), refused
 }
 
-// connPath is the app's agents.json, in Tauri's local data folder (same rule as the capture client).
-func connPath(home string) string {
-	var local string
-	switch runtime.GOOS {
-	case "windows":
-		local = host.Env("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
-	case "darwin":
-		local = filepath.Join(home, "Library", "Application Support")
-	default:
-		local = host.Env("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
-	}
-	return host.Env("ARKISM_AGENT_CONNECTION", filepath.Join(local, "dev.arkism.desktop", "runtime", "agents.json"))
-}
-
 // managedClient is the managed desktop's MCP client, beside the app's data folder (Windows only).
 func managedClient(home string) string {
 	if runtime.GOOS != "windows" {
@@ -134,16 +128,25 @@ func managedClient(home string) string {
 	return filepath.Join(local, "dev.arkism.desktop", "managed-agent-client", "arkism.exe")
 }
 
-// serverClient is the server install's client on this computer, empty on a PC.
-func serverClient() string {
-	if runtime.GOOS == "windows" {
-		return ""
+// installedServerClient is where a server install has its client; tests replace it.
+var installedServerClient = "/srv/arkism/bin/arkism"
+
+// serverClients are the paths of the server install's client on this computer, none on a PC: ARKISM_SERVER_BIN, the
+// usual path, and a small script beside the running program exe that starts it (arkism and arkism.bin). An agent may
+// name any of them: exe has its symlinks resolved, the path in the settings may go through one.
+func serverClients(exe string) (paths []string) {
+	usable := func(path string) bool { return filepath.IsAbs(path) && isFile(path) }
+	set, ok := os.LookupEnv("ARKISM_SERVER_BIN")
+	if runtime.GOOS == "windows" || ok && !usable(set) { // on a PC the variable names a path of its server
+		return nil
 	}
-	path := host.Env("ARKISM_SERVER_BIN", "/srv/arkism/bin/arkism")
-	if !filepath.IsAbs(path) || !isFile(path) {
-		return ""
+	script, isScript := strings.CutSuffix(exe, ".bin")
+	for _, path := range []string{set, installedServerClient, script} {
+		if usable(path) && (path != script || isScript) && !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
 	}
-	return path
+	return paths
 }
 
 // runInstaller runs `arkism install-arkism` as a child; of its output only the skipped files are kept.
@@ -178,6 +181,7 @@ func (e *env) run() []Check {
 	out = append(out, e.checkCLIs()...)
 	out = append(out, e.checkQueues()...)
 	out = append(out, e.checkOutbox()...)
+	out = append(out, e.checkOfflineWrites()...)
 	out = append(out, e.checkExpired()...)
 	out = append(out, e.checkSettings())
 	out = append(out, e.checkDisk())
@@ -198,7 +202,7 @@ func report(checks []Check, fixes []Action) Report {
 // unlinked names what the client and agent checks found broken: 클라이언트 for the client, else the agent.
 func unlinked(checks []Check) (names []string) {
 	for _, c := range checks {
-		if name, ok := strings.CutPrefix(c.ID, "agent."); c.Status != OK && ok {
+		if name, ok := strings.CutPrefix(c.ID, "agent."); c.Status != OK && ok && c.Details["disabled"] == nil {
 			names = append(names, name)
 		} else if c.Status != OK && c.ID == "client" {
 			names = append(names, "클라이언트")

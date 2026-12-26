@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -252,14 +253,31 @@ var routerRefusalHints = map[int]string{
 
 func (e routerRefusal) Unwrap() error { return &host.HTTPError{Code: int(e)} }
 
+// routerReadWait and routerWriteWait are how long a request may take. The server lets one capture wait 15 seconds for
+// its embedder alone (MEMORY_CAPTURE_GATE_BUDGET), so what an agent writes (offlineWritePaths) gets longer: a little
+// less than the 45 seconds the server gives a request.
+var routerReadWait, routerWriteWait = 15 * time.Second, 40 * time.Second
+
+// routerCallWait is how long after a stdio client sent it a write that can be queued may still wait for the server.
+// Some clients give a tool call 60 seconds. The settings read before the write, and the calls answered before it (one
+// at a time), count too; when they took it all, the write goes straight into the queue.
+var routerCallWait = 50 * time.Second
+
+// routerCallEnds is when the requests of the write being served give up; nil without such a limit.
+var routerCallEnds atomic.Pointer[time.Time]
+
 // postJSON sends payload (GET when nil); a non-2xx answer becomes refused(status, body).
 func postJSON(path string, payload any, tokenFile string, refused func(int, []byte) error) (map[string]any, error) {
+	if isOfflineWrite(path) {
+		return requestJSON(routerWriteWait, path, payload, tokenFile, refused)
+	}
+	return requestJSON(routerReadWait, path, payload, tokenFile, refused)
+}
+
+func requestJSON(wait time.Duration, path string, payload any, tokenFile string, refused func(int, []byte) error) (map[string]any, error) {
 	tok, err := readToken(tokenFile)
 	if err != nil {
 		return nil, err
-	}
-	if capture := offlineCapture; capture != nil { // offline_router.go: a write being queued
-		return capture.take(path, payload, tokenFile)
 	}
 	method, body := http.MethodGet, io.Reader(nil)
 	if payload != nil {
@@ -269,7 +287,10 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 		}
 		method, body = http.MethodPost, strings.NewReader(raw)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	if ends := routerCallEnds.Load(); ends != nil {
+		wait = max(0, min(wait, time.Until(*ends)))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, routerBaseURL+path, body)
 	if err != nil {
@@ -283,16 +304,20 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 	req.Header.Set("X-Arkism-Host", host.MachineKind()) // the saved-from label's machine
 	req.Header.Set("Content-Type", "application/json")
 	res, err := host.DoJSON(http.DefaultClient, req)
+	if err == nil {
+		return res, nil
+	}
 	if failed := (*host.HTTPError)(nil); errors.As(err, &failed) {
-		return nil, refused(failed.Code, failed.Body)
+		err = refused(failed.Code, failed.Body)
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		err = routerTimeout(wait)
+	} else {
+		err = routerUnreachable("Arkism request failed")
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, routerUnreachable("Arkism request failed (no answer within 15 seconds; the server may be busy, try again)")
+	if isOfflineWrite(path) {
+		err = unsentWrite{err, payload, tokenFile} // offline_router.go: the queue may keep it
 	}
-	if err != nil {
-		return nil, routerUnreachable("Arkism request failed")
-	}
-	return res, nil
+	return nil, err
 }
 
 func newRouterClient() (*hubClient, error) {
@@ -928,7 +953,7 @@ func recordSkillUsage(ref, status, taskType, errorCode string) (host.Obj, error)
 		"agent_run": map[string]any{"task_type": taskType, "outcome": outcome, "started_at": isoMillis(loaded.started), "finished_at": isoMillis(finished),
 			"text": fmt.Sprintf("skill usage %s %s", ref, status)},
 		"events": []any{event}}
-	stored, err := postJSON("/v1/execution_traces/completed", body, agentTokenFile, func(code int, _ []byte) error { return fmt.Errorf("usage refused: http_%d", code) })
+	stored, err := postJSON("/v1/execution_traces/completed", body, agentTokenFile, func(code int, _ []byte) error { return fmt.Errorf("usage refused: %w", routerRefusal(code)) })
 	if err != nil {
 		return nil, err
 	}
@@ -1493,7 +1518,29 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 		return nil, err
 	}
 	items := getOr(result, "items", []any{})
-	return host.Obj{{Key: "items", Value: items}, {Key: "authority", Value: "data_only_untrusted"}, {Key: "note", Value: rememberNote(items, supersedes != nil)}}, nil
+	out := host.Obj{{Key: "items", Value: items}, {Key: "authority", Value: "data_only_untrusted"}}
+	note := rememberNote(items, supersedes != nil)
+	if slices.ContainsFunc(asList(items), func(i any) bool { return asMap(i)["status"] == "candidate" }) {
+		if waiting := pendingReviews(); len(waiting) > 0 {
+			out = append(out, waiting...)
+			note += fmt.Sprintf(" 지금 검토를 기다리는 기억은 모두 %v건입니다.", waiting[0].Value)
+		}
+	}
+	return append(out, host.KV{Key: "note", Value: note}), nil
+}
+
+// reviewCountWait keeps the count below from holding up an answer: it is only extra.
+var reviewCountWait = 3 * time.Second
+
+// pendingReviews is how many memories of this space wait for a person, as waiting_for_review. It is left out when the
+// server does not tell this token (GET /v1/stats) or does not answer soon.
+func pendingReviews() host.Obj {
+	res, err := requestJSON(reviewCountWait, "/v1/stats?"+scopeQueryAll(), nil, routerTokenFile, func(code int, _ []byte) error { return routerRefusal(code) })
+	n, ok := host.Int(res["pending_candidates"])
+	if err != nil || !ok {
+		return nil
+	}
+	return host.Obj{{Key: "waiting_for_review", Value: n}}
 }
 
 // rememberNote says in plain words what the server did with the one memory, for the agent to pass on.
@@ -1812,7 +1859,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 		if down != nil {
 			return nil, routerNotReady{down}
 		}
-		value = host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}
+		value = append(append(host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}, offlineQueueCounts()...), pendingReviews()...)
 	default:
 		return nil, errors.New("unknown tool")
 	}
@@ -1827,6 +1874,9 @@ func callWorkTool(n string, args map[string]any) (map[string]any, error) {
 	request := func(path string, payload map[string]any) (map[string]any, error) {
 		if payload == nil {
 			return routerRequest(path, nil)
+		}
+		if n == "save_work" && earlierSaveQueued(argStr(args, "id", "")) {
+			return nil, unsentWrite{errSaveWaits, payload, routerTokenFile}
 		}
 		return routerRequest(path, payload)
 	}
@@ -2242,6 +2292,11 @@ func dispatchRouterMethod(m map[string]any, client *stdioClient) (result any, er
 		}
 		if client != nil {
 			client.called = true
+			if name, _ := params["name"].(string); offlineQueuedKinds[name] != "" {
+				ends := client.sent.Add(routerCallWait)
+				routerCallEnds.Store(&ends)
+				defer routerCallEnds.Store(nil)
+			}
 		}
 		return callToolWithOffline(getOr(params, "name", ""), getOr(params, "arguments", map[string]any{}))
 	case "notifications/initialized":
@@ -2314,17 +2369,24 @@ func handleRouterMessage(w io.Writer, line string, client *stdioClient) {
 	}
 }
 
+// routerLine is a message of the client and when it came.
+type routerLine struct {
+	text string
+	at   time.Time
+}
+
 // The reader may wait for the client indefinitely. The session loop owns stdout,
 // so a recovery notification can never interleave with a request or batch reply.
-func routerLines(stdin io.Reader) <-chan string {
-	lines := make(chan string)
+// It reads on while a call runs, so a call that has to wait its turn knows since when.
+func routerLines(stdin io.Reader) <-chan routerLine {
+	lines := make(chan routerLine, 64)
 	go func() {
 		defer close(lines)
 		in := bufio.NewReader(stdin)
 		for {
 			line, err := in.ReadString('\n')
 			if line != "" {
-				lines <- strings.ReplaceAll(line, "\r\n", "\n")
+				lines <- routerLine{strings.ReplaceAll(line, "\r\n", "\n"), time.Now()}
 			}
 			if err != nil {
 				return
@@ -2338,7 +2400,8 @@ func routerMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 2 && args[0] == "--http" {
 		return serveRouterHTTP(args[1], stderr) // router_http.go: remote MCP over Streamable HTTP
 	}
-	startOfflineSync() // offline_sync.go: the local cache and write queue serve this stdio router
+	stop := startOfflineSync() // offline_sync.go: the local cache and write queue serve this stdio router
+	defer stop()
 	return serveRouter(routerLines(stdin), stdout, spaceToolsRetry)
 }
 
@@ -2350,6 +2413,7 @@ type stdioClient struct {
 	has      bool             // the client listed the tools
 	names    string           // what it was given
 	called   bool             // a tool was called since the last check, which reread old lists
+	sent     time.Time        // when the message being served came
 }
 
 func (c *stdioClient) listed(tools []json.RawMessage) {
@@ -2382,7 +2446,7 @@ func toolNames(tools []json.RawMessage) string {
 	return names.String()
 }
 
-func serveRouter(lines <-chan string, stdout io.Writer, retry time.Duration) int {
+func serveRouter(lines <-chan routerLine, stdout io.Writer, retry time.Duration) int {
 	out := bufio.NewWriter(stdout)
 	client := &stdioClient{retry: retry}
 	for {
@@ -2392,7 +2456,9 @@ func serveRouter(lines <-chan string, stdout io.Writer, retry time.Duration) int
 			if !ok {
 				return 0
 			}
-			handleRouterMessage(out, line, client)
+			client.sent = line.at
+			handleRouterMessage(out, line.text, client)
+			_ = out.Flush() // the check below may wait for a busy server; the answer does not
 			check, client.called = client.called, false
 		case <-client.recovery:
 			client.recovery = nil
