@@ -1847,7 +1847,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "라이브러리의 최신 문서와 예제를 찾아 줘요.": "Finds up-to-date docs and examples for libraries.",
   "공유 폴더": "Shared folder",
   "GitHub에서 스킬 설치": "Install a skill from GitHub",
-  "owner/repo 또는 owner/repo/경로, GitHub 주소를 넣어요. 받은 파일은 실행하지 않아요.": "Enter owner/repo, owner/repo/path or a GitHub address. Downloaded files are never run.",
   "미리보기": "Preview",
   "설치": "Install",
   "GitHub 주소를 owner/repo 또는 owner/repo/경로 형태로 넣어 주세요.": "Enter the GitHub source as owner/repo or owner/repo/path.",
@@ -3210,11 +3209,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "{0}일 동안": "Over {0} days",
   "{0}세션": "{0} sessions",
   "새 커밋 {0}개": "{0} new commits",
-  "확인하지 못했어요: {0}": "Couldn't check it: {0}",
   "{0} · 커밋 {1} · 파일 {2}개 · {3}": "{0} · commit {1} · {2} files · {3}",
-  "· 설치 폴더에서 발견: {0}": "· found in install folders: {0}",
   "파일 {0}개 · {1}{2}": "{0} files · {1}{2}",
-  "설치하지 못했어요: {0}": "Couldn't install: {0}",
   "스킬을 설치했어요: {0}. 목록에는 몇 분 안에 보여요.": "Skill installed: {0}. It shows in the list within a few minutes.",
   "필요: {0}.": "Needs: {0}.",
   "{0}을(를) 추가했지만 서버에서 {1} 프로그램을 찾지 못했어요. 설치해야 동작해요.": "Added {0}, but the server couldn't find the program {1}. Install it so the MCP server can start.",
@@ -7748,7 +7744,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "승인하면 에이전트가 이 버전을 받아요. 그 전에는 지금 버전을 계속 써요.": "Once you approve it, agents get this version. Until then they keep using the current one.",
   "승인하고 적용": "Approve and apply",
   "적용하면 에이전트가 이 버전을 받아요. 그 전에는 지금 버전을 계속 써요.": "Once you apply it, agents get this version. Until then they keep using the current one.",
-  "되돌리면 에이전트가 이 버전을 받아요. 지금 쓰는 버전도 기록에 남아요.": "If you go back, agents get this version. The current version stays in the history.",
   "이 버전으로 되돌리기": "Go back to this version",
   "에이전트가 지금 쓰는 버전이에요.": "This is the version agents use now.",
   "에이전트가 받지 않는 버전이에요.": "Agents do not get this version.",
@@ -7761,8 +7756,19 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "예전 버전 {0}, 다시 쓸까요?": "Use the earlier version {0} again?",
   "버전 {0} · 사용 중": "Version {0} · in use" });
 Object.assign(window.ArkismI18nEN.strings, {
+  "에이전트가 있는 컴퓨터의 Arkism이 오래됐어요. 그 컴퓨터에서 업데이트한 뒤 다시 눌러 주세요": "Arkism on the agent's computer is too old. Update it there and press again",
+  "바뀐 곳이 많아서 한쪽에만 있는 줄만 보여 줘요. 아래에서 전체 글도 읽어 주세요.": "Too much changed, so only the lines that one version has are shown. Read the full text below too.",
+  "에이전트의 스킬 폴더에 있는 스킬은 그 에이전트가 바뀐 파일을 이미 써요": "An agent already uses the changed files of a skill in its own skill folder",
+  "필요한 스킬끼리 서로를 필요로 해요": "The required skills need each other",
+  "이 버전의 내용을 다 읽지 못했어요. 무엇이 바뀌었는지 볼 수 없어서 지금은 쓸 수 없어요. 다시 조회해 주세요.": "This version could not be read in full. You can't see what changed, so it can't be used now. Please reload.",
+  "서버의 Arkism이 오래돼서 자동 검사를 할 수 없어요. 서버를 업데이트한 뒤 다시 조회해 주세요.": "The server's Arkism is too old for the automatic check. Update the server, then reload.",
+  "기존 버전을 읽지 못해서 바뀐 줄을 보여 줄 수 없어요. 이 버전의 글과 파일을 모두 읽고 정해 주세요.": "The current version could not be read, so the changed lines can't be shown. Read all of this version's text and files before you decide.",
+  "승인하면 다른 에이전트도 이 버전을 받아요.": "Once you approve it, other agents get this version too.",
+  "적용하면 다른 에이전트도 이 버전을 받아요.": "Once you apply it, other agents get this version too.",
+  "되돌리면 새로 시작하는 대화부터 이 버전을 받아요. 열려 있는 대화는 끝날 때까지 지금 버전을 써요. 지금 쓰는 버전도 기록에 남아요.": "If you go back, new conversations get this version. Open conversations keep the current one until they end. The current version stays in the history.",
+  "이 스킬은 에이전트의 스킬 폴더에 있어요. 그 에이전트는 여기서 정하는 것과 상관없이 폴더의 파일을 바로 써요.": "This skill is in an agent's skill folder. That agent uses the files in the folder right away, whatever you decide here.",
+  "서버의 Arkism이 오래돼서 자동 검사는 하지 못했어요.": "The server's Arkism is too old, so the automatic check did not run.",
   "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Agents keep using the current version until you approve it",
-  "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Agents keep using the current version until you approve it.",
   "스킬 새 버전": "New skill version",
   "새 버전이 기다려요": "A new version is waiting" });
 Object.assign(window.ArkismI18nEN.patterns, {
@@ -7823,6 +7829,9 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "함께 오는 파일 {0}개가 바뀌었어요.": "Companion files changed: {0}",
   "함께 오는 파일 {0}개": "Companion files: {0}",
+  "나머지 {0}개 보기": "Show the rest ({0})",
+  "이 스킬에 필요한 다른 스킬이 아직 없어요: {0}": "Other skills that this one needs are not here yet: {0}",
+  "승인은 됐지만 적용하지 못했어요 ({0}). 아직 쓰지 않는 버전이에요.": "Approved, but not applied ({0}). This version is not in use yet.",
   "나머지 {0}줄 보기": "Show the remaining lines ({0})" });
 Object.assign(window.ArkismI18nEN.strings, {
   "최근 기억에서 반복한 요청을 찾아 스킬 초안을 검토에 올려요.": "Finds repeated requests in recent memories and puts skill drafts into Review.",

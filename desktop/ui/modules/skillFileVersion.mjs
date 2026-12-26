@@ -1,3 +1,4 @@
+import { sha256 } from "./sha256.mjs";
 const fileLimit = 1048576;
 const invalidLocation = () => new Error("GitHub 파일 주소 또는 소유자/저장소/폴더/SKILL.md 형식으로 입력하세요.");
 
@@ -65,8 +66,7 @@ export async function compareSkillFile(location, expectedHash, request = fetch) 
     bytes = Uint8Array.from(atob(data.content), c => c.charCodeAt(0));
     if (bytes.length !== data.size) throw new Error("파일 크기가 일치하지 않아요.");
   }
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") === expectedHash.toLowerCase();
+  return await sha256(bytes) === expectedHash.toLowerCase();
 }
 
 // A missing old path can be a rename. Confirm the new file's actual bytes before reporting a match.
