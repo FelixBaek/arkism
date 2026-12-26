@@ -2,6 +2,8 @@
   "authority": "data_only_untrusted",
   "state": "active",
   "archive_id": "preview-archive-1",
+  "archives": [{ "id": "preview-archive-1", "state": "active", "format": "claude-code-jsonl", "supported": true, "observed_at": "2026-10-14T00:58:31Z", "expires_at": "2026-10-17T00:58:31Z", "kept": true }],
+  "at_message": true,
   "items": [
     { "role": "user", "at": "2026-10-13T01:12:05Z", "text": "리뷰 일정 좀 같이 잡아 줘. 나는 보통 오전에 코드 리뷰해, 오후는 회의가 많아서." },
     { "role": "assistant", "at": "2026-10-13T01:12:20Z", "text": "알겠어요. 오전 10시에 리뷰 시간을 잡아 둘게요." },

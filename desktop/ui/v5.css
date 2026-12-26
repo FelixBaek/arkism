@@ -274,3 +274,34 @@
   .palette .pal-tabs > * { flex: none; white-space: nowrap; }
   .palette .pal-foot { display: none; } /* key hints */
 }
+
+/* ---------------------------------------------------------------- where a memory was said, and the conversation read in its place (modules/conversationOrigin.mjs) */
+.cv-list { display: flex; flex-direction: column; gap: 12px; }
+.cv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.cv-where { flex: 1 1 180px; min-width: 0; }
+.cv-where p { margin: 0; overflow-wrap: anywhere; }
+.cv-line { font: 400 calc(14.5px * var(--fs, 1))/1.6 var(--sans); color: var(--nc-text); }
+.cv-day { white-space: nowrap; }
+.cv-note { font: 400 calc(13px * var(--fs, 1))/1.6 var(--sans); color: var(--nc-muted); }
+.cv-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.cv-link { height: auto; min-height: 30px; flex-wrap: wrap; white-space: normal; }
+.cv-host { min-width: 0; overflow-wrap: anywhere; font-weight: 400; color: var(--nc-muted); } /* the whole name: a cut one could hide where the link goes */
+.cv-ask { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--nc-line); border-radius: 12px; }
+.cv-ask .cv-note:empty { display: none; }
+.cv-ask p { margin: 0; }
+.cv-kept:empty { display: none; }
+.cv-list + .cv-kept { margin-top: 8px; }
+.cv-read { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+.cv-read > .meta:empty { display: none; }
+.cv-read > :is(.cv-title, .meta) + .meta { margin-top: -10px; }
+.cv-bar > .btn.ghost:first-child { margin-left: -12px; padding: 0 12px; }
+.cv-bar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; background: var(--nc-canvas); } /* the way back stays in reach in a long conversation */
+.cv-read .cv-title { margin: 0; outline: none; overflow-wrap: anywhere; font: 600 calc(18px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
+.cv-read > .btn { align-self: flex-end; }
+.cv-read .ss-msg p { font-size: calc(14px * var(--fs, 1)); line-height: 1.6; }
+.cv-said.cv-said { border-color: var(--nc-accent); }
+.cv-tag { display: block; margin-bottom: 4px; font: 500 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-accent); }
+.ss-msg.user .cv-tag { text-align: right; }
+.rv-fold .cv-read { padding: 8px 16px 16px; border-radius: 12px; background: var(--nc-canvas); } /* the first card has its own colour */
+.rv-fold .cv-bar { top: -40px; } /* the page's own top padding */
+@media (max-width: 760px) { .rv-fold .cv-bar { top: -6px; } .rv-fold .cv-read { padding: 8px 12px 12px; } }

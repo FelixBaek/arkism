@@ -297,10 +297,10 @@ export function createReviewInbox(deps) {
   // Where it was said: the conversation, else the sentence the AI took it from; then which model wrote it.
   async function source(c, box) {
     box.replaceChildren(loading());
-    const r = await deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/sources?${deps.query()}`).catch(() => null);
-    const said = c.classification?.evidence_span, from = el("div");
-    box.replaceChildren(...[from, !r?.sources?.length && said && quote("대화에서 한 말", said), deps.modelRecord(c)].filter(Boolean));
-    return deps.originals.sourceDetails(from, c, r, "어디서 왔는지 불러오지 못했어요. 접었다가 다시 펼쳐 주세요.");
+    const [r, told] = await Promise.all([deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/sources?${deps.query()}`).catch(() => null), deps.conversations.read(c.id, "memory_candidates")]);
+    const said = c.classification?.evidence_span, from = el("div", "cv-kept");
+    box.replaceChildren(...[told && deps.conversations.lines(told, { page: box, hide: box.previousElementSibling, back: "돌아가기" }), from, !r?.sources?.length && said && quote("대화에서 한 말", said), deps.modelRecord(c)].filter(Boolean));
+    return deps.originals.sourceDetails(from, c, r, "어디서 왔는지 불러오지 못했어요. 접었다가 다시 펼쳐 주세요.", !!told);
   }
   const more = (c) => fold(c.id, c.revision, () => aboutCandidate(c), (box) => source(c, box));
 

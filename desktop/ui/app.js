@@ -27,6 +27,7 @@ import { createToolViews } from "./modules/toolViews.mjs";
 import { createReviewInbox } from "./modules/reviewInbox.mjs";
 import { CHANGES, TIDY_REASON } from "./modules/changeProposals.mjs";
 import { createMemoryDetail } from "./modules/memoryDetail.mjs";
+import { createConversationOrigin } from "./modules/conversationOrigin.mjs";
 import { knownProjects } from "./modules/memoryEdits.mjs";
 import { memoryLabels, labelLine, provisionalBlock, rowLabels } from "./modules/memoryLabels.mjs";
 window.ArkismMemoryLabels = { memoryLabels, labelLine, provisionalBlock, rowLabels };
@@ -2013,7 +2014,8 @@ export function startApp() {
     if (buttons.length) { const row = el("div", "d-buttons"); row.append(...buttons); c.append(row); }
     return c;
   }
-  const inbox = createReviewInbox({ el, raw, button, state, render, notice, messageLine, shortDate, agentOf, kindLabel, riskLabel, isRule, decideTidy, request: (...a) => appApi.request(...a), query: (...a) => appApi.query(...a),
+  const conversations = createConversationOrigin({ el, raw, button, state, savedFromName, request: (...a) => appApi.request(...a) });
+  const inbox = createReviewInbox({ el, raw, button, state, conversations, render, notice, messageLine, shortDate, agentOf, kindLabel, riskLabel, isRule, decideTidy, request: (...a) => appApi.request(...a), query: (...a) => appApi.query(...a),
     get digests() { return digests; }, get originals() { return originals; }, modelRecord: renderModelGeneration, tidy: maintenanceShown, changes: changesShown, tidyReason: TIDY_REASON,
     decide: (...a) => memoryList.decide(...a), dropper: (...a) => memoryList.dropper(...a), settled: (n) => memoryList.settled(n), reload: () => memoryList.reloadMemories(), refresh: () => { void syncVisible({ type: "decision" }); void loadMemoryTotals(state.connection.generation); }, resolveConflict: (...a) => memoryList.resolveConflict(...a), fixMemory: (m, text) => memoryDetail.fixMemory(m, text),
     staleCandidates: () => memoryList.staleCandidates(), expireStale: (...a) => memoryList.expireStale(...a),
@@ -2023,6 +2025,7 @@ export function startApp() {
     get restore() { return memoryList.restore; },
     get ago() { return ago; },
     get button() { return button; },
+    get conversations() { return conversations; },
     get detailHead() { return detailHead; },
     get detailShell() { return detailShell; },
     get el() { return el; },

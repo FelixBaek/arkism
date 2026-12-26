@@ -88,6 +88,8 @@ type SessionArchiveData struct {
 	Title     string     `json:"-" bson:"title,omitempty"`
 	Folder    string     `json:"-" bson:"folder,omitempty"`
 	StartedAt *time.Time `json:"-" bson:"started_at,omitempty"`
+	// Helper marks the log of a helper the session's agent started: not the talk with the person.
+	Helper bool `json:"-" bson:"helper,omitempty"`
 	// KeptAt is set while a memory keeps the text past the archive period (session_archive_keep.go).
 	KeptAt *time.Time `json:"-" bson:"kept_at,omitempty"`
 }
@@ -143,11 +145,14 @@ type SessionArchiveAbout struct {
 	Title     string     `json:"title,omitempty"`
 	Folder    string     `json:"folder,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
+	// Helper says the log is one of a helper the agent started in that session.
+	Helper bool `json:"helper,omitempty"`
 }
 
 // describe adds what the log says to the header, keeping what it already knows where the log says nothing.
 func (d *SessionArchiveData) describe(in SessionArchiveAbout, observed time.Time) bool {
 	before := *d
+	d.Helper = d.Helper || in.Helper
 	d.Title = cmp.Or(conversationTitle(in.Title), d.Title)
 	if in.Folder != "" && usagePath(in.Folder) && !hasPrivateMarker(in.Folder) && !containsSecret(in.Folder) {
 		d.Folder = in.Folder
@@ -156,7 +161,7 @@ func (d *SessionArchiveData) describe(in SessionArchiveAbout, observed time.Time
 		started := at.UTC().Truncate(time.Millisecond)
 		d.StartedAt = &started
 	}
-	return d.Title != before.Title || d.Folder != before.Folder || d.StartedAt != before.StartedAt
+	return d.Helper != before.Helper || d.Title != before.Title || d.Folder != before.Folder || d.StartedAt != before.StartedAt
 }
 
 type SessionArchiveCommitOutput struct {
@@ -493,6 +498,13 @@ func (s *Service) verifySessionArchiveChunks(ctx context.Context, tx Tx, scope S
 	return chunks, nil
 }
 
+// continues: in is a commit of the same log. A restore must also bring the very text that was here before,
+// not what the log has since.
+func (in SessionArchiveCommitInput) continues(old *SessionArchiveData) bool {
+	return old.SessionID == in.SessionID && old.Device == in.Device && old.Origin == in.Origin && old.Format == in.Format &&
+		(!in.Restore || in.SHA256 == old.SHA256)
+}
+
 // CommitSessionArchive writes or advances one header inside one transaction:
 // revision CAS, manifest verification against the encrypted chunks, and audit.
 // Re-collection of identical bytes never extends the TTL and never resurrects
@@ -539,11 +551,11 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 			return nil
 		}
 		old := header.SessionArchive
-		if old.SessionID != in.SessionID || old.Device != in.Device || old.Origin != in.Origin || old.Format != in.Format {
+		if !in.continues(old) {
 			return ErrConflict
 		}
 		if in.Restore && sessionArchiveStateOf(header, now) != sessionArchiveStateActive {
-			out, err = s.restoreSessionArchive(ctx, tx, in, d, header, restorable, now, observed)
+			out, err = s.restoreSessionArchive(ctx, tx, in, d, header, restorable, now)
 			return err
 		}
 		if in.SHA256 == old.SHA256 {
@@ -575,7 +587,7 @@ func (s *Service) CommitSessionArchive(ctx context.Context, token string, in Ses
 		header.SessionArchive = &SessionArchiveData{
 			SessionID: old.SessionID, Device: old.Device, Origin: old.Origin, Format: old.Format,
 			ObservedAt: observed, LastUsedAt: old.LastUsedAt, Chunks: manifest, SHA256: in.SHA256,
-			Title: old.Title, Folder: old.Folder, StartedAt: old.StartedAt,
+			Title: old.Title, Folder: old.Folder, StartedAt: old.StartedAt, Helper: old.Helper,
 		}
 		header.SessionArchive.describe(in.SessionArchiveAbout, observed)
 		if err := tx.Replace(ctx, colSessionArchives, header, previous); err != nil {

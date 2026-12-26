@@ -1445,6 +1445,30 @@ window.ArkismPages = (ctx) => {
     return g;
   }
 
+  // 대화 원문 (the server's, for the whole project): how long a conversation is kept, and whether one a memory came from outlasts that.
+  // Off until the server answers; an older server knows no such exception and gets no switch.
+  function archiveLines() {
+    let now = { days: 7 };
+    const save = async (next, done, failed) => {
+      try { now = { ...now, ...next, ...await request("/v1/session-archives/settings", { method: "POST", body: JSON.stringify({ scope: state.scope, days: now.days, ...next }) }) }; notice(done); }
+      catch (_) { notice(failed); }
+      show();
+    };
+    const days = pick([["7", "7일"], ["30", "30일"], ["90", "90일"]], "7", "대화 원문 보관 기간",
+      (v) => save({ days: Number(v) }, "보관 기간을 바꿨어요. 다음에 저장하거나 쓰는 대화부터 적용돼요.", "보관 기간을 저장하지 못했어요."));
+    const own = sw(true, "기억이 나온 대화는 계속 보관", (on) => save({ keep_for_memories: on },
+      on ? "기억이 있는 동안 그 대화를 지우지 않아요." : "이제 기억이 나온 대화도 기간이 지나면 지워요.", "설정을 저장하지 못했어요."));
+    const stay = line("기억이 나온 대화는 계속 보관", "기간이 지나도 그 기억이 있는 동안은 지우지 않아요.", own);
+    function show() { days.value = String(now.days); own.setAttribute("aria-checked", String(now.keep_for_memories !== false)); stay.hidden = typeof now.keep_for_memories !== "boolean"; }
+    show(); days.disabled = true;
+    request(`/v1/session-archives/settings?${query()}`)
+      .then((r) => { now = r; days.disabled = false; show(); }, () => { days.title = "서버가 보관 기간 바꾸기를 아직 지원하지 않아요."; });
+    return [line("대화 원문 보관", "고른 기간이 지나면 원문을 지워요. 기억에 쓰인 원문은 쓸 때마다 그만큼 늘어나요.", days), stay];
+  }
+
+  // 기억 설정 in the browser; the app on a PC has these lines under 수집
+  function archiveGroup() { const g = group("대화 원문"); g.append(...archiveLines()); return g; }
+
   // 수집: 이 PC의 에이전트 훅이 읽는 ~/.config/arkism/capture.json. 내장 모드·서버 연결 모두 같다.
   function captureGroup() {
     if (!tauri) return [];
@@ -1452,17 +1476,7 @@ window.ArkismPages = (ctx) => {
     const body = el("div");
     g.append(body);
     let current = { paused: false, exclude: [] };
-    // 대화 원문 보관 기간: the server's per-project retention window (7 · 30 · 90 days), off until it answers.
-    let days = "7";
-    const keep = pick([["7", "7일"], ["30", "30일"], ["90", "90일"]], days, "대화 원문 보관 기간", async (v) => {
-      try {
-        await request("/v1/session-archives/settings", { method: "POST", body: JSON.stringify({ scope: state.scope, days: Number(v) }) });
-        days = v; notice("보관 기간을 바꿨어요. 다음에 저장하거나 쓰는 대화부터 적용돼요.");
-      } catch (_) { keep.value = days; notice("보관 기간을 저장하지 못했어요."); }
-    });
-    keep.disabled = true;
-    request(`/v1/session-archives/settings?${query()}`)
-      .then((r) => { days = String(r.days); keep.value = days; keep.disabled = false; }, () => { keep.title = "서버가 보관 기간 바꾸기를 아직 지원하지 않아요."; });
+    const archive = archiveLines();
     const save = async (next, done) => {
       try { await tauri.invoke("set_capture_settings", { settings: next }); current = next; draw(); if (done) notice(done); }
       catch (_) { notice("수집 설정을 저장하지 못했어요."); }
@@ -1470,7 +1484,7 @@ window.ArkismPages = (ctx) => {
     function draw() {
       const rows = [line("수집 켜기", current.paused ? "멈춰 있어요. 다시 켜면 다음 대화부터 저장해요." : "에이전트 대화를 저장하고 기억을 넣어요",
         sw(!current.paused, "수집", (on) => save({ ...current, paused: !on }, on ? "수집을 다시 켰어요." : "수집을 멈췄어요."))),
-        line("대화 원문 보관", "고른 기간이 지나면 원문을 지워요. 기억에 쓰인 원문은 쓸 때마다 그만큼 늘어나요.", keep)];
+        ...archive];
       for (const folder of current.exclude) {
         rows.push(line(folder, "", button("삭제", "", null, () => save({ ...current, exclude: current.exclude.filter((f) => f !== folder) }, "폴더를 다시 수집해요."))));
       }
@@ -1644,7 +1658,7 @@ window.ArkismPages = (ctx) => {
     sideParts = []; headParts = [];
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
     const body = { general: tabGeneral, agents: tabAgents, connect: () => [...tabConnect(), ...connectors.tab(kit)], more: tabMore, roles: agentRoleCards,
-      space: () => [memoryPrefs(), ...spaceSettings.tab(kit, spaces.groups(kit))], categories: tabCategories, stats: statistics.tab, advanced: tabAdvanced, info: tabInfo }[tab]();
+      space: () => [memoryPrefs(), ...(tauri ? [] : [archiveGroup()]), ...spaceSettings.tab(kit, spaces.groups(kit))], categories: tabCategories, stats: statistics.tab, advanced: tabAdvanced, info: tabInfo }[tab]();
     const content = el("div", `pg-content v4-set v4-set-${tab}`), keepFocus = document.activeElement?.closest?.(".set-sub") ? document.activeElement.tagName : "";
     if (SETTINGS_MORE.includes(tab)) {
       content.append(subHead(tab));

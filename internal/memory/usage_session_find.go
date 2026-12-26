@@ -228,8 +228,8 @@ func (s *Service) UsageSessionHandoff(ctx context.Context, token string, in Usag
 		return UsageSessionHandoffOutput{}, err
 	}
 	now := s.sessionArchiveNow()
-	for i := len(headers) - 1; i >= 0; i-- { // the newest live archive
-		if h := headers[i]; !h.ContentErased && sessionArchiveStateOf(h, now) == sessionArchiveStateActive && archiveSupported(h.SessionArchive.Format) {
+	for i := len(headers) - 1; i >= 0; i-- { // the newest live archive of the session itself, not of a helper
+		if h := headers[i]; !h.SessionArchive.Helper && !h.ContentErased && sessionArchiveStateOf(h, now) == sessionArchiveStateActive && archiveSupported(h.SessionArchive.Format) {
 			out.ArchiveID = h.ID
 			break
 		}

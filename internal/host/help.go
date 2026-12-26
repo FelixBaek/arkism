@@ -42,7 +42,7 @@ var commandGroups = []commandGroup{
 		{"merge-proposals", "propose store, merge or skip for new candidates", ""},
 		{"memory-signals", "recompute how often each memory helped", "usage: arkism memory-signals" + scopeArgs + " [--max-batches N] [--url URL] [--execute]\nPreviews without --execute. " + scheduledServer},
 		{"expire-candidates", "expire candidates nobody reviewed", "usage: arkism expire-candidates" + scopeArgs + " --retention-days N [--batch-size N] [--max-batches N] [--url URL] [--execute]\nPreviews without --execute. " + scheduledServer},
-		{"session-archive", "collect, move and expire full session transcripts", ""},
+		{"session-archive", "collect, move, expire and restore full session transcripts", ""},
 		{"archive-retention", "decide which local transcripts may be deleted", "usage: arkism archive-retention < request.json\nReads {\"version\": 1, \"items\": [...]} on stdin and prints a decision for each item. Deletes nothing."},
 		{"export-zcode", "export ZCode sessions for capture", ""},
 		{"usage-index", "report token and cost counts per session, never text", ""},

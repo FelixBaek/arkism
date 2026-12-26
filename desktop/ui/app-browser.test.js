@@ -49,3 +49,18 @@ test("API calls go out over fetch with the token, and HTTP errors keep their sta
   await assert.rejects(late, (e) => e.code === "api_context_changed" && e.status === 0);
   pages.state.token = "";
 });
+
+test("기억 설정 holds the conversation period and the switch beside it, which the app on a PC has under 수집", async () => {
+  pages.state.server = app.origin; pages.state.token = "tok";
+  const until = async (done) => { for (let i = 0; i < 100 && !done(); i++) { await app.sleep(20); await app.settle(20); } }; // the preview server answers in real time
+  await pages.reopen();
+  app.window.dispatchEvent(new app.window.CustomEvent("arkism:open-settings", { detail: { tab: "space" } }));
+  const own = () => app.$('[role="switch"][aria-label="기억이 나온 대화는 계속 보관"]'), days = () => app.$('[aria-label="대화 원문 보관 기간"]');
+  const sent = () => fetched.find(([url, i]) => i?.method === "POST" && url === app.origin + "/v1/session-archives/settings");
+  await until(() => days()?.disabled === false);
+  assert.equal(days().disabled, false); assert.equal(own().getAttribute("aria-checked"), "true"); assert.ok(!own().closest("[hidden]"));
+  own().click(); await until(sent);
+  const [, init] = sent();
+  assert.deepEqual([JSON.parse(init.body).days, JSON.parse(init.body).keep_for_memories], [Number(days().value), false]);
+  pages.state.token = "";
+});

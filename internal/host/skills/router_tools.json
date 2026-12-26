@@ -1904,7 +1904,7 @@
           "type": "string",
           "maxLength": 2048,
           "pattern": "^https://",
-          "description": "https link that opens this conversation, only when you really know it. Never guess one."
+          "description": "https link that opens this conversation, only when you really know it. Never guess one. No # part and no password, key or token in it."
         },
         "tags": {
           "type": "array",

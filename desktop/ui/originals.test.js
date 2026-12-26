@@ -236,5 +236,11 @@ test("a memory's sources show their origin and open each linked message", async 
   first.click(); assert.equal(first.getAttribute("aria-expanded"), "false");
   t.api.sourceDetails(host, memory, { authority: A, memory: { id: "m1", revision: 2 }, sources: [{ origin_product: "codex", archive_messages: [{ archive_id: "r1" }] }] });
   assert.ok(btn(host, "대화 보기"));
+  // where it was said stands above (conversationOrigin.mjs): only the words kept with the memory are left
+  assert.equal(t.api.sourceDetails(host, memory, { authority: A, memory: { id: "m1", revision: 2 }, sources: [{ origin_product: "codex", excerpt: "근거", archive_messages: [{ archive_id: "r1" }] }, { state: "erased" }] }, undefined, true), true);
+  assert.match(host.textContent, /^저장할 때 남긴 말근거자세히/); assert.equal(host.querySelectorAll(".original-source").length, 1);
+  assert.equal(btn(host, "대화 보기"), undefined);
+  assert.equal(t.api.sourceDetails(host, memory, null, undefined, true), false);
+  assert.equal(host.childNodes.length, 0, "a failed read says nothing under a line that is there");
   host.remove();
 });

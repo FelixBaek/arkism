@@ -1,0 +1,126 @@
+{
+ "items": [
+  {
+   "id": "m1",
+   "conversation": {
+    "known": true,
+    "agent": "claude_code",
+    "channel": "hook",
+    "title": "리뷰 일정과 세션 화면",
+    "project": "orbit",
+    "at": "2026-10-13T01:14:41Z",
+    "full_text": "available",
+    "archive_id": "preview-archive-1",
+    "message": {
+     "archive_id": "preview-archive-1",
+     "line": 5,
+     "message_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   }
+  },
+  {
+   "id": "m2",
+   "conversation": {
+    "known": true,
+    "agent": "claude_code",
+    "channel": "hook",
+    "title": "리뷰 일정과 세션 화면",
+    "project": "orbit",
+    "at": "2026-10-13T01:14:41Z",
+    "full_text": "available",
+    "archive_id": "preview-archive-1",
+    "message": {
+     "archive_id": "preview-archive-1",
+     "line": 5,
+     "message_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   },
+   "other_conversations": [
+    {
+     "known": true,
+     "agent": "codex",
+     "channel": "hook",
+     "project": "orbit-web",
+     "at": "2026-09-02T04:00:00Z",
+     "full_text": "expired",
+     "expired_at": "2026-09-09T04:00:00Z"
+    }
+   ]
+  },
+  {
+   "id": "m3",
+   "conversation": {
+    "known": true,
+    "agent": "codex",
+    "channel": "hook",
+    "title": "문서 폴더 정리",
+    "project": "orbit",
+    "at": "2026-09-24T13:16:34Z",
+    "full_text": "expired",
+    "expired_at": "2026-10-01T13:16:34Z",
+    "deleted": true
+   }
+  },
+  {
+   "id": "m4",
+   "conversation": {
+    "known": false,
+    "agent": "claude_code",
+    "channel": "mcp",
+    "at": "2026-10-12T11:16:34Z",
+    "full_text": "none"
+   }
+  },
+  {
+   "id": "m5",
+   "conversation": {
+    "known": false,
+    "channel": "app",
+    "at": "2026-10-11T11:16:34Z",
+    "full_text": "none"
+   }
+  },
+  {
+   "id": "m6",
+   "conversation": {
+    "known": true,
+    "app": "내 웹 비서",
+    "channel": "api_key",
+    "title": "노랫말 다듬기",
+    "url": "https://assistant.example/chats/42",
+    "at": "2026-10-10T11:16:34Z",
+    "full_text": "none"
+   }
+  },
+  {
+   "id": "c1",
+   "conversation": {
+    "known": true,
+    "agent": "claude_code",
+    "channel": "hook",
+    "title": "리뷰 일정과 세션 화면",
+    "project": "orbit",
+    "at": "2026-10-13T01:14:41Z",
+    "full_text": "available",
+    "archive_id": "preview-archive-1",
+    "message": {
+     "archive_id": "preview-archive-1",
+     "line": 5,
+     "message_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   }
+  },
+  {
+   "id": "c3",
+   "conversation": {
+    "known": false,
+    "agent": "codex",
+    "channel": "mcp",
+    "at": "2026-10-13T09:16:34Z",
+    "full_text": "none"
+   }
+  }
+ ],
+ "missing": [],
+ "authority": "data_only_untrusted"
+}
