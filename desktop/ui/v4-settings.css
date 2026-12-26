@@ -353,6 +353,16 @@ button.v4-tr:hover { background: var(--nc-raised); }
 .v4-set-advanced .btn.danger { color: var(--nc-accent); }
 :is(#app, body) .v4-set-advanced .privacy-phrase input[type="search"], :is(#app, body) .v4-set-space input.sp-find { height: 40px; padding: 0 12px; border: 0 !important; border-bottom: 1px solid var(--field-line) !important; border-radius: 0 !important; background: var(--field-tint) !important; box-shadow: none !important; font: 400 calc(13px * var(--fs, 1)) var(--sans); }
 :is(#app, body) .v4-set-advanced .privacy-phrase input[type="search"]:focus, :is(#app, body) .v4-set-space input.sp-find:focus { outline: none; border-bottom: 2px solid var(--nc-accent) !important; }
+/* what a search for personal data found, one row per kind (privacy.js) */
+.v4-set-advanced .privacy-phrase { display: grid; gap: 10px; }
+.privacy-status { white-space: pre-line; }
+.privacy-status:empty, .privacy-result:empty { display: none; }
+.privacy-result { display: flex; flex-direction: column; gap: 10px; }
+.privacy-kinds > label { display: flex; align-items: center; gap: 10px; min-height: 36px; border-bottom: 1px solid var(--nc-line); font-size: calc(13px * var(--fs, 1)); color: var(--nc-text); cursor: pointer; }
+.privacy-kinds > label.off { color: var(--nc-muted); cursor: default; }
+.privacy-kinds input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--nc-accent); }
+.privacy-kinds small { margin-left: auto; text-align: right; color: var(--nc-muted); font-size: calc(12px * var(--fs, 1)); }
+.privacy-result .pg-hint { margin: 0; }
 /* 모양 (Figma 198:6048): a narrower side column with a page-level heading */
 @media (min-width: 1181px) { .panel:has(.v4-set-appearance) > .detail { width: 340px; flex: none; } }
 .panel:has(.v4-set-appearance) .v4-side-sec > h3 { font: 500 calc(15px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }

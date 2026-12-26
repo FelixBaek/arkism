@@ -5,6 +5,8 @@ import (
 )
 
 func registerPrivacyCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetrics) {
+	mux.HandleFunc("POST /v1/privacy/search", s.coreHTTPPostV1PrivacySearch)
+	mux.HandleFunc("POST /v1/privacy/erase", s.coreHTTPPostV1PrivacyErase)
 	mux.HandleFunc("POST /v1/privacy/deletions", s.coreHTTPPostV1PrivacyDeletions)
 	mux.HandleFunc("GET /v1/privacy/deletions/{id}", s.coreHTTPGetV1PrivacyDeletionsId)
 	mux.HandleFunc("POST /v1/privacy/deletions/runtime/claim", s.coreHTTPPostV1PrivacyDeletionsRuntimeClaim)
@@ -17,6 +19,24 @@ func registerPrivacyCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetri
 
 func registerDeletionsCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetrics) {
 	mux.HandleFunc("POST /v1/deletions/export", s.coreHTTPPostV1DeletionsExport)
+}
+
+func (s *Service) coreHTTPPostV1PrivacySearch(w http.ResponseWriter, r *http.Request) {
+	var in PrivacySearchInput
+	if !decode(w, r, &in) {
+		return
+	}
+	out, err := s.SearchPersonalData(r.Context(), bearer(r), in)
+	respond(w, out, err)
+}
+
+func (s *Service) coreHTTPPostV1PrivacyErase(w http.ResponseWriter, r *http.Request) {
+	var in PrivacyEraseInput
+	if !decode(w, r, &in) {
+		return
+	}
+	out, err := s.ErasePersonalData(r.Context(), bearer(r), in)
+	respond(w, out, err)
 }
 
 func (s *Service) coreHTTPPostV1PrivacyDeletions(w http.ResponseWriter, r *http.Request) {

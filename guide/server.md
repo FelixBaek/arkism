@@ -883,6 +883,22 @@ wiki. What a person approves and how is described in
     is held in memory with its decoded file, so a small server should set
     `MEMORY_FILE_MAX_BYTES=4194304` to keep the old limit. The desktop app no
     longer stops files above 4 MB itself; the server's limit decides.
+26. **Erase personal data.** Under 설정 › 데이터와 개인정보 a person enters a
+    name or an address and sees, by kind, how many records of the space say it,
+    in any letter case: memories, candidates and their sources, uploaded
+    documents, rules, digests, observations, lessons, wiki pages, kept
+    conversations, saved work, agent runs, names and past searches. They choose
+    the kinds to erase. A memory goes together with its sources and what else
+    came from them, a conversation or a document as a whole. Skills, knowledge,
+    crew work, settings and wiki folders are counted but must be changed where
+    they are. Original attachments, code outlines, accounts and keys, backups
+    and the conversation files on each computer are not searched.
+    An administrator of the space (`--users '*'`) finds everyone's records,
+    anyone else the shared ones and their own. API: `POST /v1/privacy/search`
+    names the records and hands over a cursor, `POST /v1/privacy/erase` takes at
+    most 100 of them, looks at each once more and says which ones it left and
+    why (`privacy_search: true` in `/v1/capabilities`). Both need a person with
+    `delete:sources`; a store its account may not read is named in `denied`.
 
 ### Extraction labels and opt-ins
 

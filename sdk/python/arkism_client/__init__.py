@@ -2255,3 +2255,11 @@ class ArkismClient(BaseClient):
     def post_v1_skill_versions_id_check(self, id, body=None):
         """POST /v1/skill_versions/{id}/check — Confirm a version's check, as the evaluation an approval needs"""
         return self.request("POST", f"/v1/skill_versions/{urllib.parse.quote(id, safe='')}/check", None, body)
+
+    def post_v1_privacy_search(self, body=None):
+        """POST /v1/privacy/search — Find the records of a space that say a phrase"""
+        return self.request("POST", "/v1/privacy/search", None, body)
+
+    def post_v1_privacy_erase(self, body=None):
+        """POST /v1/privacy/erase — Erase records a personal data search found"""
+        return self.request("POST", "/v1/privacy/erase", None, body)

@@ -36,13 +36,6 @@ func (e *userScopeEnv) grants(t *testing.T, space Scope) map[string]int {
 	return out
 }
 
-func (e *userScopeEnv) grant(t *testing.T, space Scope, id, role, token string, actions ...string) {
-	t.Helper()
-	if err := e.admin.ProvisionPrincipal(testCtx, PrincipalGrant{PrincipalID: id, OrganizationID: space.WorkspaceID, ProjectID: space.ProjectID, Role: role, Token: token, Actions: actions}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func (e *userScopeEnv) renameSpace(t *testing.T, token string, from Scope, to string, execute bool) (SpaceRenameReport, int) {
 	t.Helper()
 	var report SpaceRenameReport
@@ -298,11 +291,6 @@ func newBoundSpace(t *testing.T, e *userScopeEnv) boundSpace {
 	b.unsourced = e.remember(t, e.owner, e.owner, own, "The quokka build needs the long timeout")
 	must(e.svc.Delete(ctx, e.owner, "sources", b.unsourced.Sources[0].SourceID, ChangeInput{Scope: own, ExpectedRevision: 1}))
 	return b
-}
-
-func ownersScope(space Scope) Scope {
-	space.UserID = "team:owner"
-	return space
 }
 
 func (b boundSpace) chunk(scope Scope) SessionArchiveChunkInput {

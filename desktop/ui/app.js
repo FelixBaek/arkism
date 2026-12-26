@@ -13,6 +13,7 @@ import { createServerWatch } from "./modules/serverWatch.mjs";
 import { createCollectionPaging, serverCount } from "./modules/collectionPaging.mjs";
 import { createVirtualList } from "./modules/virtualList.mjs";
 import { createAppState } from "./modules/state.mjs";
+import { recordScope } from "./modules/recordLevels.mjs";
 import { createCrew } from "./crew.js";
 import { readSSH } from "./modules/storage.mjs";
 import { createAppApi, loadFailure } from "./modules/appApi.mjs";
@@ -2275,7 +2276,7 @@ export function startApp() {
   const memoryTime = window.ArkismMemoryTime({ state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });
   const inject = window.ArkismInject({ state, el, button, request: appApi.request, query: appApi.query, section, facts, projects: () => knownProjects(state.data.memories) });
   const originals = window.ArkismOriginals({ state, $, el, icon, button, request: appApi.request, detailShell, openDetail, ago });
-  const privacy = window.ArkismPrivacy({ state, el, button, request: appApi.request, query: appApi.query, notice, section, afterChange: async () => { await memoryList.reloadMemories(); renderDetail(); } });
+  const privacy = window.ArkismPrivacy({ state, el, button, request: appApi.request, query: appApi.query, notice, section, recordScope, afterChange: async () => { await memoryList.reloadMemories(); renderDetail(); } });
   const knowledge = window.ArkismKnowledge({ go, openMemory, openDetail, remoteCollection, virtualList, state, $, el, button, icon, render, request: appApi.request, query: appApi.query, ago, detailShell, headExtras, confirmPop: toolViews.confirmPop, saveFile, fileSize }); // TOOLS › 지식 (knowledge.js)
   const overview = window.ArkismOverview({ remoteCollection, state, el, button, request: appApi.request, query: appApi.query, ago, go, saveFile, reload: loadAll }); // two windows: 분석, 세션 기록 (overview.js)
   // TOOLS › 관리: what to look after, from the lists already loaded (skill use counts, update offers, apply requests).

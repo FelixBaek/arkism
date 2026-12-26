@@ -6962,7 +6962,7 @@
     "/v1/capabilities": {
       "get": {
         "summary": "Advisory UI capability probe (screen visibility)",
-        "description": "Probes the same policy path as every other request for the UI action catalog (read:sources, read:memories, read:artifacts, review:memory_candidates, transition:memory_candidates, write:memory_candidates, transition:memories, delete:memories, delete:sources, delete:spaces, search:memories, context:read) within one exact scope. The answer is advisory: every real action is still authorized at request time and can still be refused. An action the token does not hold is false; a token that holds none of them is refused with 403. Actions the service refuses for non-human principals are reported false regardless of policy allowance. Any provider failure fails the whole answer with 503 (fail-closed); the response never carries a partial allow list. Identity (principal_id, role) is included only from verified decisions. assist_request_lookup=true advertises optional client request IDs and own completed-receipt lookup; it grants no action. record_levels=true advertises the levels option of the memory, review and usage lists. One connect runs the probe once; repeated connects repeat the probes.",
+        "description": "Probes the same policy path as every other request for the UI action catalog (read:sources, read:memories, read:artifacts, review:memory_candidates, transition:memory_candidates, write:memory_candidates, transition:memories, delete:memories, delete:sources, delete:spaces, search:memories, context:read) within one exact scope. The answer is advisory: every real action is still authorized at request time and can still be refused. An action the token does not hold is false; a token that holds none of them is refused with 403. Actions the service refuses for non-human principals are reported false regardless of policy allowance. Any provider failure fails the whole answer with 503 (fail-closed); the response never carries a partial allow list. Identity (principal_id, role) is included only from verified decisions. assist_request_lookup=true advertises optional client request IDs and own completed-receipt lookup; it grants no action. record_levels=true advertises the levels option of the memory, review and usage lists. privacy_search=true advertises POST /v1/privacy/search and POST /v1/privacy/erase. One connect runs the probe once; repeated connects repeat the probes.",
         "parameters": [
           { "name": "workspace_id", "in": "query", "required": true, "schema": { "type": "string" } },
           { "name": "project_id", "in": "query", "required": true, "schema": { "type": "string" } },
@@ -56538,6 +56538,388 @@
           }
         }
       }
+    },
+    "/v1/privacy/search": {
+      "post": {
+        "operationId": "post_v1_privacy_search",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Find the records of a space that say a phrase",
+        "description": "Human only, with delete:sources. Looks for a name, a mail address or another phrase in every store of the project that holds words, kept conversations included, in any letter case, and names the records, never their text. It reads the level everyone in the project shares and the caller's own levels (covers=own), or every person's when the caller may act for every user (covers=everyone). One answer looks at a bounded part, so it may hold no items: ask again with next_cursor until it is absent. Not searched: audit entries, usage counts, the bytes of kept files, the code index, accounts and keys, backups, and what other computers keep. Inside a kept conversation a Latin word or number of up to four characters is found only where it stands alone. Supported when capabilities.privacy_search is true.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponsePrivacySearchOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/WireRequestPrivacySearchInput"
+                      },
+                      {
+                        "required": [
+                          "scope",
+                          "q"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "q": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 256
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/privacy/erase": {
+      "post": {
+        "operationId": "post_v1_privacy_erase",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Erase records a personal data search found",
+        "description": "Human only, with delete:sources and the right to delete each kind. Takes records that POST /v1/privacy/search marked as erasable, each with the level the search named (user_id, agent_id). Everything made from the same sources goes with a source, a memory or a candidate, the kept conversation goes with its session, and an uploaded document with all its uploads. Those records are out of use at once and a privacy deletion ends in the background: read each of deletions with GET /v1/privacy/deletions/{id} at its level. A record that no longer says q is left as it is. failed names what could not be erased and why, such as revision_conflict for a record on legal hold; the others are erased all the same. Supported when capabilities.privacy_search is true.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponsePrivacyEraseOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/WireRequestPrivacyEraseInput"
+                      },
+                      {
+                        "required": [
+                          "scope",
+                          "q",
+                          "items"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "q": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 256
+                      },
+                      "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -58111,6 +58493,10 @@
           "advisory": {"type": "boolean"},
           "assist_request_lookup": {"type": "boolean", "description": "Optional protocol support flag, not authorization; older servers omit it."},
           "record_levels": {
+            "type": "boolean",
+            "description": "Optional protocol support flag, not authorization; older servers omit it."
+          },
+          "privacy_search": {
             "type": "boolean",
             "description": "Optional protocol support flag, not authorization; older servers omit it."
           }
@@ -96557,6 +96943,278 @@
         "additionalProperties": false,
         "x-go-type": "memory.UnsplashUseInput",
         "x-go-source": "internal/memory/unsplash.go"
+      },
+      "WireResponsePrivacySearchOutput": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponsePrivacyFinding"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "store": {
+            "type": "string",
+            "description": "where the next answer goes on"
+          },
+          "covers": {
+            "type": "string",
+            "description": "own or everyone"
+          },
+          "erasing": {
+            "type": "integer",
+            "description": "records that say the phrase and are out of use until their erasure ends"
+          },
+          "unreadable": {
+            "type": "integer",
+            "description": "records this server cannot open: sealed with a key it lacks, or damaged"
+          },
+          "denied": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stores that hold something the caller may not read"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "covers",
+          "erasing",
+          "unreadable",
+          "denied"
+        ],
+        "x-go-type": "memory.PrivacySearchOutput",
+        "x-go-source": "internal/memory/privacy_search.go"
+      },
+      "WireResponsePrivacyFinding": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "erasable": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "id",
+          "erasable"
+        ],
+        "x-go-type": "memory.PrivacyFinding",
+        "x-go-source": "internal/memory/privacy_search.go",
+        "description": "PrivacyFinding is a record that says the phrase. Erasable: POST /v1/privacy/erase takes it; the others are changed or\ndeleted where they are kept."
+      },
+      "WireResponsePrivacyRecord": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "id"
+        ],
+        "x-go-type": "memory.PrivacyRecord",
+        "x-go-source": "internal/memory/privacy_search.go",
+        "description": "PrivacyRecord names one record and the level it is kept at."
+      },
+      "WireRequestPrivacySearchInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireRequestScope"
+          },
+          "q": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.PrivacySearchInput",
+        "x-go-source": "internal/memory/privacy_search.go"
+      },
+      "WireResponsePrivacyEraseOutput": {
+        "type": "object",
+        "properties": {
+          "erased": {
+            "type": "integer",
+            "description": "records that are gone, go in the background, or no longer said the phrase"
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponsePrivacyErasure"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponsePrivacyEraseFailure"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "erased",
+          "deletions",
+          "failed"
+        ],
+        "x-go-type": "memory.PrivacyEraseOutput",
+        "x-go-source": "internal/memory/privacy_erase.go"
+      },
+      "WireResponsePrivacyErasure": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "x-go-type": "memory.PrivacyErasure",
+        "x-go-source": "internal/memory/privacy_erase.go",
+        "description": "PrivacyErasure is a deletion the server ends in the background; GET /v1/privacy/deletions/{id} at this level says how\nfar it is."
+      },
+      "WireResponsePrivacyEraseFailure": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "id",
+          "code"
+        ],
+        "x-go-type": "memory.PrivacyEraseFailure",
+        "x-go-source": "internal/memory/privacy_erase.go"
+      },
+      "WireRequestPrivacyEraseInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireRequestScope"
+          },
+          "q": {
+            "type": "string"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireRequestPrivacyRecord"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.PrivacyEraseInput",
+        "x-go-source": "internal/memory/privacy_erase.go"
+      },
+      "WireRequestPrivacyRecord": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.PrivacyRecord",
+        "x-go-source": "internal/memory/privacy_search.go",
+        "description": "PrivacyRecord names one record and the level it is kept at."
       }
     },
     "headers": {

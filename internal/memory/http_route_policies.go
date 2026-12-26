@@ -320,6 +320,8 @@ var httpRoutePolicies = map[string]routePolicy{
 	"POST /v1/privacy/deletions/{id}/hold":                 {action: "hold:privacy_deletion", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
 	"POST /v1/privacy/deletions/{id}/hold/release":         {action: "release:legal_hold", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
 	"POST /v1/privacy/deletions/{id}/runtime-receipt":      {action: "purge:runtime", scope: routeJSON, limit: 256 << 10},
+	"POST /v1/privacy/erase":                               {action: "delete:sources", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
+	"POST /v1/privacy/search":                              {action: "delete:sources", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
 	"POST /v1/prompts":                                     {action: "write:prompts", scope: routeJSON, limit: maxPromptBody},
 	"POST /v1/prompts/{id}":                                {action: "write:prompts", scope: routeJSON, limit: maxPromptBody},
 	"POST /v1/prompts/{id}/restore":                        {action: "write:prompts", scope: routeJSON, limit: 256 << 10},
