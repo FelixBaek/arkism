@@ -197,11 +197,20 @@ func (s *Service) newInstantDreamer(token string, scope Scope, who Decision, can
 // request identity and bound to the service's database session.
 func (s *Service) instantDreamer(ctx context.Context, token string, scope Scope, actor Decision, cand Record) (context.Context, *dreamer, bool) {
 	d := s.newInstantDreamer(token, scope, actor, cand)
-	// An agent's approval adopts no standing rule (ruleDirective), so a rule is left to the service.
-	if (ruleOf(cand) == "" || actor.Role != roleAgent) && (&reconciler{d: d, actor: actor, cand: cand}).permitted(ctx) {
+	// Only a person's own approval or the service's adopts a standing rule (ruleDirective).
+	if (ruleOf(cand) == "" || actor.Role == roleHuman) && (&reconciler{d: d, actor: actor, cand: cand}).permitted(ctx) {
 		return ctx, d, true
 	}
-	if s.ActivationToken == "" || s.ActivationToken == token || cand.CreatedBy != actor.PrincipalID {
+	if cand.CreatedBy != actor.PrincipalID {
+		return ctx, nil, false
+	}
+	return s.serviceDreamer(ctx, token, scope, actor, cand)
+}
+
+// serviceDreamer is the run of the service principal (ActivationToken) for a claim of actor, who may
+// write candidates here.
+func (s *Service) serviceDreamer(ctx context.Context, token string, scope Scope, actor Decision, cand Record) (context.Context, *dreamer, bool) {
+	if s.ActivationToken == "" || s.ActivationToken == token {
 		return ctx, nil, false
 	}
 	if who, err := s.authorize(ctx, token, "write:memory_candidates", scope, "", ""); err != nil || who.PrincipalID != actor.PrincipalID {
@@ -213,7 +222,7 @@ func (s *Service) instantDreamer(ctx context.Context, token string, scope Scope,
 		return ctx, nil, false
 	}
 	svcCtx = context.WithValue(bindRequestActor(svcCtx, who), dreamRunKey{}, instantRunID(cand.ID))
-	d = s.newInstantDreamer(s.ActivationToken, scope, who, cand)
+	d := s.newInstantDreamer(s.ActivationToken, scope, who, cand)
 	if !(&reconciler{d: d, actor: who, cand: cand}).permitted(svcCtx) {
 		return ctx, nil, false
 	}
