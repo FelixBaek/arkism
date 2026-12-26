@@ -415,6 +415,9 @@ func featureErrorResponse(e error) (string, int) {
 	if errors.Is(e, ErrSkillIDTaken) {
 		return "skill_id_taken", http.StatusConflict
 	}
+	if errors.Is(e, ErrAgentHostOutdated) {
+		return "agent_host_outdated", http.StatusConflict
+	}
 	return connectorErrorResponse(e)
 }
 

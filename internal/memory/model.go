@@ -17,6 +17,8 @@ var (
 	ErrHandleTaken = fmt.Errorf("handle_taken: %w", ErrConflict)
 	// ErrSkillIDTaken: another space of this server holds the skill id; ids are unique in the whole database.
 	ErrSkillIDTaken = fmt.Errorf("skill_id_taken: %w", ErrConflict)
+	// ErrAgentHostOutdated: the computer with the agents runs an older Arkism that does not know the request.
+	ErrAgentHostOutdated = fmt.Errorf("agent_host_outdated: %w", ErrConflict)
 	// errDuplicateID is the store's own word for a row whose id exists already.
 	errDuplicateID = fmt.Errorf("duplicate id: %w", ErrConflict)
 	ErrInvalid     = errors.New("invalid_request")

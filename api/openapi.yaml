@@ -9616,7 +9616,7 @@
     "/v1/agent_tools/requests": {
       "post": {
         "summary": "Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)",
-        "description": "The host sync tool applies it with the agent's own CLI within a minute. A newer switch for the same thing replaces one still waiting. kind mcp_restart takes a server out of the agent's config and puts it back as it was, in one step. kind mcp_remove (agent shared, enabled false) forgets a server that is off for every agent, with the settings kept to switch it on again. kind mcp_add adds a server: command (a program and its arguments) or url (https); its key goes in secrets[{name, value}] (up to 8 headers with url, environment variables with command), which is accepted for this kind only, never stored, and shown afterwards as secret_names. kind mcp_login (claude_code or codex) starts an MCP OAuth sign-in: see /v1/agent_tools/requests/{id}/login. Server entries carry login{agent: needed} where a sign-in is missing.",
+        "description": "The host sync tool applies it with the agent's own CLI within a minute. A newer switch for the same thing replaces one still waiting. kind mcp_restart takes a server out of the agent's config and puts it back as it was, in one step. kind mcp_remove (agent shared, enabled false) forgets a server that is off for every agent, with the settings kept to switch it on again. Both answer 409 agent_host_outdated when the reporting host is too old to know them. kind mcp_add adds a server: command (a program and its arguments) or url (https); its key goes in secrets[{name, value}] (up to 8 headers with url, environment variables with command), which is accepted for this kind only, never stored, and shown afterwards as secret_names. kind mcp_login (claude_code or codex) starts an MCP OAuth sign-in: see /v1/agent_tools/requests/{id}/login. Server entries carry login{agent: needed} where a sign-in is missing.",
         "responses": {"200": {"description": "Updated document"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -62871,6 +62871,7 @@
               "invalid_model_output",
               "handle_taken",
               "skill_id_taken",
+              "agent_host_outdated",
               "model_budget_exceeded",
               "rate_limited",
               "unsupported_encoding",

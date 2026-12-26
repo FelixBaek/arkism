@@ -45,7 +45,7 @@ func TestAgentToolSwitchesFlowThroughTheHostReport(t *testing.T) {
 func TestServerRestartIsOneRequestOfAPerson(t *testing.T) {
 	f := newFixture(t)
 	notes := AgentToolEntry{Name: "notes", Transport: "stdio", Target: "python3", Agents: map[string]string{"claude_code": "on", "gemini": "on"}}
-	if _, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: []AgentToolEntry{notes}}); err != nil {
+	if _, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: []AgentToolEntry{notes}, ServerChecks: []AgentServerCheck{}}); err != nil {
 		t.Fatal(err)
 	}
 	ask := func(token, agent, kind, name string) (Record, error) {
@@ -106,7 +106,7 @@ func TestOnlySwitchesInstallsAndRemovalsAreCounted(t *testing.T) {
 func TestServerRemovalIsOneRequestOfAPerson(t *testing.T) {
 	f := newFixture(t)
 	typo := AgentToolEntry{Name: "typo", Transport: "stdio", Target: "python3", Agents: map[string]string{"claude_code": "off"}}
-	if _, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: []AgentToolEntry{typo}}); err != nil {
+	if _, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: []AgentToolEntry{typo}, ServerChecks: []AgentServerCheck{}}); err != nil {
 		t.Fatal(err)
 	}
 	ask := func(token string, in AgentToolSwitch) (Record, error) {
@@ -127,6 +127,36 @@ func TestServerRemovalIsOneRequestOfAPerson(t *testing.T) {
 	got, err := ask(f.human, AgentToolSwitch{Agent: "shared", Name: "typo"})
 	if err != nil || len(got.AgentTools.Requests) != 1 || got.AgentTools.Requests[0].Kind != "mcp_remove" {
 		t.Fatal(got.AgentTools, err)
+	}
+}
+
+// A host from before the restart and the removal takes the first for a switch that is on already and reports success,
+// and refuses the second with words that do not fit. The server says that it is too old instead.
+func TestAnOlderHostIsNotAskedToRestartOrRemove(t *testing.T) {
+	f := newFixture(t)
+	notes := AgentToolEntry{Name: "notes", Transport: "stdio", Target: "python3", Agents: map[string]string{"claude_code": "on"}}
+	ask := func(agent, kind string, on bool) error {
+		_, err := f.svc.RequestAgentTool(testCtx, f.human, AgentToolSwitch{Scope: scopeA, Agent: agent, Kind: kind, Name: "notes", Enabled: on})
+		return err
+	}
+	for _, body := range []string{`{}`, `{"server_checks":[]}`} { // as the two hosts send it when no server was asked
+		report := AgentToolsReport{}
+		if err := json.Unmarshal([]byte(body), &report); err != nil {
+			t.Fatal(err)
+		}
+		report.Scope, report.Servers = scopeA, []AgentToolEntry{notes}
+		if _, err := f.svc.ReportAgentTools(testCtx, f.human, report); err != nil {
+			t.Fatal(err)
+		}
+		for kind, err := range map[string]error{"mcp_restart": ask("claude_code", "mcp_restart", true), "mcp_remove": ask("shared", "mcp_remove", false)} {
+			code, status := errorResponse(err)
+			if old := body == `{}`; old && (code != "agent_host_outdated" || status != 409) || !old && err != nil {
+				t.Fatal(body, kind, err)
+			}
+		}
+		if err := ask("claude_code", "mcp", false); err != nil {
+			t.Fatal("the switch every host knows", err)
+		}
 	}
 }
 
