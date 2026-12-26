@@ -1,7 +1,9 @@
 package capture
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,10 +40,17 @@ func TestEndpointExtractionFallsBackOnlyWhenNamed(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv("ARKISM_REVIEW_FALLBACK_MODEL", c.set)
+			oldState := capState
+			capState = t.TempDir()
+			t.Cleanup(func() { capState = oldState })
 			asked := answers(t, c.limited)
 			_, err := privateModel("s", "u", c.model, time.Second, "{}", "claims")
 			if (err != nil) != c.fails || !slices.Equal(*asked, c.want) {
 				t.Fatalf("err %v, asked %v, want %v", err, *asked, c.want)
+			}
+			logged, _ := os.ReadFile(metricsFile())
+			if stood := strings.Contains(string(logged), `"model_stand_in"`); stood != (len(c.want) == 2) {
+				t.Fatalf("stand-in logged: %v\n%s", stood, logged)
 			}
 			if c.fails && !captureOutage(err) {
 				t.Fatalf("%v must wait without spending an attempt", err)

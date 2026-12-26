@@ -90,6 +90,8 @@ func privateModelOr(system, user, model, fallback string, timeout time.Duration,
 		said := err
 		if out, err = llm(system, user, def, timeout, schema, key); captureOutage(said) && captureOutage(err) {
 			err = said // neither can answer now: what keeps the model the person picked is what they need to know
+		} else if err == nil {
+			metric(kv("event", "model_stand_in"), kv("model", def), kv("error", errorCode(said))) // who answered, and why
 		}
 	}
 	if policyErr := privateCapturePolicy("model_capture_policy_wait", policyPaths...); policyErr != nil {
