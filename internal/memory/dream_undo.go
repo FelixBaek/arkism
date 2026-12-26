@@ -162,6 +162,13 @@ func undoDreamChange(ctx context.Context, tx Tx, scope Scope, runID string, i in
 	if err = tx.Replace(ctx, colJobs, run, prev); err != nil {
 		return err
 	}
+	code := c.Op
+	if run.DreamRun.Trigger == instantTrigger {
+		code = instantTrigger
+	}
+	if err = recordDecision(ctx, tx, scope, principal, "dreaming_undone", runID, code, ""); err != nil {
+		return err
+	}
 	return audit(ctx, tx, scope, principal, "dream:undo", runID+"#"+strconv.Itoa(i))
 }
 

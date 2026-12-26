@@ -122,6 +122,7 @@ func TestPostgresSpaceClearMemories(t *testing.T) {
 	}
 	put(colMemories, Record{ID: "lesson-1", Kind: "lesson", Status: statusActive, Text: "retry once"})
 	put(colMemories, Record{ID: "decision-1", Kind: "decision", Status: statusActive, Text: "use tabs"})
+	put(colMemories, Record{ID: "decision-2", Kind: "decision", Status: "rejected", Text: "use both"})
 	put(colObservations, Record{ID: "obs-1", Kind: "observation", Status: statusActive, Text: "likes tabs"})
 	put(colMentalModels, Record{ID: "model-1", Kind: "mental_model", Status: statusActive, Text: "style"})
 	put(colJobs, Record{ID: "embed-1", Kind: "embedding", Status: JobStatusPending, Target: &Ref{Collection: colMemories, ID: "lesson-1"}})
@@ -133,8 +134,13 @@ func TestPostgresSpaceClearMemories(t *testing.T) {
 		t.Fatalf("clear by kind removed another kind: %v", err)
 	}
 	all, err := f.svc.ClearSpaceMemories(testCtx, f.human, scopeA, scopeA.ProjectID, "")
-	if err != nil || all.Deleted[colMemories] != 1 || all.Deleted[colObservations] != 1 {
+	if err != nil || all.Deleted[colMemories] != 2 || all.Deleted[colObservations] != 1 {
 		t.Fatalf("clear all %+v %v", all, err)
+	}
+	// One count for each memory that was in use; decision-2 had been deleted before.
+	counts, err := p.DecisionDailyCounts(testCtx, scopeA, time.Now().UTC().AddDate(0, 0, -1))
+	if err != nil || len(counts) != 1 || counts[0].Kind != decisionKindPrefix+"memory_deleted" || counts[0].ReasonCode != "cleared" || counts[0].Count != 2 {
+		t.Fatalf("counted %+v %v", counts, err)
 	}
 	if _, err = p.Get(testCtx, colMentalModels, scopeA, "model-1"); err != nil {
 		t.Fatalf("clear removed a mental model: %v", err)

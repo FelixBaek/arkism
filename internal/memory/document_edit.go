@@ -524,7 +524,7 @@ func (s *Service) rejectDocumentCandidates(ctx context.Context, token string, sc
 		case "approved":
 			out.Kept++
 		case "candidate":
-			_, err = s.ReviewCandidate(ctx, token, cid, CandidateReviewInput{Scope: scope, ExpectedRevision: cand.Revision, Action: "reject", Reason: "document deleted"})
+			_, err = s.ReviewCandidate(ctx, token, cid, CandidateReviewInput{Scope: scope, ExpectedRevision: cand.Revision, Action: "reject", Reason: "document deleted", counted: countedAutomatic})
 			if err == nil {
 				out.Rejected++
 			} else if !errors.Is(err, ErrConflict) {

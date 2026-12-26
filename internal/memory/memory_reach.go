@@ -140,11 +140,17 @@ func editLiveMemoryTx(ctx context.Context, tx Tx, scope Scope, id string, expect
 	if e = tx.Replace(ctx, colMemories, r, prev); e != nil {
 		return Record{}, e
 	}
+	if e = editDecision(ctx, tx, scope, principal, id, liveEditCodes[auditAction]); e != nil {
+		return Record{}, e
+	}
 	if e = audit(ctx, tx, scope, principal, auditAction, id); e != nil {
 		return Record{}, e
 	}
 	return r, queueMemoryEvent(ctx, tx, EventMemoryUpdated, colMemories, r)
 }
+
+// liveEditCodes name in the decision counts what an editLiveMemory call changed.
+var liveEditCodes = map[string]string{"set_reach:memories": "reach", "set_tags:memories": "tags", "rename_tag:memories": "tags"}
 
 var errMemoryUnchanged = errors.New("memory_unchanged")
 

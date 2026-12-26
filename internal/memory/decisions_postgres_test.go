@@ -126,3 +126,23 @@ func TestSchemaMigrationDecisionDailyCountsFromRelease4(t *testing.T) {
 		t.Fatal("a non-decision audit row was counted", again)
 	}
 }
+
+// Deletes, edits and automatic saves are counted from this release on; the summary says from which day.
+func TestPostgresDecisionsDetailedSince(t *testing.T) {
+	p := isolatedPostgres(t)
+	ctx := context.Background()
+	scope := Scope{WorkspaceID: "w", ProjectID: "p"}
+	now := time.Now().UTC()
+	pgDecision(t, p, scope, "candidate_approve", "", now.AddDate(0, 0, -30)) // an older server's
+	pgDecision(t, p, scope, "candidate_expired", "automatic", now.AddDate(0, 0, -30))
+	pgDecision(t, p, Scope{WorkspaceID: "w", ProjectID: "other"}, "memory_deleted", "", now.AddDate(0, 0, -20))
+	if since, err := p.DecisionsDetailedSince(ctx, scope); err != nil || !since.IsZero() {
+		t.Fatal("no detailed count yet", since, err)
+	}
+	pgDecision(t, p, scope, "memory_edited", "text", now.AddDate(0, 0, -2))
+	pgDecision(t, p, scope, "candidate_approve", "automatic", now.AddDate(0, 0, -3))
+	since, err := p.DecisionsDetailedSince(ctx, scope)
+	if err != nil || since.Format(time.DateOnly) != now.AddDate(0, 0, -3).Format(time.DateOnly) {
+		t.Fatal(since, err)
+	}
+}

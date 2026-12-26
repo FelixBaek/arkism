@@ -719,9 +719,10 @@ func TestCandidateApprovalIsAHumanGateAndInsertsTheMemory(t *testing.T) {
 	if len(jobs) != 1 || jobs[0].Status != JobStatusPending || jobs[0].Target.ID != cand.ID {
 		t.Fatalf("jobs = %+v, want one pending embedding job", jobs)
 	}
-	if audits := f.repo.rows("audit_events"); len(audits) != 5 {
-		t.Fatalf("audit rows = %d, want two creates, two transitions and one read", len(audits))
+	if audits := f.repo.rows("audit_events"); len(audits) != 6 {
+		t.Fatalf("audit rows = %d, want two creates, two transitions, one read and the counted approval", len(audits))
 	}
+	requireDecision(t, f.repo, "candidate_approve", "")
 }
 
 func TestAuditFailureRollsBackTheWholeWrite(t *testing.T) {

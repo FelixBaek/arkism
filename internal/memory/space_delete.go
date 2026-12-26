@@ -65,6 +65,7 @@ type spaceEraser interface {
 type spaceClear struct {
 	Collections []string
 	Kind        string
+	inUse       int64 // set by EraseSpace: the removed memories that were still in use
 }
 
 var spaceClearCollections = []string{colMemories, "memory_candidates", colObservations, colMemoryRelations}
@@ -174,6 +175,11 @@ func (s *Service) eraseSpace(ctx context.Context, d Decision, scope Scope, only 
 			return err
 		}
 		report.Deleted = counts
+		for i := int64(0); only != nil && i < only.inUse; i++ { // a bulk delete counts each memory
+			if err = recordDecision(ctx, tx, scope, d.PrincipalID, "memory_deleted", scope.ProjectID, "cleared", ""); err != nil {
+				return err
+			}
+		}
 		return audit(ctx, tx, scope, d.PrincipalID, action, scope.ProjectID)
 	})
 	if err != nil {

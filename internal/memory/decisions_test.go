@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,17 @@ func (f *fakeRepo) DecisionDailyCounts(_ context.Context, scope Scope, from time
 		out = append(out, DecisionCount{Day: day, Kind: r.Kind, ReasonCode: r.Audit.ReasonCode, Count: 1})
 	}
 	return out, nil
+}
+
+func (f *fakeRepo) DecisionsDetailedSince(_ context.Context, scope Scope) (time.Time, error) {
+	var first time.Time
+	for _, r := range f.rows("audit_events") {
+		if r.Scope.WorkspaceID == scope.WorkspaceID && r.Scope.ProjectID == scope.ProjectID && (first.IsZero() || r.UpdatedAt.Before(first)) &&
+			(slices.Contains(detailedDecisionKinds, r.Kind) || slices.Contains(reviewDecisionKinds, r.Kind) && r.Audit.ReasonCode != "") {
+			first = r.UpdatedAt
+		}
+	}
+	return first, nil
 }
 
 // decisionsOf returns the audit metadata of every counted decision of one kind.

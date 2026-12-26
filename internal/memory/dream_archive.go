@@ -231,6 +231,9 @@ func (d *dreamer) archiveOne(ctx context.Context, a ArchiveCandidate, now time.T
 		if err = tx.Replace(ctx, colMemories, cur, a.revision); err != nil {
 			return err
 		}
+		if err = recordDecision(ctx, tx, d.scope, d.principal, "memory_archived", a.ID, countedAutomatic, ""); err != nil {
+			return err
+		}
 		if err = audit(ctx, tx, d.scope, d.principal, "dream:archive:memories", a.ID); err != nil {
 			return err
 		}

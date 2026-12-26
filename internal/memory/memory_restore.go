@@ -59,6 +59,9 @@ func (s *Service) RestoreMemory(ctx context.Context, token, id string, in Memory
 		if err = reinstateRule(ctx, tx, r, actor); err != nil {
 			return err
 		}
+		if err = recordDecision(ctx, tx, in.Scope, actor.PrincipalID, "memory_restored", id, "", ""); err != nil {
+			return err
+		}
 		if err = audit(ctx, tx, in.Scope, actor.PrincipalID, "transition:memories:restored", id); err != nil {
 			return err
 		}

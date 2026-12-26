@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -438,7 +439,7 @@ func decideInTx(ctx context.Context, tx Tx, scope Scope, seen Record, mark *Conf
 	} else if err := changeMemories(ctx, tx, scope, seen, mark, principal, role); err != nil {
 		return Record{}, err
 	}
-	return closeMaintenanceTx(ctx, tx, scope, seen, status, decision, principal)
+	return closeMaintenanceTx(ctx, tx, scope, seen, status, decision, principal, role)
 }
 
 // changeMemories supersedes one memory (mark set) or, for dismiss, only checks
@@ -499,7 +500,7 @@ func supersedeInTx(ctx context.Context, tx Tx, mark ConflictInput, principal, ro
 	marked, err := applyConflictAs(ctx, tx, mark, principal, role, -1)
 	if err == nil {
 		resolve := ConflictInput{Scope: mark.Scope, Memories: marked.Relation.Relations, Action: "resolve", Reason: mark.Reason,
-			ConflictID: marked.Relation.ID, ExpectedRevision: marked.Relation.Revision, Resolution: resolution}
+			ConflictID: marked.Relation.ID, ExpectedRevision: marked.Relation.Revision, Resolution: resolution, within: true}
 		_, err = applyConflictAs(ctx, tx, resolve, principal, role, resolutionWinner[resolution])
 	}
 	if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
@@ -512,13 +513,13 @@ func (s *Service) closeMaintenance(ctx context.Context, scope Scope, seen Record
 	var out Record
 	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
-		out, err = closeMaintenanceTx(ctx, tx, scope, seen, status, decision, principal)
+		out, err = closeMaintenanceTx(ctx, tx, scope, seen, status, decision, principal, roleHuman)
 		return err
 	})
 	return out, err
 }
 
-func closeMaintenanceTx(ctx context.Context, tx Tx, scope Scope, seen Record, status, decision, principal string) (Record, error) {
+func closeMaintenanceTx(ctx context.Context, tx Tx, scope Scope, seen Record, status, decision, principal, role string) (Record, error) {
 	r, err := tx.Get(ctx, colMaintenance, scope, seen.ID)
 	if err != nil {
 		return Record{}, err
@@ -534,9 +535,11 @@ func closeMaintenanceTx(ctx context.Context, tx Tx, scope Scope, seen Record, st
 	if err := tx.Replace(ctx, colMaintenance, r, prev); err != nil {
 		return Record{}, err
 	}
-	// The code is the proposal's own reason (same_meaning, ...), so a dismiss can be counted by what was proposed.
+	// The code is the proposal's own reason (same_meaning, ...), so a dismiss can be counted by what was proposed;
+	// a pair the dream settled itself is automatic.
 	if decision != "" {
-		if err := recordDecision(ctx, tx, scope, principal, "dreaming_"+decision, r.ID, p.Reason, ""); err != nil {
+		code := cmp.Or(decidedBy(Decision{Role: role}), p.Reason)
+		if err := recordDecision(ctx, tx, scope, principal, "dreaming_"+decision, r.ID, code, ""); err != nil {
 			return Record{}, err
 		}
 	}

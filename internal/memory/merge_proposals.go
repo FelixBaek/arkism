@@ -720,7 +720,7 @@ func (s *Service) mergeTargetsChanged(ctx context.Context, token string, scope S
 }
 
 func mergeReview(in MergeDecision, p MergeProposal, proposalID string) CandidateReviewInput {
-	review := CandidateReviewInput{Scope: in.Scope, ExpectedRevision: p.Candidate.Revision, Action: "approve"}
+	review := CandidateReviewInput{Scope: in.Scope, ExpectedRevision: p.Candidate.Revision, Action: "approve", counted: countedProposal}
 	switch {
 	case p.Action == "skip":
 		review.Action, review.Reason = "reject", "기억 병합 제안 "+proposalID+": 이미 있는 기억과 같음"
