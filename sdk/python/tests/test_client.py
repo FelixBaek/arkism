@@ -131,13 +131,13 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(str(caught.exception), "arkism api did not answer: timeout: no answer within 0.2 s")
 
     def test_waits_longer_than_the_server_unless_told_otherwise(self):
-        server, waits, send = self.serve([(200, {"text": "ok"}, None)]), [], urllib.request.urlopen
+        server, waits, send = self.serve([(200, {"text": "ok"}, None)]), [], urllib.request.OpenerDirector.open
 
-        def urlopen(req, timeout):
+        def urlopen(opener, req, timeout):
             waits.append(timeout)
-            return send(server.url + "/", timeout=timeout)  # what is sent does not matter here
+            return send(opener, server.url + "/", timeout=timeout)  # what is sent does not matter here
 
-        with unittest.mock.patch("urllib.request.urlopen", urlopen):
+        with unittest.mock.patch("urllib.request.OpenerDirector.open", urlopen):
             for client in (ArkismClient(server.url), ArkismClient(server.url, timeout=5)):
                 client.reflect(SCOPE, "why?")
                 client.request("GET", "/v1/ping")
@@ -153,6 +153,31 @@ class ClientTest(unittest.TestCase):
         self.assertGreaterEqual(waits[4], 60 + 15 + (80 << 20) / (16 << 10))
         self.assertTrue(60 + 15 + 64 <= waits[5] < 60 + 15 + 70, waits[5])
         self.assertEqual(waits[6:], [610, 610, None, 5])
+
+    def test_an_answer_before_the_whole_body_is_read(self):
+        """The server may turn a large body away in the middle and close; its answer counts, not the broken connection."""
+        busy = b'HTTP/1.1 503 Busy\r\nRetry-After: 1\r\nContent-Length: 34\r\nConnection: close\r\n\r\n{"code":"too_many_large_requests"}'
+        for replies, want in (([busy, b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}"], {"ok": True}),
+                              ([busy], (503, "too_many_large_requests")), ([b""], (0, "network_error"))):
+            with self.subTest(want=want), socket.create_server(("127.0.0.1", 0)) as listener:
+                waits = []
+
+                def serve():
+                    for reply in replies:
+                        conn = listener.accept()[0]
+                        with conn:
+                            conn.recv(1000)  # and most of the body is still on its way
+                            conn.sendall(reply)
+
+                server = threading.Thread(target=serve, daemon=True)
+                server.start()
+                client = ArkismClient("http://127.0.0.1:%d" % listener.getsockname()[1], retries=len(replies) - 1, sleep=waits.append)
+                try:
+                    got = client.request("POST", "/v1/files/memories", None, {"data": "a" * (32 << 20)})
+                except ArkismError as err:
+                    got = (err.status, err.body["code"])
+                server.join(10)
+                self.assertEqual((got, waits), (want, [1.0] * (len(replies) - 1)))
 
     def test_best_effort_logs_or_raises(self):
         client = ArkismClient(dead_url())

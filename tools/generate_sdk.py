@@ -176,7 +176,7 @@ TS_RUNTIME = '''export interface ClientOptions {
   fetch?: typeof fetch;
   /** Retry on 429 and 503 (on by default, see RetryOptions). */
   retry?: RetryOptions;
-  /** Longest wait for one whole answer, sending the request included; then the call fails with ArkismError status 0. By default longer than the server may take: @TIMEOUT_S@000 ms, @SPACE_TIMEOUT_S@000 ms to rename, import or download a space, and for a body over 240 KB @UPLOAD_IDLE_S@ s and 1 s for every 16 KB more. 0 waits without a limit. */
+  /** Longest wait for one whole answer, sending the request included; then the call fails with ArkismError status 0. By default longer than the server may take: @TIMEOUT_S@000 ms, @SPACE_TIMEOUT_S@000 ms to rename, import or download a space, and for a body over 240 KB @UPLOAD_IDLE_S@ s and 1 s for every 16 KB more. Node.js itself ends a fetch that gets no answer for 5 minutes, also while its body is still being sent; pass a fetch with a longer limit to rename a large space or to send a file that takes longer. 0 waits without a limit. */
   timeoutMs?: number;
 }
 
@@ -455,6 +455,33 @@ def _longest_wait(path, data):
     return (@SPACE_TIMEOUT_S@ if _SPACE_ROUTES.match(path) else @TIMEOUT_S@) + upload
 
 
+def _reads_early_answer(connection):
+    """connection, a class of http.client, but one that reads the answer of a server that stopped taking the body.
+    http.client only reports the broken connection then, which hides an answer such as 503 with Retry-After."""
+
+    class Connection(connection):
+        def send(self, data):
+            connected = self.sock is not None
+            try:
+                super().send(data)
+            except ConnectionError:
+                if not connected:
+                    raise
+
+    return Connection
+
+
+class _EarlyAnswer:
+    def do_open(self, http_class, req, **options):
+        return super().do_open(_reads_early_answer(http_class), req, **options)
+
+
+def _opener():
+    """What urllib.request.urlopen uses, with connections that read an early answer."""
+    kinds = [getattr(urllib.request, name) for name in ("HTTPHandler", "HTTPSHandler") if hasattr(urllib.request, name)]
+    return urllib.request.build_opener(*(type(kind.__name__, (_EarlyAnswer, kind), {}) for kind in kinds))
+
+
 def _clean_token(token):
     """The token without surrounding white space (a token file ends with a line break); one that
     cannot go into a header is refused without repeating it."""
@@ -542,6 +569,7 @@ class BaseClient:
         self.max_delay = max_delay
         self._sleep = sleep
         self.retry_unsafe = retry_unsafe
+        self._opener = _opener()
 
     def request(self, method, path, query=None, body=None, headers=None, form=None):
         """Any route, including ones newer than this client. form is a list of
@@ -580,7 +608,7 @@ class BaseClient:
         """One HTTP exchange: (status, Retry-After, decoded body); no answer becomes ArkismError status 0."""
         try:
             try:
-                res = urllib.request.urlopen(req, timeout=timeout)
+                res = self._opener.open(req, timeout=timeout)
             except urllib.error.HTTPError as err:
                 res = err  # a non-2xx answer, read like any other
             with res:
