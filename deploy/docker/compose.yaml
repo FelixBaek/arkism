@@ -11,7 +11,8 @@
 #
 # The API, the worker and the remote MCP share the embed service's network, so they reach the model
 # and the API on localhost: memoryd sends memory text over plain HTTP only to a loopback address, and
-# in public mode only loopback counts as local. Text never leaves the host.
+# in public mode only loopback counts as local. Text leaves the host only for a hosted model you set up
+# (SKILL_LLM_*).
 name: arkism
 x-embedding: &embedding
   MEMORY_EMBEDDER: ${ARKISM_EMBEDDER:-ollama}
@@ -27,6 +28,21 @@ x-embedding: &embedding
   MEMORY_CANDIDATE_DAILY_LIMIT: ${MEMORY_CANDIDATE_DAILY_LIMIT:-50}
   # Calls one space may make a day to a server model you set up (guide/server.md).
   MEMORY_MODEL_DAILY_LIMIT: ${MEMORY_MODEL_DAILY_LIMIT:-40}
+  # That model: a hosted one, or one the embed service below runs. Empty: none.
+  SKILL_LLM_PRESET: ${SKILL_LLM_PRESET:-}
+  SKILL_LLM_BASE_URL: ${SKILL_LLM_BASE_URL:-}
+  SKILL_LLM_ENDPOINT_URL: ${SKILL_LLM_ENDPOINT_URL:-}
+  SKILL_LLM_PROTOCOL: ${SKILL_LLM_PROTOCOL:-}
+  SKILL_LLM_MODEL: ${SKILL_LLM_MODEL:-}
+  SKILL_LLM_API_KEY: ${SKILL_LLM_API_KEY:-}
+  ARKISM_WIKI: ${ARKISM_WIKI:-}
+  # Google Drive, Notion and Gmail (guide/connectors.md).
+  ARKISM_CONNECTOR_REDIRECT_URL: ${ARKISM_CONNECTOR_REDIRECT_URL:-}
+  ARKISM_GOOGLE_CLIENT_ID: ${ARKISM_GOOGLE_CLIENT_ID:-}
+  ARKISM_GOOGLE_CLIENT_SECRET: ${ARKISM_GOOGLE_CLIENT_SECRET:-}
+  ARKISM_NOTION_CLIENT_ID: ${ARKISM_NOTION_CLIENT_ID:-}
+  ARKISM_NOTION_CLIENT_SECRET: ${ARKISM_NOTION_CLIENT_SECRET:-}
+  MEMORY_CONNECTOR_SYNC: ${MEMORY_CONNECTOR_SYNC:-}
   # The calendar of a space that sets no time zone ("yesterday", daily limits). Empty means Asia/Seoul.
   TZ: ${TZ:-}
 services:

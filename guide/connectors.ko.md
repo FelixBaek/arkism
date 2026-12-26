@@ -21,7 +21,7 @@
 
 | 이름 | 뜻 |
 |---|---|
-| `ARKISM_CONNECTOR_REDIRECT_URL` | 모든 앱에 등록하는 콜백 주소. 한 컴퓨터에서는 `http://localhost:8080/v1/connectors/oauth/callback`, 서버에서는 `https://arkism.example.com/v1/connectors/oauth/callback` 처럼 씁니다. 앱에 등록한 주소와 글자까지 같아야 합니다 |
+| `ARKISM_CONNECTOR_REDIRECT_URL` | 모든 앱에 등록하는 콜백 주소. 한 컴퓨터에서는 `http://localhost:8091/v1/connectors/oauth/callback`, 서버에서는 `https://arkism.example.com/v1/connectors/oauth/callback` 처럼 씁니다. 앱에 등록한 주소와 글자까지 같아야 합니다 |
 | `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET` | Google OAuth 클라이언트 (Google Drive와 Gmail이 함께 씀) |
 | `ARKISM_NOTION_CLIENT_ID`, `ARKISM_NOTION_CLIENT_SECRET` | Notion OAuth 클라이언트 |
 | `MEMORY_CONNECTOR_SYNC` | `on`이면 워커가 일정이 켜진 커넥터를 돌립니다. 때가 된 커넥터가 있는지 5분마다 봅니다. 기본은 꺼짐이고, 그때는 주인이 **지금 동기화**를 누를 때만 돕니다 |

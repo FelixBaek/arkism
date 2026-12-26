@@ -25,7 +25,7 @@ server, where Arkism is the provider.
 
 | Name | Meaning |
 |---|---|
-| `ARKISM_CONNECTOR_REDIRECT_URL` | The callback every provider app registers, for example `http://localhost:8080/v1/connectors/oauth/callback` on one machine or `https://arkism.example.com/v1/connectors/oauth/callback` on a server. It must match the app's registered redirect URI exactly |
+| `ARKISM_CONNECTOR_REDIRECT_URL` | The callback every provider app registers, for example `http://localhost:8091/v1/connectors/oauth/callback` on one machine or `https://arkism.example.com/v1/connectors/oauth/callback` on a server. It must match the app's registered redirect URI exactly |
 | `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET` | The Google OAuth client (Google Drive and Gmail share it) |
 | `ARKISM_NOTION_CLIENT_ID`, `ARKISM_NOTION_CLIENT_SECRET` | The Notion OAuth client |
 | `MEMORY_CONNECTOR_SYNC` | `on` lets the worker run scheduled connectors. It looks for due ones every five minutes. Off by default: without it connectors run only when the owner presses **Sync now** |
