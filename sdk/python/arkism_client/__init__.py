@@ -927,9 +927,9 @@ class ArkismClient(BaseClient):
         """POST /v1/discord/settings — Discord settings (human)"""
         return self.request("POST", "/v1/discord/settings", None, body)
 
-    def get_v1_discord_handoff(self):
+    def get_v1_discord_handoff(self, query=None):
         """GET /v1/discord/handoff — Host only (handoff:discord, human or service principals): every live bot, each token once, and settings"""
-        return self.request("GET", "/v1/discord/handoff", None, None)
+        return self.request("GET", "/v1/discord/handoff", query, None)
 
     def post_v1_discord_report(self, body=None):
         """POST /v1/discord/report — Host only (handoff:discord, human or service principals): a bot's state, guilds, channels, missing permissions and posted meeting seqs"""
