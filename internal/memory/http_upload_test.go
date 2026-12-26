@@ -188,3 +188,64 @@ func TestSlowUploadNeedsAKnownCaller(t *testing.T) {
 		}
 	}
 }
+
+// The whole time an upload may take follows from its size.
+func TestUploadLongestFollowsTheSize(t *testing.T) {
+	const limit = 45 * time.Second
+	for size, want := range map[int64]time.Duration{
+		100 * uploadRate:        uploadIdle + 100*time.Second + limit,
+		spaceStreamMaxBytes:     uploadIdle + spaceStreamMaxBytes/uploadRate*time.Second + limit,
+		spaceStreamMaxBytes + 1: uploadIdle + spaceStreamMaxBytes/uploadRate*time.Second + limit,
+		-1:                      uploadIdle + spaceStreamMaxBytes/uploadRate*time.Second + limit,
+	} {
+		if got := uploadLongest(size, limit); got != want {
+			t.Errorf("%d bytes: %s, want %s", size, got, want)
+		}
+	}
+}
+
+// A client that sends all of its body before it reads can do so after an early answer, which is whole at once.
+func TestUploadAnsweredEarlyCanBeSentToItsEnd(t *testing.T) {
+	busy := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { respondLargeBodiesBusy(w) })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { serveUpload(w, r, busy, uploadLimit) }))
+	defer srv.Close()
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(20 * uploadLimit))
+	const parts = 20
+	fmt.Fprintf(conn, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: %d\r\n\r\n", parts<<20)
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(body), "too_many_large_requests") || time.Since(started) > uploadDrop/2 {
+		t.Fatal(res.StatusCode, string(body), err, time.Since(started))
+	}
+	for i := range parts {
+		time.Sleep(uploadLimit / 10) // 2 s, longer than net/http keeps a connection it is about to close
+		if _, err := conn.Write(make([]byte, 1<<20)); err != nil {
+			t.Fatalf("part %d: %v", i, err)
+		}
+	}
+}
+
+// The reason that takes the place of an answer has its own length.
+func TestUploadReasonIsNotCutToTheAnswerItReplaces(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		respondLargeBodiesBusy(&uploadAnswer{ResponseWriter: w, body: &uploadBody{conn: http.NewResponseController(w), limit: uploadLimit, overdue: true}})
+	}))
+	defer srv.Close()
+	res, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if body, err := io.ReadAll(res.Body); err != nil || string(body) != requestTimeoutBody {
+		t.Fatal(string(body), err)
+	}
+}

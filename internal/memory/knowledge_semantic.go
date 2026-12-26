@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"slices"
 	"sort"
-	"syscall"
 	"time"
 )
 
@@ -72,7 +71,7 @@ func embedderFailureKind(err error) string {
 		if errors.As(err, &netErr) && netErr.Timeout() {
 			return "embedder_timeout"
 		}
-		if errors.Is(err, syscall.ECONNREFUSED) {
+		if ConnectionRefused(err) {
 			return "embedder_connect_failed"
 		}
 		return "embedder_unavailable"

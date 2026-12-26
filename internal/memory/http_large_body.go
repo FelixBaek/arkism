@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -15,32 +16,43 @@ const (
 	largeBodySlots = 16
 	// largeBodyTokenSlots keeps half the slots out of one token's reach, so its slow uploads stop only itself.
 	largeBodyTokenSlots = largeBodySlots / 2
+	// A body still arriving after the ordinary read limit goes on in one of these slots, so that slow uploads
+	// never keep the others from the requests that arrive in time.
+	slowBodySlots      = 4
+	slowBodyTokenSlots = slowBodySlots / 2
+	// Without one it pauses: nothing more of it is read until one is free. All the bodies a token may start at
+	// once fit, two tokens can do so together, and a body beyond that ends.
+	pausedBodySlots      = 2 * pausedBodyTokenSlots
+	pausedBodyTokenSlots = largeBodyTokenSlots - slowBodyTokenSlots
+	// The fetch of Node.js gives up when nothing moves for five minutes.
+	pausedBodyLongest   = 4 * time.Minute
 	largeBodyWait       = 3 * time.Second
 	largeBodyRetryAfter = "5" // seconds
 )
 
-var errLargeBodiesBusy = errors.New("too many large requests at once")
+var errLargeBodiesBusy = reasonError{errors.New("too_many_large_requests"), "body: too many large requests at once; send what is missing again, one file after another"}
 
 // largeBodies counts the requests whose large body is in memory, in all and per token.
 type largeBodies struct {
+	slots, tokenSlots int
+
 	mu    sync.Mutex
 	held  map[string]int
 	total int
 	freed chan struct{} // closed and replaced when a slot is freed
-	wait  time.Duration
 }
 
-func newLargeBodies() *largeBodies {
-	return &largeBodies{held: map[string]int{}, freed: make(chan struct{}), wait: largeBodyWait}
+func newLargeBodies(slots, tokenSlots int) *largeBodies {
+	return &largeBodies{slots: slots, tokenSlots: tokenSlots, held: map[string]int{}, freed: make(chan struct{})}
 }
 
-// acquire waits shortly for a slot; release gives it back.
-func (l *largeBodies) acquire(ctx context.Context, token string) (release func(), err error) {
-	timer := time.NewTimer(l.wait)
+// acquire waits for a slot, at most as long as wait; release gives it back.
+func (l *largeBodies) acquire(ctx context.Context, token string, wait time.Duration) (release func(), err error) {
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for {
 		l.mu.Lock()
-		if l.total < largeBodySlots && l.held[token] < largeBodyTokenSlots {
+		if l.total < l.slots && l.held[token] < l.tokenSlots {
 			l.total++
 			l.held[token]++
 			l.mu.Unlock()
@@ -69,54 +81,86 @@ func (l *largeBodies) release(token string) {
 	l.freed = make(chan struct{})
 }
 
-// unannouncedBody is a body of unknown length. It takes a slot once it grows past largeBodyBytes.
-type unannouncedBody struct {
+// largeBody is a body that is announced as large, or whose length is unknown. It holds a slot from its first
+// byte in the one case, and once it grows past largeBodyBytes in the other.
+type largeBody struct {
 	io.ReadCloser
-	bodies  *largeBodies
+	mux     *authorizationMux
 	ctx     context.Context
 	token   string
+	length  int64 // Content-Length; -1 when unknown
 	read    int64
+	waited  time.Duration // for its bytes, in all
+	in      *largeBodies  // where release gives its slot back; nil without one
 	release func()
 	busy    bool
 }
 
-func (b *unannouncedBody) Read(p []byte) (int, error) {
+// hold takes the slot the body needs by now, or pauses the body until there is one.
+func (b *largeBody) hold() error {
+	if b.waited <= b.mux.readLimit {
+		return b.take(b.mux.large, b.mux.largeWait)
+	}
+	if b.take(b.mux.slow, 0) == nil {
+		return nil
+	}
+	if err := b.take(b.mux.paused, 0); err != nil {
+		return err
+	}
+	// A pause counts as waiting for the bytes (http_upload.go), so it lasts as long as the ones that came allow,
+	// and the whole upload takes no longer than its size says.
+	if u, ok := b.ReadCloser.(*uploadBody); ok && u.wait() {
+		defer u.arrived(0, nil)
+	}
+	return b.take(b.mux.slow, min(pausedBodyLongest, time.Duration(b.read/uploadRate)*time.Second-b.waited))
+}
+
+// take moves the body to a slot of l, and leaves it where it is when none gets free in time.
+func (b *largeBody) take(l *largeBodies, wait time.Duration) error {
+	if b.in == l {
+		return nil
+	}
+	release, err := l.acquire(b.ctx, b.token, wait)
+	if err != nil {
+		return err
+	}
+	if b.release != nil {
+		b.release()
+	}
+	b.in, b.release = l, release
+	return nil
+}
+
+func (b *largeBody) Read(p []byte) (int, error) {
 	if b.busy {
 		return 0, errLargeBodiesBusy
 	}
-	if b.release == nil {
-		if b.read > largeBodyBytes {
-			release, err := b.bodies.acquire(b.ctx, b.token)
-			if err != nil {
-				b.busy = true
-				return 0, err
-			}
-			b.release = release
-		} else {
-			p = p[:min(int64(len(p)), largeBodyBytes+1-b.read)]
+	switch {
+	case b.length < 0 && b.read <= largeBodyBytes:
+		p = p[:min(int64(len(p)), largeBodyBytes+1-b.read)]
+	case b.read != b.length: // nothing is left to wait for once all of it is here
+		if err := b.hold(); err != nil {
+			b.busy = true
+			return 0, err
 		}
 	}
+	started := time.Now()
 	n, err := b.ReadCloser.Read(p)
+	b.waited += time.Since(started)
 	b.read += int64(n)
 	return n, err
 }
 
 // largeBodyHold is a request's share of the slots; done ends it.
-type largeBodyHold struct {
-	release func()
-	body    *unannouncedBody
-}
+type largeBodyHold struct{ body *largeBody }
 
 func (h *largeBodyHold) done() {
-	if h.release != nil {
-		h.release()
-	}
 	if h.body != nil && h.body.release != nil {
 		h.body.release()
 	}
 }
 
-// refused: the body was cut off for lack of a slot, so whatever the handler made of the rest is void.
+// refused: the body was cut off for lack of a slot.
 func (h *largeBodyHold) refused() bool { return h.body != nil && h.body.busy }
 
 // tokenChecker tells an unknown or revoked token (ErrDenied) from one that names a principal, without a scope.
@@ -153,17 +197,21 @@ func (m *authorizationMux) admitLargeBody(r *http.Request) (*largeBodyHold, erro
 	if err := m.service.checkToken(r); err != nil {
 		return nil, err
 	}
-	token := bearer(r)
-	if r.ContentLength < 0 {
-		body := &unannouncedBody{ReadCloser: r.Body, bodies: m.large, ctx: r.Context(), token: token}
-		r.Body = body
-		return &largeBodyHold{body: body}, nil
+	body := &largeBody{ReadCloser: r.Body, mux: m, ctx: r.Context(), token: bearer(r), length: r.ContentLength}
+	if r.ContentLength >= 0 {
+		if err := body.hold(); err != nil {
+			return nil, err
+		}
 	}
-	release, err := m.large.acquire(r.Context(), token)
-	return &largeBodyHold{release: release}, err
+	r.Body = body
+	return &largeBodyHold{body: body}, nil
 }
 
 func respondLargeBodiesBusy(w http.ResponseWriter) {
+	const answer = `{"code":"too_many_large_requests"}`
 	w.Header().Set("Retry-After", largeBodyRetryAfter)
-	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "too_many_large_requests"})
+	w.Header().Set(headerContentType, "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(answer))) // see uploadBody.drop
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = io.WriteString(w, answer)
 }

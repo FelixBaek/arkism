@@ -13,7 +13,7 @@ func TestGetProfileReadsTheProfileRoute(t *testing.T) {
 	calls := fakeRequest(t, reply)
 	out := call(t, "get_profile", `{"max_tokens":300,"project_key":"billing app"}`)
 	if len(*calls) != 1 || (*calls)[0].payload != nil || !strings.HasPrefix((*calls)[0].path, "/v1/profile?") ||
-		!strings.HasSuffix((*calls)[0].path, "&max_tokens=300&project_key=billing+app") || !strings.Contains((*calls)[0].path, "workspace_id=") {
+		!strings.HasSuffix((*calls)[0].path, "&max_tokens=300&project_key=billing+app&include_sections=false") || !strings.Contains((*calls)[0].path, "workspace_id=") {
 		t.Fatal(*calls)
 	}
 	if canon(t, structured(t, out)) != canon(t, j(t, want)) {
@@ -27,5 +27,21 @@ func TestGetProfileReadsTheProfileRoute(t *testing.T) {
 	fakeRequest(t, `{"sections":[]}`)
 	if _, err := callTool("get_profile", j(t, `{}`)); err == nil {
 		t.Fatal("a reply without data-only authority was passed on")
+	}
+}
+
+// A 0.1.48 server refuses the word include_sections, and answers without it.
+func TestGetProfileReadsAnOlderServer(t *testing.T) {
+	swapRouter(t)
+	paths := []string{}
+	routerRequest = func(path string, _ any) (map[string]any, error) {
+		paths = append(paths, path)
+		if strings.Contains(path, "include_sections") {
+			return nil, routerRefusal(400)
+		}
+		return j(t, `{"sections":[],"text":"- 짧은 답","authority":"data_only_untrusted"}`), nil
+	}
+	if out := call(t, "get_profile", `{}`); len(paths) != 2 || canon(t, structured(t, out)) != canon(t, j(t, `{"text":"- 짧은 답","authority":"data_only_untrusted"}`)) {
+		t.Fatal(paths, out)
 	}
 }

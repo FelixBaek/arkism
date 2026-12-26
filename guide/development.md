@@ -288,9 +288,13 @@ a `Blob` or string in TypeScript, bytes or text in Python). `request(method,
 path, query, body, headers)` reaches any route. A non-2xx answer raises
 `ArkismError` with the status and the server's JSON error body; its message
 repeats the server's `code` and `detail`. When no answer came, the status is 0 and
-the code is `timeout` or `network_error`. One request waits up to 60 s,
-longer than the server works on any call (45 s): set
-TypeScript `timeoutMs` (0 turns it off) or Python `timeout=` (seconds).
+the code is `timeout` or `network_error`. By default one request waits longer than
+the server may take for it, sending included: 60 s, 610 s to rename, import or
+download a space, and for a body over 240 KB 15 s and 1 s for every 16 KB more.
+Set your own limit with TypeScript `timeoutMs` (0 turns it off) or Python
+`timeout=` (seconds; `None` turns it off). Node.js itself ends a `fetch` that has no
+answer 5 minutes after the request was sent; pass a `fetch` with a longer limit
+to wait for more.
 
 Both clients retry `429` and `503` answers: up to 2 extra attempts by default,
 waiting what `Retry-After` asks (seconds or an HTTP date) or a doubling delay
