@@ -23,6 +23,16 @@ func instOpenCodeDir(userRoot string) string {
 	return filepath.Join(userRoot, ".config", "opencode")
 }
 
+// instOpenCodeFile is the config OpenCode keeps: opencode.json, or opencode.jsonc when only that one is there. A second
+// file beside it would be the only one the server list reads, and the servers in the first would look switched off.
+func instOpenCodeFile(dir string) string {
+	path := filepath.Join(dir, "opencode.json")
+	if !isFile(path) && isFile(path+"c") {
+		return path + "c"
+	}
+	return path
+}
+
 // instMoreTarget is one more agent's MCP file and how our entry goes in and comes out.
 type instMoreTarget struct {
 	id, home, file string
@@ -33,7 +43,7 @@ type instMoreTarget struct {
 func instMoreTargets(userRoot string) []instMoreTarget {
 	oc := instOpenCodeDir(userRoot)
 	return []instMoreTarget{
-		{id: "opencode", home: oc, file: filepath.Join(oc, "opencode.json"),
+		{id: "opencode", home: oc, file: instOpenCodeFile(oc),
 			set: func(data host.Obj, client string) (host.Obj, error) {
 				servers := instChild(data, "mcp")
 				prior, _ := servers.Get("arkism")
@@ -186,6 +196,9 @@ func instUninstallMore(userRoot string, editJSON func(string, func(host.Obj) hos
 	var steps []func() error
 	for _, t := range instMoreTargets(userRoot) {
 		steps = append(steps, func() error { return editJSON(t.file, t.drop) })
+		if other := t.file + "c"; t.id == "opencode" && isFile(other) { // the entry went there while it was the only file
+			steps = append(steps, func() error { return editJSON(other, t.drop) })
+		}
 	}
 	steps = append(steps, func() error { return editText(instHermesConfig(userRoot), instHermesRemove) })
 	guide := filepath.Join(instOpenCodeDir(userRoot), "AGENTS.md")
