@@ -19,7 +19,7 @@ function agentTools() {
   t.requests.push({ id: "r2", kind: "agent", agent: "orbit", enabled: true, status: "pending" });
   return d;
 }
-let retentionDays = 7;
+let retentionDays = 7, keepsForMemories, archivePosts = []; // keepsForMemories: undefined on a server that knows no such exception
 // 기억 공간: a stored config with one rule of its own under one template rule; writes are recorded, not applied
 const TEMPLATE_RULE = { name: "사번", pattern: "EMP-\\d{4}", action: "block" };
 const spaceStored = () => ({ display_name: "기본", extraction_enabled: true, extraction_mode: "verbose", defense_rules: [{ name: "고객번호", pattern: "고객번호-\\d{6}", action: "redact" }], mcp_tools: ["recall"] });
@@ -64,7 +64,14 @@ async function api(a) {
     return { status: 200, body: JSON.stringify({ providers: d }) };
   }
   // 대화 원문 보관 기간 on the server
-  if (p === "/v1/session-archives/settings") { if (a.method === "POST") retentionDays = JSON.parse(a.body).days; return { status: 200, body: JSON.stringify({ days: retentionDays }) }; }
+  if (p === "/v1/session-archives/settings") {
+    if (a.method === "POST") {
+      const b = JSON.parse(a.body); archivePosts.push(b);
+      if (postFails) return { status: 500, body: JSON.stringify({ code: "boom" }) };
+      retentionDays = b.days; if (keepsForMemories !== undefined) keepsForMemories = b.keep_for_memories ?? keepsForMemories;
+    }
+    return { status: 200, body: JSON.stringify({ days: retentionDays, keep_for_memories: keepsForMemories }) };
+  }
   // 기억 공간 옮기기: export and import answer with a job that is done on the first read
   if (a.method === "POST" && /^\/v1\/spaces\/[^/]+\/[^/]+\/(export|import)$/.test(p)) return { status: 202, body: JSON.stringify({ id: "sj", state: "queued" }) };
   if (p === "/v1/spaces/exports/sj/download") return { status: 200, body: btoa('{"format":"arkism.space"}\n') }; // the desktop app sends a file base64
@@ -157,6 +164,18 @@ test("일반: start at login, capture switch, excluded folders and the memo", as
   keep.value = "30"; app.dom.fire(keep, "change"); await app.settle();
   assert.equal(retentionDays, 30);
   assert.match(notice(), /보관 기간을 바꿨어요/);
+  // beside it: a conversation a memory came from outlasts the period; an older server gets no switch
+  const stay = () => app.$('[role="switch"][aria-label="기억이 나온 대화는 계속 보관"]');
+  assert.equal(stay().closest(".set-line, [hidden]").hidden, true);
+  keepsForMemories = true; await settings("info"); await settings("general");
+  assert.equal(stay().getAttribute("aria-checked"), "true"); assert.ok(!stay().closest("[hidden]"));
+  assert.match(text(app.$("#table")), /기간이 지나도 그 기억이 있는 동안은 지우지 않아요/);
+  stay().click(); await app.settle();
+  assert.deepEqual([archivePosts.at(-1).days, archivePosts.at(-1).keep_for_memories], [30, false], "the period stays what it was");
+  assert.equal(stay().getAttribute("aria-checked"), "false"); assert.match(notice(), /이제 기억이 나온 대화도 기간이 지나면 지워요/);
+  postFails = true; stay().click(); await app.settle(); postFails = false;
+  assert.equal(stay().getAttribute("aria-checked"), "false", "a refused change is taken back"); assert.match(notice(), /설정을 저장하지 못했어요/);
+  stay().click(); await app.settle(); assert.equal(keepsForMemories, true);
   assert.equal(app.$(".ex-ai-field textarea"), null, "Figma 198:5962: the memo is a plain field, no AI sparkle");
   app.dom.type(app.$('[aria-label="기억할 것에 대한 메모"]'), "고객 이름은 빼"); await app.settle();
   assert.match(notice(), /메모를 저장했어요/);

@@ -112,7 +112,8 @@ the date (`at`) and whether the whole text can still be read (`full_text`: `avai
   (View dialogue) shows it in the same place, opened at the message the memory came from.
 - A conversation is kept past its keeping time (7, 30 or 90 days) while an active memory comes from it.
   When the memory is gone, the keeping time starts again. `POST /v1/session-archives/settings` with
-  `"keep_for_memories": false` turns this off. Deleting a session always deletes its text at once.
+  `"keep_for_memories": false` turns this off, as does the switch beside the keeping time in the app's
+  settings (in the browser under 더 보기 › 기억 설정). Deleting a session always deletes its text at once.
 - A text that expired before can come back when the agent's log is still on the computer it was collected
   from: `arkism session-archive expire --execute` looks once a day, and
   `arkism session-archive restore --execute` looks now. A session a person deleted never comes back.

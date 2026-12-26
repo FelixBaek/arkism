@@ -6509,7 +6509,12 @@
  "저장할 때 남긴 말": "Mots gardés avec le souvenir",
  "원문은 정해 둔 기간 동안 보관돼요": "Les textes sont gardés pendant la durée choisie",
  "이 세션은 보관된 대화가 없어요.": "Cette session n'a pas de conversation conservée.",
- "기억이 있는 동안 보관해요": "Gardé tant que le souvenir existe"
+ "기억이 있는 동안 보관해요": "Gardé tant que le souvenir existe",
+ "기억이 나온 대화는 계속 보관": "Garder les conversations d'où viennent des souvenirs",
+ "기간이 지나도 그 기억이 있는 동안은 지우지 않아요.": "Elles restent après la durée choisie tant que le souvenir existe.",
+ "기억이 있는 동안 그 대화를 지우지 않아요.": "Une conversation est désormais gardée tant que son souvenir existe.",
+ "이제 기억이 나온 대화도 기간이 지나면 지워요.": "Les conversations d'où viennent des souvenirs sont désormais supprimées elles aussi après la durée choisie.",
+ "설정을 저장하지 못했어요.": "Impossible d'enregistrer le réglage."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

@@ -6509,7 +6509,12 @@
  "저장할 때 남긴 말": "Kata-kata yang disimpan bersama memori",
  "원문은 정해 둔 기간 동안 보관돼요": "Transkrip disimpan selama jangka waktu yang ditentukan",
  "이 세션은 보관된 대화가 없어요.": "Sesi ini tidak punya percakapan tersimpan.",
- "기억이 있는 동안 보관해요": "Disimpan selama memorinya masih ada"
+ "기억이 있는 동안 보관해요": "Disimpan selama memorinya masih ada",
+ "기억이 나온 대화는 계속 보관": "Simpan percakapan asal memori",
+ "기간이 지나도 그 기억이 있는 동안은 지우지 않아요.": "Tetap disimpan setelah jangka waktunya selama memorinya masih ada.",
+ "기억이 있는 동안 그 대화를 지우지 않아요.": "Percakapan kini disimpan selama memorinya masih ada.",
+ "이제 기억이 나온 대화도 기간이 지나면 지워요.": "Percakapan asal memori kini juga dihapus setelah jangka waktunya.",
+ "설정을 저장하지 못했어요.": "Tidak bisa menyimpan pengaturan."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

@@ -8197,3 +8197,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "기억이 있는 동안 보관해요": "Kept as long as the memory exists" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "적어도 {0}까지 보관해요": "Kept at least until {0}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "기억이 나온 대화는 계속 보관": "Keep conversations that memories came from",
+  "기간이 지나도 그 기억이 있는 동안은 지우지 않아요.": "They stay past the period for as long as the memory exists.",
+  "기억이 있는 동안 그 대화를 지우지 않아요.": "A conversation now stays as long as its memory exists.",
+  "이제 기억이 나온 대화도 기간이 지나면 지워요.": "Conversations that memories came from are now deleted after the period too.",
+  "설정을 저장하지 못했어요.": "Couldn't save the setting." });
