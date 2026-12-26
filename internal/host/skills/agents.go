@@ -1260,35 +1260,44 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 		if req["status"] != "pending" {
 			continue
 		}
-		if req["kind"] == "mcp_login" {
-			if err := startLogin(req); err != nil { // else the sign-in itself reports how it goes
-				results = append(results, failedRequest(req["id"], err))
-				failed++
-			}
+		res, err := applyPending(req, stash)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		if res == nil {
 			continue
 		}
-		for _, k := range []string{"agent", "kind", "name", "enabled", "id"} { // a malformed request stops the sync, as a KeyError did
-			if _, ok := req[k]; !ok {
-				return nil, 0, 0, keyErr(k)
-			}
-		}
-		id := req["id"]
-		if res, ok := added.apply(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
-			results = append(results, res)
-			if objGet(res, "status") == "done" {
-				done++
-			} else {
-				failed++
-			}
-		} else if err := applyRequest(req, stash); err != nil {
-			results = append(results, failedRequest(id, err))
-			failed++
-		} else {
-			results = append(results, host.Obj{{Key: "id", Value: id}, {Key: "status", Value: "done"}})
+		results = append(results, res)
+		if objGet(res, "status") == "done" {
 			done++
+		} else {
+			failed++
 		}
 	}
 	return results, done, failed, nil
+}
+
+// applyPending carries out one request and returns what to report. That is nothing for a sign-in that has started,
+// as it reports for itself. An error means a malformed request.
+func applyPending(req, stash map[string]any) (host.Obj, error) {
+	if req["kind"] == "mcp_login" {
+		if err := startLogin(req); err != nil {
+			return failedRequest(req["id"], err), nil
+		}
+		return nil, nil
+	}
+	for _, k := range []string{"agent", "kind", "name", "enabled", "id"} {
+		if _, ok := req[k]; !ok {
+			return nil, keyErr(k)
+		}
+	}
+	if res, ok := applyCatalogRequest(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
+		return res, nil
+	}
+	if err := applyRequest(req, stash); err != nil {
+		return failedRequest(req["id"], err), nil
+	}
+	return host.Obj{{Key: "id", Value: req["id"]}, {Key: "status", Value: "done"}}, nil
 }
 
 func failedRequest(id any, err error) host.Obj {

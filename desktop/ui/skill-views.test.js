@@ -179,7 +179,11 @@ test("checks: a skill no scan has read says so, and its open detail asks the ser
     s.state.versions.set("v-a", { id: "v-a", analysis: { problem: "p" } });
     s.state.selected = "skill:a";
     assert.deepEqual(s.v.skillChecks(sk).security, { label: "아직 검사 안 함", cls: "off", reasons: [] });
+    s.v.renderSkills();
+    const badges = () => s.doc.querySelector("#table .v4s-row").querySelectorAll(".v4s-badge").map((x) => x.textContent);
+    assert.deepEqual(badges(), []);
     await s.v.skillDetailV4(sk);
+    s.badges = badges();
     s.sk = sk; s.detail = s.doc.querySelector(".detail");
     s.pill = s.detail.querySelectorAll(".v4s-pill").find((x) => x.textContent.startsWith("보안"));
     return s;
@@ -192,6 +196,7 @@ test("checks: a skill no scan has read says so, and its open detail asks the ser
   assert.equal(safe.pill.textContent, "보안 통과");
   assert.equal(safe.detail.querySelectorAll(".v4s-why").length, 0);
   assert.equal(safe.v.skillChecks(safe.sk).security.cls, "ok");
+  assert.deepEqual(safe.badges, []);
   const careful = await open(check("CAUTION", [script]));
   assert.equal(careful.pill.textContent, "보안 주의");
   assert.match(careful.detail.querySelector(".v4s-why").textContent, /인터넷에서 받은 코드를 바로 실행해요 · scripts\/get\.sh 2번째 줄/);
@@ -200,6 +205,7 @@ test("checks: a skill no scan has read says so, and its open detail asks the ser
   assert.match(bad.detail.querySelector(".v4s-why").textContent, /보안 위험.*지금도 쓸 수 있어요/);
   assert.doesNotMatch(bad.detail.textContent, /추천하지 않아요/);
   assert.equal(bad.detail.querySelectorAll(".v4s-why").length, 1);
+  assert.deepEqual([careful.badges, bad.badges], [["보안 주의"], ["보안 위험"]], "the row in the list learns it at once");
   // The scan of its own folder already spoke: no second check.
   const sk = SK("a");
   const scanned = await views({ skills: [sk], handler: () => ({}) });
@@ -247,6 +253,7 @@ test("list: filters, sort, copies, categories and the footer", async () => {
   assert.deepEqual(group("상태").querySelectorAll(".chip").map((c) => c.textContent), ["전체", "일부 에이전트에서 꺼짐", "안 씀", "보안 주의", "업데이트 있음", "플러그인에 든 스킬"]);
   assert.equal(group("상태").querySelector(".chip.active").textContent, "전체");
   assert.equal(group("정렬").querySelector(".chip.active").textContent, "많이 쓴 순 ↓");
+  assert.equal(group("정렬").querySelector(".chip.active").firstChild.textContent, "많이 쓴 순", "the arrow is a piece of its own, so the words are translated");
   btn(group("정렬"), "이름 순").click();
   assert.equal(s.state.skillSort, "name");
   assert.equal(s.state.skillDir, 0);
@@ -707,6 +714,7 @@ test("waiting versions: the newest usable one per skill, a row for 검토 and a 
   assert.equal(two.n, 2);
   assert.equal(two.run, undefined, "with several the person picks one");
   two.detail(list);
+  assert.equal(list.querySelector("h2").getAttribute("data-no-i18n"), null, "the heading is a sentence of the app too");
   list.querySelectorAll("button")[1].click(); // c is past the loaded page of the skill list
   assert.deepEqual(s.state.skillPage, { kind: "improve", id: "c", step: 2, version: "c2", from: "todo", skill: { id: "c", name: "c", source_path: "c/SKILL.md", status: "active" } });
   s.v.renderSkills();
