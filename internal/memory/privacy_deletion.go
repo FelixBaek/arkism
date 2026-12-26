@@ -281,19 +281,8 @@ func (s *Service) RequestPrivacyDeletion(ctx context.Context, token string, in P
 		if !ok {
 			return ErrUnavailable
 		}
-		var impact PrivacyImpact
-		var discoverErr error
-		if complete, ok := tx.(interface {
-			DiscoverPrivacyImpactComplete(context.Context, Scope, string, []string) (PrivacyImpact, error)
-		}); ok {
-			impact, discoverErr = complete.DiscoverPrivacyImpactComplete(ctx, in.Scope, in.TargetType, in.TargetIDs)
-		} else {
-			impact, discoverErr = privacyTx.DiscoverPrivacyImpact(ctx, in.Scope, in.TargetType, in.TargetIDs, privacyImpactLimit)
-		}
-		if discoverErr != nil {
-			return discoverErr
-		}
-		if err := checkPrivacyOverlap(ctx, tx, in.Scope, id, in.TargetType, impact, false); err != nil {
+		impact, err := privacyRequestImpact(ctx, tx, privacyTx, id, in)
+		if err != nil {
 			return err
 		}
 		if in.ExpectedRevision != 0 {
@@ -319,6 +308,40 @@ func (s *Service) RequestPrivacyDeletion(ctx context.Context, token string, in P
 		return PrivacyDeletionStatus{}, err
 	}
 	return privacyStatus(saved)
+}
+
+// privacyRequestImpact is everything a request takes along, unless a legal hold keeps a part of it.
+func privacyRequestImpact(ctx context.Context, tx Tx, store privacyStore, id string, in PrivacyDeletionRequest) (impact PrivacyImpact, err error) {
+	if complete, ok := tx.(interface {
+		DiscoverPrivacyImpactComplete(context.Context, Scope, string, []string) (PrivacyImpact, error)
+	}); ok {
+		impact, err = complete.DiscoverPrivacyImpactComplete(ctx, in.Scope, in.TargetType, in.TargetIDs)
+	} else {
+		impact, err = store.DiscoverPrivacyImpact(ctx, in.Scope, in.TargetType, in.TargetIDs, privacyImpactLimit)
+	}
+	if err != nil {
+		return impact, err
+	}
+	return impact, checkPrivacyOverlap(ctx, tx, in.Scope, id, in.TargetType, impact, false)
+}
+
+// previewPrivacyDeletion is what a request would take along; it changes nothing.
+func (s *Service) previewPrivacyDeletion(ctx context.Context, token string, in PrivacyDeletionRequest) (impact PrivacyImpact, err error) {
+	if err = validatePrivacyRequest(&in); err != nil {
+		return impact, err
+	}
+	if _, err = s.authorizePrivacyRequest(ctx, token, in); err != nil {
+		return impact, err
+	}
+	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		store, ok := tx.(privacyStore)
+		if !ok {
+			return ErrUnavailable
+		}
+		impact, err = privacyRequestImpact(ctx, tx, store, "", in)
+		return err
+	})
+	return impact, err
 }
 
 func (s *Service) authorizePrivacyRequest(ctx context.Context, token string, in PrivacyDeletionRequest) (Decision, error) {

@@ -38,9 +38,10 @@ func privacyErasable(store string, r Record) bool {
 }
 
 type PrivacyEraseInput struct {
-	Scope Scope           `json:"scope"`
-	Query string          `json:"q"`
-	Items []PrivacyRecord `json:"items"`
+	Scope  Scope           `json:"scope"`
+	Query  string          `json:"q"`
+	Items  []PrivacyRecord `json:"items"`
+	DryRun bool            `json:"dry_run,omitempty"` // erase nothing, only say what would go
 }
 
 // PrivacyErasure is a deletion the server ends in the background; GET /v1/privacy/deletions/{id} at this level says how
@@ -60,7 +61,14 @@ type PrivacyEraseOutput struct {
 	Erased    int                   `json:"erased"` // records that are gone, go in the background, or no longer said the phrase
 	Deletions []PrivacyErasure      `json:"deletions"`
 	Failed    []PrivacyEraseFailure `json:"failed"`
+	Takes     []PrivacyRecord       `json:"takes,omitempty"` // dry run: other records that rest on the same sources and go too
 }
+
+// Why a record that is out of use is not erased.
+const (
+	privacyCodeHeld   = "legal_hold"
+	privacyCodeFailed = "deletion_failed"
+)
 
 // privacyTarget is a record that goes with the sources a privacy deletion names, or as the work it names.
 type privacyTarget struct {
@@ -75,12 +83,16 @@ type privacyEraser struct {
 	level         Scope
 	phrase        privacyPhrase
 	out           *PrivacyEraseOutput
+	dry           bool
 	sources, work []privacyTarget
 }
 
 // ErasePersonalData erases records a search found, unless one no longer says the phrase.
 func (s *Service) ErasePersonalData(ctx context.Context, token string, in PrivacyEraseInput) (PrivacyEraseOutput, error) {
 	out := PrivacyEraseOutput{Deletions: []PrivacyErasure{}, Failed: []PrivacyEraseFailure{}}
+	if in.DryRun {
+		out.Takes = []PrivacyRecord{}
+	}
 	phrase, err := newPrivacyPhrase(in.Query)
 	if err != nil {
 		return out, err
@@ -103,17 +115,18 @@ func (s *Service) ErasePersonalData(ctx context.Context, token string, in Privac
 		return out, err
 	}
 	for level, stores := range levels {
-		e := &privacyEraser{s: s, token: token, level: level, phrase: phrase, out: &out}
+		e := &privacyEraser{s: s, token: token, level: level, phrase: phrase, out: &out, dry: in.DryRun}
 		for i, store := range privacyErasableStores {
 			if i == len(privacySourcedStores) {
-				e.request(ctx, "source_event", e.sources)
+				e.request(ctx, "source_event", e.free(ctx, "source_event", e.sources))
 			}
 			if ids := stores[store]; len(ids) > 0 {
 				e.store(ctx, store, ids)
 			}
 		}
-		e.request(ctx, "work_checkpoint", e.work)
+		e.request(ctx, "work_checkpoint", e.free(ctx, "work_checkpoint", e.work))
 	}
+	out.Takes = slices.DeleteFunc(out.Takes, func(taken PrivacyRecord) bool { return slices.Contains(in.Items, taken) })
 	return out, ctx.Err()
 }
 
@@ -129,13 +142,55 @@ func (e *privacyEraser) store(ctx context.Context, store string, ids []string) {
 		switch {
 		case err != nil:
 			e.done(item, err)
-		case row.rec.PrivacyQuarantined || store != colSessionArchives && !e.phrase.inDoc(row.doc):
+		case store != colSessionArchives && !e.says(row):
 			e.done(item, nil)
+		case row.rec.PrivacyQuarantined:
+			e.again(ctx, item, row.rec)
 		case !privacyErasable(store, row.rec):
 			e.done(item, ErrInvalid)
 		default:
 			e.erase(ctx, item, row.rec)
 		}
+	}
+}
+
+func (e *privacyEraser) says(row privacyRow) bool {
+	_, _, said := e.phrase.inDoc(row.doc)
+	return said
+}
+
+// again looks at a record that an erasure took out of use before: it goes on, a legal hold keeps the record, or it
+// failed and is asked for once more.
+func (e *privacyEraser) again(ctx context.Context, item PrivacyRecord, r Record) {
+	repo, ok := e.s.Repo.(privacySearchStore)
+	if !ok {
+		e.done(item, ErrUnavailable)
+		return
+	}
+	state, err := repo.PrivacyErasureOf(ctx, e.level, Ref{Collection: item.Collection, ID: item.ID})
+	switch {
+	case err != nil:
+		e.done(item, err)
+	case state == privacyHeld:
+		e.out.Failed = append(e.out.Failed, PrivacyEraseFailure{PrivacyRecord: item, Code: privacyCodeHeld})
+	case state != privacyFailed:
+		e.done(item, nil)
+	case item.Collection == colWorkCheckpoints:
+		e.work = append(e.work, privacyTarget{item, []string{item.ID}})
+	default:
+		ids := []string{}
+		if slices.Contains(privacySourcedStores, item.Collection) {
+			ids, err = e.sourcesOf(ctx, item, r)
+		}
+		if err == nil && len(ids) == 0 {
+			e.out.Failed = append(e.out.Failed, PrivacyEraseFailure{PrivacyRecord: item, Code: privacyCodeFailed})
+			return
+		}
+		if err != nil {
+			e.done(item, err)
+			return
+		}
+		e.sources = append(e.sources, privacyTarget{item, ids})
 	}
 }
 
@@ -184,10 +239,15 @@ func (e *privacyEraser) erase(ctx context.Context, item PrivacyRecord, r Record)
 			return
 		}
 	}
+	if e.dry {
+		e.done(item, nil)
+		return
+	}
 	e.done(item, e.s.eraseRecord(ctx, e.token, e.level, item, r))
 }
 
-// sourcesOf is the source itself, or the sources a memory rests on that are still there.
+// sourcesOf is the source itself, or the sources a memory rests on that are still there, for a memory out of use also
+// the ones out of use with it.
 func (e *privacyEraser) sourcesOf(ctx context.Context, item PrivacyRecord, r Record) ([]string, error) {
 	if item.Collection == "sources" {
 		return []string{item.ID}, nil
@@ -205,12 +265,48 @@ func (e *privacyEraser) sourcesOf(ctx context.Context, item PrivacyRecord, r Rec
 			return nil, err
 		}
 		for _, source := range rows {
-			if !source.PrivacyQuarantined {
+			if !source.PrivacyQuarantined || r.PrivacyQuarantined {
 				ids = append(ids, source.ID)
 			}
 		}
 	}
 	return ids, nil
+}
+
+// free leaves out the targets a legal hold keeps, so that they need not be looked for by halves.
+func (e *privacyEraser) free(ctx context.Context, kind string, targets []privacyTarget) []privacyTarget {
+	if len(targets) == 0 {
+		return nil
+	}
+	held := map[PrivacyRecord]bool{}
+	err := e.s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		clear(held)
+		for _, t := range targets {
+			impact := PrivacyImpact{Records: []Ref{{Collection: t.item.Collection, ID: t.item.ID}}}
+			if kind == "source_event" {
+				impact.SourceEventIDs = t.ids
+			}
+			switch err := checkPrivacyOverlap(ctx, tx, e.level, "", kind, impact, false); {
+			case errors.Is(err, ErrConflict):
+				held[t.item] = true
+			case err != nil:
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		for _, t := range targets {
+			e.done(t.item, err)
+		}
+		return nil
+	}
+	return slices.DeleteFunc(targets, func(t privacyTarget) bool {
+		if held[t.item] {
+			e.out.Failed = append(e.out.Failed, PrivacyEraseFailure{PrivacyRecord: t.item, Code: privacyCodeHeld})
+		}
+		return held[t.item]
+	})
 }
 
 // request asks for a privacy deletion that takes the targets along.
@@ -227,14 +323,13 @@ func (e *privacyEraser) request(ctx context.Context, kind string, targets []priv
 	err := error(nil)
 	if len(ids) <= 64 || len(targets) == 1 {
 		for part := range slices.Chunk(ids, 64) {
-			var job PrivacyDeletionStatus
-			job, err = e.s.RequestPrivacyDeletion(ctx, e.token, PrivacyDeletionRequest{Scope: e.level, IdempotencyKey: "personal-data-" + ID(), TargetType: kind, TargetIDs: part, Reason: privacyEraseReason})
-			if err != nil {
+			if err = e.take(ctx, kind, part); err != nil {
 				break
 			}
-			e.out.Deletions = append(e.out.Deletions, PrivacyErasure{ID: job.ID, UserID: e.level.UserID, AgentID: e.level.AgentID})
 		}
-		if err == nil || len(targets) == 1 {
+		// Only a record that cannot go is looked for by halves. When the server is too busy, asking again and again
+		// makes it worse.
+		if len(targets) == 1 || !errors.Is(err, ErrConflict) && !errors.Is(err, ErrNotFound) {
 			for _, t := range targets {
 				e.done(t.item, err)
 			}
@@ -245,6 +340,26 @@ func (e *privacyEraser) request(ctx context.Context, kind string, targets []priv
 	half := len(targets) / 2
 	e.request(ctx, kind, targets[:half])
 	e.request(ctx, kind, targets[half:])
+}
+
+// take asks for one privacy deletion, or in a dry run what it would take.
+func (e *privacyEraser) take(ctx context.Context, kind string, ids []string) error {
+	in := PrivacyDeletionRequest{Scope: e.level, IdempotencyKey: "personal-data-" + ID(), TargetType: kind, TargetIDs: ids, Reason: privacyEraseReason}
+	if !e.dry {
+		job, err := e.s.RequestPrivacyDeletion(ctx, e.token, in)
+		if err == nil {
+			e.out.Deletions = append(e.out.Deletions, PrivacyErasure{ID: job.ID, UserID: e.level.UserID, AgentID: e.level.AgentID})
+		}
+		return err
+	}
+	impact, err := e.s.previewPrivacyDeletion(ctx, e.token, in)
+	for _, ref := range impact.Records {
+		taken := PrivacyRecord{Collection: ref.Collection, ID: ref.ID, UserID: e.level.UserID, AgentID: e.level.AgentID}
+		if !slices.Contains(e.out.Takes, taken) {
+			e.out.Takes = append(e.out.Takes, taken)
+		}
+	}
+	return err
 }
 
 // eraseRecord erases what no source and no privacy deletion takes along.
@@ -279,11 +394,20 @@ func (s *Service) eraseRecord(ctx context.Context, token string, level Scope, it
 }
 
 // losesMember reports whether a memory an open conflict is about is erased: the conflict loses its words with it, in the
-// background. One between two memories that stay waits for a person's decision and cannot be deleted.
+// background. One between two memories that stay, also because of a legal hold, waits for a person's decision and cannot
+// be deleted.
 func (s *Service) losesMember(ctx context.Context, level Scope, r Record) bool {
 	return slices.ContainsFunc(r.Relations, func(member Ref) bool {
 		rec, err := s.Repo.Get(ctx, member.Collection, level, member.ID)
-		return errors.Is(err, ErrNotFound) || err == nil && rec.PrivacyQuarantined
+		if err != nil || !rec.PrivacyQuarantined {
+			return errors.Is(err, ErrNotFound)
+		}
+		repo, ok := s.Repo.(privacySearchStore)
+		if !ok {
+			return false
+		}
+		state, err := repo.PrivacyErasureOf(ctx, level, member)
+		return err == nil && state == privacyPurgingDerived
 	})
 }
 

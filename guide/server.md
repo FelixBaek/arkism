@@ -895,11 +895,17 @@ wiki. What a person approves and how is described in
     name or an address and sees, by kind, how many records of the space say it,
     in any letter case: memories, candidates and their sources, uploaded
     documents, rules, digests, observations, lessons, wiki pages, kept
-    conversations, saved work, agent runs, names and past searches. They choose
-    the kinds to erase. A memory goes together with its sources and what else
-    came from them, a conversation or a document as a whole. Skills, knowledge,
-    crew work, settings and wiki folders are counted but must be changed where
-    they are. Original attachments, code outlines, accounts and keys, backups
+    conversations, saved work, agent runs, names and past searches. Each kind
+    opens to its records with the words around the phrase, and they choose kinds
+    or single records to erase. Records of other people and records with the
+    phrase only inside a longer word are not chosen from the start; a Latin word
+    of up to four letters counts only where it stands alone. A memory goes
+    together with its sources and what else came from them, a skill or a lesson
+    included, a conversation or a document as a whole: the last question says
+    how many of which kind (`dry_run`). Skills, knowledge, crew work, settings,
+    wiki folders and relations between names are counted but must be changed
+    where they are; a relation goes with the memory it rests on. A record on
+    legal hold stays and is named as such. Original attachments, code outlines, accounts and keys, backups
     and the conversation files on each computer are not searched.
     An administrator of the space (`--users '*'`) finds everyone's records,
     anyone else the shared ones and their own. API: `POST /v1/privacy/search`

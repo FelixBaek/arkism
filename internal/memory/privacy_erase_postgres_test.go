@@ -2,8 +2,10 @@ package memory
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -191,7 +193,7 @@ func TestPostgresErasePersonalDataSaysWhatStays(t *testing.T) {
 	for _, f := range out.Failed {
 		why[f.ID] = f.Code
 	}
-	if out.Erased != 3 || len(why) != 2 || why[held.ID] != "revision_conflict" || why[skill.ID] != "invalid_request" {
+	if out.Erased != 3 || len(why) != 2 || why[held.ID] != privacyCodeHeld || why[skill.ID] != "invalid_request" {
 		t.Fatalf("erased %d, failed %v", out.Erased, out.Failed)
 	}
 	for id, quarantined := range map[string]bool{held.ID: false, free.ID: true, changed.ID: false} {
@@ -239,5 +241,119 @@ func TestPostgresErasePersonalDataRefusesWhatItCannotTake(t *testing.T) {
 	e.want(t, 403, e.aliceAI, "POST", "/v1/privacy/erase", in(personalName, item))
 	if n := storedMarkerRowsIn(t, e.admin, strings.ToLower(personalName)); n != 1 {
 		t.Fatalf("%d records name the person", n)
+	}
+}
+
+// busyRepo counts its transactions, which end without an answer while it is busy.
+type busyRepo struct {
+	*Postgres
+	busy  bool
+	asked int
+}
+
+func (r *busyRepo) Transaction(ctx context.Context, do func(context.Context, Tx) error) error {
+	if r.asked++; r.busy {
+		return ErrUnavailable
+	}
+	return r.Postgres.Transaction(ctx, do)
+}
+
+// A server that is too busy is not asked again for every half of a batch, nor for the ones beside a held record.
+func TestPostgresErasePersonalDataAsksABusyServerOnce(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own, items := ownersScope(e.project), []PrivacyRecord{}
+	for i := range 8 {
+		r := e.remember(t, e.owner, e.owner, own, "Hollis Marrow likes seat "+strconv.Itoa(i))
+		items = append(items, PrivacyRecord{Collection: colMemories, ID: r.ID, UserID: own.UserID})
+	}
+	busy := &busyRepo{Postgres: e.app, busy: true}
+	svc := &Service{Repo: busy, Auth: e.svc.Auth}
+	out, err := svc.ErasePersonalData(ContextWithPostgresToken(testCtx, e.owner), e.owner, PrivacyEraseInput{Scope: own, Query: personalName, Items: items})
+	if err != nil || out.Erased != 0 || len(out.Failed) != 8 || out.Failed[0].Code != "dependency_unavailable" || busy.asked != 1 {
+		t.Fatalf("%d transactions, %+v %v", busy.asked, out, err)
+	}
+	held := pgRecord(t, e.admin, colMemories, items[3].ID)
+	e.store(t, "jobs", Record{Scope: own, Kind: privacyDeletionKind, Status: JobStatusPending, PrivacyDeletion: &PrivacyDeletion{TargetType: "source_event", State: privacyHeld,
+		LegalHoldStatus: privacyHoldHeld, Impact: PrivacyImpact{SourceEventIDs: []string{held.Sources[0].SourceID}}}})
+	busy.busy, busy.asked = false, 0
+	out, err = svc.ErasePersonalData(ContextWithPostgresToken(testCtx, e.owner), e.owner, PrivacyEraseInput{Scope: own, Query: personalName, Items: items})
+	if err != nil || out.Erased != 7 || len(out.Failed) != 1 || out.Failed[0].ID != held.ID || out.Failed[0].Code != privacyCodeHeld || len(out.Deletions) != 1 || busy.asked != 2 {
+		t.Fatalf("beside a held one: %d transactions, %+v %v", busy.asked, out, err)
+	}
+}
+
+// A record that a legal hold or a failed erasure keeps is not reported as going. After a failure it can be erased again.
+func TestPostgresPersonalDataOnHoldOrStopped(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := ownersScope(e.project)
+	memory := e.remember(t, e.owner, e.owner, own, "Hollis Marrow is named in a lawsuit")
+	items := []PrivacyRecord{{Collection: colMemories, ID: memory.ID, UserID: own.UserID}}
+	out := e.erase(t, e.owner, own, personalName, items)
+	if out.Erased != 1 || len(out.Deletions) != 1 {
+		t.Fatalf("erase = %+v", out)
+	}
+	id, found := out.Deletions[0].ID, e.personalData(t, e.owner, own, personalName)
+	going := found.Erasing
+	if len(found.Items) != 0 || going < 2 || found.Held != 0 { // the memory and its source at least
+		t.Fatalf("while it goes on: %+v", found)
+	}
+	if out = e.erase(t, e.owner, own, personalName, items); out.Erased != 1 || len(out.Deletions) != 0 {
+		t.Fatalf("a second time: %+v", out)
+	}
+
+	job := pgRecord(t, e.admin, colJobs, id)
+	hold := PrivacyHoldInput{Scope: own, ExpectedRevision: job.Revision, Reason: "lawsuit", PolicyRef: "case-7"}
+	e.want(t, 200, e.owner, "POST", "/v1/privacy/deletions/"+id+"/hold", hold)
+	if found = e.personalData(t, e.owner, own, personalName); len(found.Items) != 0 || found.Erasing != 0 || found.Held != going {
+		t.Fatalf("on hold: %+v", found)
+	}
+	if out = e.erase(t, e.owner, own, personalName, items); out.Erased != 0 || len(out.Failed) != 1 || out.Failed[0].Code != privacyCodeHeld {
+		t.Fatalf("erase on hold: %+v", out)
+	}
+
+	job = pgRecord(t, e.admin, colJobs, id)
+	job.Status, job.PrivacyDeletion.State, job.PrivacyDeletion.LegalHoldStatus = JobStatusFailed, privacyFailed, privacyHoldReleased
+	job.Revision++
+	if err := e.admin.Replace(testCtx, colJobs, job, job.Revision-1); err != nil {
+		t.Fatal(err)
+	}
+	if found = e.personalData(t, e.owner, own, personalName); len(found.Items) != going || found.Erasing+found.Held != 0 {
+		t.Fatalf("after a failure: %+v", found)
+	}
+	out = e.erase(t, e.owner, own, personalName, items)
+	if out.Erased != 1 || len(out.Deletions) != 1 || out.Deletions[0].ID == id {
+		t.Fatalf("erase again: %+v", out)
+	}
+	e.workUntil(t, func() bool {
+		return pgRecord(t, e.admin, colJobs, out.Deletions[0].ID).PrivacyDeletion.State == privacyWaiting
+	})
+	if n := storedMarkerRowsIn(t, e.admin, personalName); n != 0 {
+		t.Fatalf("%d records still name the person", n)
+	}
+}
+
+// Before anything goes, a dry run names what else rests on the same sources: here another memory and a skill version.
+func TestPostgresErasePersonalDataDryRun(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := ownersScope(e.project)
+	memory := e.remember(t, e.owner, e.owner, own, "Hollis Marrow likes the window seat")
+	sibling := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "The window seat is by the garden", Sources: memory.Sources})
+	skill := e.store(t, "skill_versions", Record{Scope: own, Kind: "skill", Text: "Ask before moving seats", SourceEventID: memory.Sources[0].SourceID})
+	before := len(pgCollection(t, e.admin, colJobs))
+	in := PrivacyEraseInput{Scope: own, Query: personalName, Items: []PrivacyRecord{{Collection: colMemories, ID: memory.ID, UserID: own.UserID}}, DryRun: true}
+	var out PrivacyEraseOutput
+	if code := e.call(t, e.owner, "POST", "/v1/privacy/erase", in, &out); code != 200 {
+		t.Fatalf("dry run = %d", code)
+	}
+	for _, r := range []PrivacyRecord{{Collection: colMemories, ID: sibling.ID, UserID: own.UserID}, {Collection: "skill_versions", ID: skill.ID, UserID: own.UserID}, {Collection: "sources", ID: memory.Sources[0].SourceID, UserID: own.UserID}} {
+		if !slices.Contains(out.Takes, r) {
+			t.Errorf("%+v is not named in %+v", r, out.Takes)
+		}
+	}
+	if out.Erased != 1 || len(out.Failed)+len(out.Deletions) != 0 || slices.Contains(out.Takes, in.Items[0]) {
+		t.Errorf("dry run = %+v", out)
+	}
+	if r := pgRecord(t, e.admin, colMemories, memory.ID); r.PrivacyQuarantined || len(pgCollection(t, e.admin, colJobs)) != before {
+		t.Error("a dry run changed something")
 	}
 }
