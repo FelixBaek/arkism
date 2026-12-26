@@ -121,8 +121,8 @@ func fakeExtension() int {
 }
 
 // extAnswer is the fake extension both transports serve: it refuses an operation
-// whose input says "forbidden", sleeps on "sleepy", refuses tenant checks for
-// human-2, and echoes routes and tools.
+// whose input says "forbidden", sleeps on "sleepy" (a tool naps), refuses tenant
+// checks for human-2, and echoes routes and tools.
 func extAnswer(method string, params json.RawMessage) any {
 	var p struct {
 		Phase, Path, Tool string
@@ -159,6 +159,9 @@ func extAnswer(method string, params json.RawMessage) any {
 		}
 		return map[string]any{"status": 200, "body": body}
 	case "tool":
+		if strings.Contains(text, "sleepy") {
+			time.Sleep(150 * time.Millisecond)
+		}
 		return map[string]any{"result": map[string]any{"tool": p.Tool, "args": p.Body}}
 	}
 	return nil

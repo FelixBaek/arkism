@@ -88,6 +88,33 @@ func wikiPrintAnswers() []string {
 	}
 }
 
+// A person who writes a page reads what is refused: the text, the title, or a title that would be another page.
+func TestWikiEditSaysWhatItRefuses(t *testing.T) {
+	f, _ := wikiFixture(t, wikiPrintAnswers()...)
+	src := wikiSource(t, f, "print", wikiPrintSource)
+	wikiBuild(t, f, src)
+	bleed := wikiPageID(src.Scope, "bleed")
+	p := wikiApprove(t, f, src.Scope, bleed)
+	edit := func(title, text string) error {
+		_, err := f.svc.EditWikiPage(testCtx, f.human, bleed, WikiEditInput{Scope: src.Scope, ExpectedRevision: p.Revision, Title: title, Text: text})
+		return err
+	}
+	for _, c := range []struct{ title, text, want string }{
+		{"Bleed", "  ", "text: 1 to 16384 bytes"},
+		{"Bleed", strings.Repeat("a", wikiMaxBodyBytes+1), "text: 1 to 16384 bytes"},
+		{"Bleed [old]", "words", "title: at most 120 characters"},
+		{"!!", "words", "title: at most 120 characters"},
+		{"Margin", "words", "title: only its spacing"},
+	} {
+		if d := detailOf(t, edit(c.title, c.text)); !strings.HasPrefix(d, c.want) {
+			t.Fatalf("%q: %s", c.title, d)
+		}
+	}
+	if err := edit("BLEED!", "words"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWikiBuildDraftsReviewAndRead(t *testing.T) {
 	f, llm := wikiFixture(t, wikiPrintAnswers()...)
 	src := wikiSource(t, f, "print", wikiPrintSource)

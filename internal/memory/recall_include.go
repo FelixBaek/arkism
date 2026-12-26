@@ -49,6 +49,7 @@ type HitAttachment struct {
 	Kind     string `json:"kind"`
 	MIME     string `json:"mime"`
 	Bytes    int64  `json:"bytes"`
+	Filename string `json:"filename"`
 }
 
 // HitEntity is a named entity an included hit mentions; Summary and Observations are
@@ -354,7 +355,7 @@ func (s *Service) attachFiles(ctx context.Context, token string, scope Scope, h 
 			return err
 		}
 		for _, a := range list.Items {
-			h.Attachments = append(h.Attachments, HitAttachment{ID: a.ID, SourceID: t.SourceID, Kind: a.Kind, MIME: a.MIME, Bytes: a.Bytes})
+			h.Attachments = append(h.Attachments, HitAttachment{ID: a.ID, SourceID: t.SourceID, Kind: a.Kind, MIME: a.MIME, Bytes: a.Bytes, Filename: a.Filename})
 		}
 	}
 	return nil

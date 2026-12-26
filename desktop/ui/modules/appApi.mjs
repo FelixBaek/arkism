@@ -57,7 +57,7 @@ export function createAppApi(deps) {
     if (status < 200 || status >= 300) {
       const error = new Error(body.code || `HTTP ${status}`);
       error.status = status; error.code = body.code || "http_error";
-      if (typeof body.detail === "string") error.detail = body.detail; // the server's own English, to pick a sentence by; never shown
+      if (typeof body.detail === "string") error.detail = body.detail; // "field: reason" of a refused value, in English: to branch on, not to show
       if (error.code === "zip_repair_non_text" && typeof body.entry === "string") error.entry = body.entry;
       throw error;
     }
