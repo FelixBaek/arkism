@@ -90,3 +90,13 @@ test("the way back to 기억 stays on every 모아보기 tab, and no button is l
   assert.match(css("v4-memory.css"), /:has\(#head-actions > \*, \.mem-back:not\(\[hidden\]\)\)/);
   for (const f of fs.readdirSync(path.join(__dirname, "modules"))) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "modules", f), "utf8"), /el\("button", ?"small"/, `${f}: use "btn small"`);
 });
+
+test("the notice bar ends where the list ends, also on a page that takes the whole width", () => {
+  assert.match(rule(css("v5.css"), ".panel-main > .notice"), /margin: 0 var\(--gut\) 14px/);
+  assert.match(rule(css("v5.css"), ".app.wide .panel-main > .notice"), /width: auto/, "100% and side margins together go past the edge");
+});
+
+test("a skill keeps its badge and its use count on a phone", () => {
+  const phone = css("v5.css").split("@media (max-width: 760px) {").slice(1).join("");
+  assert.match(rule(phone, ".row.v4s-row:not(.v4k-row) > :is(.v4s-badge, .v4s-uses)"), /display: inline-flex/);
+});
