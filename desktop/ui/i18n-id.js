@@ -6436,7 +6436,6 @@
  "다시 볼 날": "Tanggal tinjau",
  "완전히 지움": "Dihapus permanen",
  "바로 저장한 것": "Langsung disimpan",
- "저장한 것": "Disimpan",
  "고쳐서 저장한 것": "Diedit lalu disimpan",
  "“기억해”라고 말한 것": "Saat Anda bilang “ingat ini”",
  "직접 적은 것": "Ditulis sendiri",
@@ -6462,9 +6461,12 @@
  "지금 저장된 기억": "Memori tersimpan saat ini",
  "검토를 기다리는 기억": "Menunggu ditinjau",
  "자동은 Arkism이 스스로 한 일이에요.": "“Otomatis” adalah yang dilakukan Arkism sendiri.",
- "수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요.": "Pengeditan, penghapusan, dan pemulihan dihitung setelah server diperbarui.",
  "이 서버는 아직 통계를 세지 않아요. 서버를 업데이트하면 볼 수 있어요.": "Server ini belum menghitung statistik. Perbarui server untuk melihatnya.",
- "이 기간에는 아직 없어요.": "Belum ada apa pun dalam periode ini."
+ "이 기간에는 아직 없어요.": "Belum ada apa pun dalam periode ini.",
+ "검토에서 저장한 것": "Disimpan saat ditinjau",
+ "휴지통에서 되돌린 것": "Dipulihkan dari Sampah",
+ "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Pengeditan, penghapusan, pemulihan, dan persetujuan skill dihitung setelah server diperbarui.",
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Sebelumnya, “Disimpan saat ditinjau” dan “Dibuang” juga memuat yang disimpan atau dibuang otomatis, serta yang Anda minta diingat atau tulis sendiri."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7761,8 +7763,8 @@
  "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Ruang ‘{0}’ tidak dapat dibuka lagi. Sekarang ‘{1}’ yang terbuka.",
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} kandidat dibersihkan; sisanya tidak dapat dibersihkan ({1}).",
  "자동 {0}건": "otomatis {0}",
- "수정, 지움, 되돌림은 {0}부터 셌어요. 그 전에 자동으로 저장된 것은 ‘저장한 것’에 들어 있어요.": "Pengeditan, penghapusan, dan pemulihan dihitung sejak {0}. Sebelumnya, yang disimpan otomatis termasuk dalam “Disimpan”.",
- "통계를 불러오지 못했어요 ({0}).": "Tidak dapat memuat statistik ({0})."
+ "통계를 불러오지 못했어요 ({0}).": "Tidak dapat memuat statistik ({0}).",
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Pengeditan, penghapusan, pemulihan, dan persetujuan skill dihitung sejak {0}."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -7,6 +7,8 @@ const { install, byText, text, flush } = require("./testdata/router-dom.js");
 
 const dom = install();
 window.ArkismModelBudget = { mount() {} };
+require("./delete-reason.js");
+require("./memory-management.js");
 require("./decision-counts.js");
 require("./usage.js");
 
@@ -165,6 +167,7 @@ test("결정 tab sums the server's decision counts per kind and reason over the 
     { period: "2026-10-01", kind: "merge_dismiss", reason_code: "same_meaning", count: 4 },
     { period: "2026-10-01", kind: "skill_route_loaded", reason_code: "pick", count: 1 },
     { period: "2026-10-01", kind: "new_kind", reason_code: "x", count: 1 },
+    { period: "2026-10-01", kind: "candidate_reject", reason_code: "wrong", count: 3 },
   ];
   let reply = { authority: "data_only_untrusted", period: "month", from: "2026-09-30", rows };
   const calls = [];
@@ -180,7 +183,7 @@ test("결정 tab sums the server's decision counts per kind and reason over the 
   for (let i = 0; i < 4; i++) await flush();
   assert.ok(v.calls.some((c) => c === "/v1/decisions/summary?period=month&days=30"), v.calls.join(" "));
   const rowsText = v.table.querySelectorAll(".v4u-req").map((r) => text(r));
-  assert.deepEqual(rowsText, ["스킬을 휴지통으로이유 없음5", "합치기 제안 넘김same_meaning4", "new_kindx1", "고른 스킬을 불러옴라우터가 고른 것1"]);
+  assert.deepEqual(rowsText, ["스킬을 휴지통으로이유 없음5", "합치기 제안 넘김same_meaning4", "후보 버림사실과 다름3", "new_kindx1", "고른 스킬을 불러옴라우터가 고른 것1"]);
   assert.doesNotMatch(text(v.table), /^결정/); // no title repeating the tab name
   assert.match(v.u.views.usage.sub(), /종류·이유별로/);
   click(v.nodes["#controls"], "7일");

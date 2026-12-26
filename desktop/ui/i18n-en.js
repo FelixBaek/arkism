@@ -8105,7 +8105,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "다시 볼 날": "Review date",
   "완전히 지움": "Deleted for good",
   "바로 저장한 것": "Saved right away",
-  "저장한 것": "Saved",
   "고쳐서 저장한 것": "Edited, then saved",
   "“기억해”라고 말한 것": "When you said “remember this”",
   "직접 적은 것": "Written by you",
@@ -8131,10 +8130,15 @@ Object.assign(window.ArkismI18nEN.strings, {
   "지금 저장된 기억": "Memories saved now",
   "검토를 기다리는 기억": "Waiting for review",
   "자동은 Arkism이 스스로 한 일이에요.": "Automatic is what Arkism did by itself.",
-  "수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요.": "Edits, deletions and restores are counted once the server is updated.",
   "이 서버는 아직 통계를 세지 않아요. 서버를 업데이트하면 볼 수 있어요.": "This server doesn't count statistics yet. Update the server to see them.",
   "이 기간에는 아직 없어요.": "Nothing in this period yet." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "자동 {0}건": "automatic {0}",
-  "수정, 지움, 되돌림은 {0}부터 셌어요. 그 전에 자동으로 저장된 것은 ‘저장한 것’에 들어 있어요.": "Edits, deletions and restores are counted from {0}. Before that, automatic saves are part of “Saved”.",
   "통계를 불러오지 못했어요 ({0}).": "Couldn't load the statistics ({0})." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "검토에서 저장한 것": "Approved in review",
+  "휴지통에서 되돌린 것": "Restored from Trash",
+  "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Edits, deletions, restores and skill approvals are counted once the server is updated.",
+  "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Before that, “Approved in review” and “Discarded” also hold what was saved or discarded automatically, and what you asked to remember or wrote yourself." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Edits, deletions, restores and skill approvals are counted from {0}." });

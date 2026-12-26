@@ -1877,6 +1877,7 @@ window.ArkismPages = (ctx) => {
   if (saved === "light" || saved === "dark") { window.ArkismLook.set({ theme: saved }); store("arkism.theme", null); }
 
   return {
+    reset: statistics.reset, // on sign-out
     prefs, savePrefs, shownAgents, missingAgent, categoryOf, checkUpdate, logoOf, agentWanted, agentPaths: AGENT_PATHS,
     views: {
       settings: { title: "설정", sub: () => SETTINGS_TABS[state.settingsTab]?.[1] || "", head: () => [], render: renderSettings, keepDetail: true },

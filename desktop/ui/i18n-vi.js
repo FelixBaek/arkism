@@ -6436,7 +6436,6 @@
  "다시 볼 날": "Ngày xem lại",
  "완전히 지움": "Đã xóa hẳn",
  "바로 저장한 것": "Lưu ngay",
- "저장한 것": "Đã lưu",
  "고쳐서 저장한 것": "Sửa rồi lưu",
  "“기억해”라고 말한 것": "Khi bạn nói “hãy nhớ”",
  "직접 적은 것": "Bạn tự viết",
@@ -6462,9 +6461,12 @@
  "지금 저장된 기억": "Ký ức đang lưu",
  "검토를 기다리는 기억": "Đang chờ xem xét",
  "자동은 Arkism이 스스로 한 일이에요.": "“Tự động” là việc Arkism tự làm.",
- "수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요.": "Việc sửa, xóa và khôi phục được đếm sau khi máy chủ được cập nhật.",
  "이 서버는 아직 통계를 세지 않아요. 서버를 업데이트하면 볼 수 있어요.": "Máy chủ này chưa thống kê. Hãy cập nhật máy chủ để xem.",
- "이 기간에는 아직 없어요.": "Chưa có gì trong thời gian này."
+ "이 기간에는 아직 없어요.": "Chưa có gì trong thời gian này.",
+ "검토에서 저장한 것": "Lưu khi xem xét",
+ "휴지통에서 되돌린 것": "Khôi phục từ thùng rác",
+ "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Việc sửa, xóa, khôi phục và duyệt kỹ năng được đếm sau khi máy chủ được cập nhật.",
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Trước đó, “Lưu khi xem xét” và “Đã bỏ” gồm cả phần tự động lưu hoặc bỏ, và phần bạn bảo ghi nhớ hoặc tự viết."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7761,8 +7763,8 @@
  "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Không thể mở lại không gian ‘{0}’. Hiện ‘{1}’ đang mở.",
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "Đã dọn {0} ứng viên; phần còn lại không dọn được ({1}).",
  "자동 {0}건": "tự động {0}",
- "수정, 지움, 되돌림은 {0}부터 셌어요. 그 전에 자동으로 저장된 것은 ‘저장한 것’에 들어 있어요.": "Việc sửa, xóa và khôi phục được đếm từ {0}. Trước đó, phần tự động lưu nằm trong “Đã lưu”.",
- "통계를 불러오지 못했어요 ({0}).": "Không tải được thống kê ({0})."
+ "통계를 불러오지 못했어요 ({0}).": "Không tải được thống kê ({0}).",
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Việc sửa, xóa, khôi phục và duyệt kỹ năng được đếm từ {0}."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -7,6 +7,7 @@ const dom = fake.helpers(document), { flush } = fake, text = (n) => n.textConten
 require("./keep.js");
 require("./failure.js");
 require("./memory-management.js");
+require("./delete-reason.js");
 require("./decision-counts.js");
 require("./statistics.js");
 const counts = globalThis.ArkismDecisionCounts;
@@ -28,7 +29,7 @@ function mk(answer) {
     request: async (path) => { calls.push(path); const a = path.startsWith("/v1/stats") ? v.stats : typeof v.answer === "function" ? v.answer(path) : v.answer; if (a instanceof Error) throw a; return a; } });
   const draw = () => { v.root = dom.el("div"); v.root.append(...page.tab()); return v.root; };
   const asked = () => calls.filter((c) => c.startsWith("/v1/decisions"));
-  return Object.assign(v, { state, calls, draw, asked, pick: async (label) => { v.root.querySelectorAll("button").find((b) => text(b) === label).click(); await settle(); },
+  return Object.assign(v, { page, state, calls, draw, asked, pick: async (label) => { v.root.querySelectorAll("button").find((b) => text(b) === label).click(); await settle(); },
     rows: () => v.root.querySelectorAll(".st-row").map((n) => [text(n.querySelector(".st-name").children[0]), text(n.querySelector(".st-num")), text(n.querySelector(".st-auto"))].join("|")) });
 }
 
@@ -36,10 +37,10 @@ test("each kind lands in one row, what happened by itself apart, and one act is 
   const v = mk(reply([r("candidate_approve", "", 5), r("candidate_approve", "", 2, "2026-10-11"), r("candidate_approve", "automatic", 31), r("candidate_approve", "ordered", 4), r("candidate_approve", "by_hand", 3),
     r("candidate_approve", "proposal", 9), r("candidate_reject", "proposal", 9), r("merge_accept", "same_meaning", 2), r("dreaming_accept", "automatic", 6), r("candidate_edit_approve", "", 1),
     r("memory_edited", "text", 3), r("memory_edited", "tags", 1), r("memory_deleted", "wrong", 1234), r("dreaming_undone", "approve", 1), r("memory_restored", "", 1), r("dreaming_undone", "promote_skill", 1),
-    r("memory_archived", "automatic", 2), r("dreaming_forget_both", "stale", 1), r("skill_trashed", "", 1), r("skill_routed", "rules", 50), r("some_new_kind", "", 8)]));
+    r("memory_archived", "automatic", 2), r("memory_expired", "automatic", 6), r("candidate_expired", "", 1), r("dreaming_forget_both", "stale", 1), r("skill_trashed", "", 1), r("skill_restored", "", 1), r("skill_routed", "rules", 50), r("some_new_kind", "", 8)]));
   v.draw(); await settle();
-  assert.deepEqual(v.rows(), ["저장한 것|7|자동 31건", "고쳐서 저장한 것|1|", "바로 저장한 것|4|", "직접 적은 것|3|", "버린 것|0|", "수정한 것|4|", "지운 것|1,234|", "되돌린 것|2|", "보관한 것|0|자동 2건",
-    "받아들인 것|2|자동 6건", "지우기로 한 것|1|", "휴지통에 넣은 것|1|", "되돌린 것|1|"]);
+  assert.deepEqual(v.rows(), ["검토에서 저장한 것|7|자동 31건", "고쳐서 저장한 것|1|", "바로 저장한 것|4|", "직접 적은 것|3|", "버린 것|0|", "수정한 것|4|", "지운 것|1,234|", "되돌린 것|2|", "기한이 지난 것|7|", "보관한 것|2|",
+    "받아들인 것|2|자동 6건", "지우기로 한 것|1|", "휴지통에 넣은 것|1|", "휴지통에서 되돌린 것|2|"]);
   assert.deepEqual(v.root.querySelectorAll("h2").map(text), ["기억", "정리 제안", "스킬"]);
   assert.match(text(v.root), /자동은 Arkism이 스스로 한 일이에요/);
   assert.match(text(v.root), /지금 저장된 기억1,356검토를 기다리는 기억31/);
@@ -49,6 +50,12 @@ test("each kind lands in one row, what happened by itself apart, and one act is 
 test("every kind the page names in a group has words on 사용량 too", () => {
   for (const kind of ["memory_deleted", "memory_edited", "memory_restored", "memory_erased", "memory_expired", "memory_archived", "dreaming_undone", "skill_version_approved", "skill_improvement_approved"]) {
     assert.ok(counts.KINDS[kind], kind); assert.ok(counts.rowOf(kind, ""), kind);
+  }
+  // the codes the server gives with them: how it came about, what changed, why it went (removal.go), what a dream step did (dream*.go)
+  for (const code of ["automatic", "ordered", "by_hand", "imported", "proposal", "text", "replaced", "tags", "reach", "expiry", "review_due", "erased", "cleared", "expired",
+    "stale", "changed", "unused", "wrong", "duplicate",
+    "approve", "edit_approve", "reject", "supersede", "expire", "archive", "resolve", "merge", "insight", "relate", "promote_skill", "demote_skill", "instant"]) {
+    assert.match(counts.REASONS[code] || code, /[가-힣]/, code);
   }
 });
 
@@ -67,18 +74,54 @@ test("the period is picked without losing the buttons, and 전체 falls back to 
   v.answer = (path) => (path.endsWith("days=3660") ? new Error("invalid_request") : reply([r("candidate_approve", "", 4)], { detailed_since: undefined }));
   await v.pick("전체");
   assert.deepEqual(v.asked().slice(-2), ["/v1/decisions/summary?period=month&days=3660", "/v1/decisions/summary?period=month&days=366"]);
-  assert.equal(v.rows()[0], "저장한 것|4|");
-  assert.match(text(v.root), /수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요/);
+  assert.equal(v.rows()[0], "검토에서 저장한 것|4|");
+  assert.match(text(v.root), /수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.*그 전에는 자동으로 저장하거나 버린 것/);
 });
 
 test("a period that began before deletes were counted says since when", async () => {
   const v = mk(reply([r("candidate_approve", "", 4, "2026-10-01"), r("memory_deleted", "", 1)], { detailed_since: "2026-10-09", first_day: "2026-10-01" }));
   v.draw(); await settle();
-  assert.match(text(v.root), /수정, 지움, 되돌림은 2026년 10월 9일부터 셌어요/);
+  assert.match(text(v.root), /수정, 지움, 되돌림, 스킬 승인은 2026년 10월 9일부터 셌어요\.그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요/);
   // A new install: nothing was counted before, though the month a row belongs to began earlier.
   v.answer = reply([r("candidate_approve", "", 4, "2026-10-01")], { detailed_since: "2026-10-09", first_day: "2026-10-09" });
   await v.pick("전체");
-  assert.doesNotMatch(text(v.root), /부터 셌어요/);
+  assert.doesNotMatch(text(v.root), /부터 셌어요|그 전에는/);
+  // Only a server that does not send the day is an old one.
+  v.answer = reply([r("skill_routed", "rules", 4)], { detailed_since: "" });
+  await v.pick("7일");
+  assert.doesNotMatch(text(v.root), /부터 셌어요|업데이트한 뒤|그 전에는/);
+});
+
+test("when nothing is told apart as automatic, no note explains 자동", async () => {
+  const v = mk(reply([r("memory_expired", "automatic", 6), r("candidate_expired", "automatic", 24)]));
+  v.draw(); await settle();
+  assert.ok(v.rows().includes("기한이 지난 것|30|"), v.rows().join());
+  assert.doesNotMatch(text(v.root), /자동/);
+});
+
+test("a refusal replaces the numbers, and signing out forgets them", async () => {
+  const v = mk(reply([r("memory_deleted", "", 9)]));
+  v.draw(); await settle();
+  const real = Date.now;
+  try {
+    for (const [code, status] of [["access_denied", 403], ["HTTP 401", 401]]) {
+      v.answer = Object.assign(new Error(code), { status });
+      Date.now = () => real() + 60000;
+      v.draw(); await settle();
+      assert.ok(!v.rows().length, "another account's numbers stay"); assert.match(text(v.root), /통계를 불러오지 못했어요/);
+      v.answer = reply([r("memory_deleted", "", 9)]); Date.now = real;
+      v.page.reset(); v.draw(); await settle();
+      assert.ok(v.rows().includes("지운 것|9|"));
+    }
+  } finally { Date.now = real; }
+  let late; v.answer = () => new Promise((done) => { late = done; });
+  v.page.reset();
+  assert.ok(!v.rows().length); assert.ok(v.root.querySelector(".st-nows").hidden);
+  v.draw(); await settle();
+  assert.match(text(v.root), /불러오는 중/);
+  v.page.reset(); // signed out while the answer is on its way
+  late(reply([r("memory_deleted", "", 99)])); await settle();
+  assert.ok(!v.rows().length);
 });
 
 test("loading, nothing yet, an old server and a failure each say so", async () => {
@@ -86,7 +129,7 @@ test("loading, nothing yet, an old server and a failure each say so", async () =
   v.draw();
   assert.match(text(v.root), /불러오는 중/); assert.equal(v.root.querySelector(".st-body").getAttribute("aria-busy"), "true");
   await settle();
-  assert.deepEqual(v.rows(), ["저장한 것|0|", "버린 것|0|", "수정한 것|0|", "지운 것|0|"]);
+  assert.deepEqual(v.rows(), ["검토에서 저장한 것|0|", "버린 것|0|", "수정한 것|0|", "지운 것|0|"]);
   assert.match(text(v.root), /이 기간에는 아직 없어요/); assert.equal(v.root.querySelector(".st-body").getAttribute("aria-busy"), "false");
 
   v.answer = new Error("HTTP 404"); v.stats = new Error("HTTP 404");

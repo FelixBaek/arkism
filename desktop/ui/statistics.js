@@ -36,7 +36,7 @@
         Object.assign(S, { state: "ready", doc });
       } catch (e) {
         if (!turn.live()) return;
-        if (S.state === "ready") return; // a refresh behind numbers that are on the screen
+        if (S.state === "ready" && g.ArkismFailure.load(e).retry) return; // the server is away: the numbers on the screen stay
         Object.assign(S, { state: counts.unsupported(e) ? "unsupported" : "error", error: e });
       }
       draw();
@@ -61,12 +61,16 @@
       li.append(name, bar, el("strong", "st-num", num(r.count)), el("span", "st-auto", r.auto ? `자동 ${num(r.auto)}건` : ""));
       return li;
     }
-    function notes() {
-      const { rows, first_day: first, detailed_since: since } = S.doc, out = [];
-      if (rows.some((/** @type {any} */ r) => r.reason_code === "automatic" && counts.rowOf(r.kind, r.reason_code))) out.push("자동은 Arkism이 스스로 한 일이에요.");
-      // Older servers did not count changes to saved memories, and put what was saved automatically with the rest.
-      if (since && first < since) out.push(`수정, 지움, 되돌림은 ${dayName(since)}부터 셌어요. 그 전에 자동으로 저장된 것은 ‘저장한 것’에 들어 있어요.`);
-      else if (!since && rows.length) out.push("수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요.");
+    /** @param {any[]} shown the rows on the page */
+    function notes(shown) {
+      const { first_day: first, detailed_since: since } = S.doc, out = [];
+      if (shown.some((r) => r.auto)) out.push("자동은 Arkism이 스스로 한 일이에요.");
+      // A server from before detailed_since counted no change to a saved memory and no skill approval, and wrote every review
+      // of a candidate alike, whoever made it. A newer server always says since when it does.
+      const old = since === undefined;
+      if (old) out.push("수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.");
+      else if (first < since) out.push(`수정, 지움, 되돌림, 스킬 승인은 ${dayName(since)}부터 셌어요.`);
+      if (old || first < since) out.push("그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.");
       return out.map((t) => el("p", "st-note", t));
     }
     function draw() {
@@ -81,7 +85,7 @@
         return;
       }
       say.replaceChildren();
-      const groups = counts.groups(S.doc.rows), parts = [];
+      const groups = counts.groups(S.doc.rows), shown = groups.flatMap((/** @type {any} */ x) => x.rows), parts = [];
       for (const { title, rows } of groups) {
         const max = Math.max(1, ...rows.map((/** @type {any} */ r) => r.count + r.auto));
         const part = el("section", "st-group"), list = el("ul", "st-list");
@@ -90,8 +94,8 @@
         part.append(el("h2", "", title), list);
         parts.push(part);
       }
-      if (!groups.some((/** @type {any} */ x) => x.rows.some((/** @type {any} */ r) => r.count || r.auto))) parts.push(el("p", "st-note", "이 기간에는 아직 없어요."));
-      body.replaceChildren(...parts, ...notes());
+      if (!shown.some((/** @type {any} */ r) => r.count || r.auto)) parts.push(el("p", "st-note", "이 기간에는 아직 없어요."));
+      body.replaceChildren(...parts, ...notes(shown));
     }
 
     // Called on every redraw of the settings page.
@@ -113,7 +117,13 @@
       drawNow(); draw();
       return [nowBox, periods, say, body];
     }
-    return { tab };
+    // Signing out: the next account must not see this one's numbers.
+    function reset() {
+      loads.cancel();
+      Object.assign(S, { key: "", at: 0, state: "loading", doc: null, now: null, error: null });
+      drawNow(); draw();
+    }
+    return { tab, reset };
   }
   Object.assign(globalThis, { ArkismStatistics: create });
 })();

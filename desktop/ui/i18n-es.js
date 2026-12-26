@@ -6436,7 +6436,6 @@
  "다시 볼 날": "Fecha de revisión",
  "완전히 지움": "Eliminado para siempre",
  "바로 저장한 것": "Guardados al momento",
- "저장한 것": "Guardados",
  "고쳐서 저장한 것": "Editados y guardados",
  "“기억해”라고 말한 것": "Cuando dijiste «recuérdalo»",
  "직접 적은 것": "Escritos por ti",
@@ -6462,9 +6461,12 @@
  "지금 저장된 기억": "Recuerdos guardados ahora",
  "검토를 기다리는 기억": "En espera de revisión",
  "자동은 Arkism이 스스로 한 일이에요.": "«Automático» es lo que Arkism hizo por su cuenta.",
- "수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요.": "Las ediciones, eliminaciones y restauraciones se cuentan desde que se actualiza el servidor.",
  "이 서버는 아직 통계를 세지 않아요. 서버를 업데이트하면 볼 수 있어요.": "Este servidor aún no lleva estadísticas. Actualízalo para verlas.",
- "이 기간에는 아직 없어요.": "Aún no hay nada en este periodo."
+ "이 기간에는 아직 없어요.": "Aún no hay nada en este periodo.",
+ "검토에서 저장한 것": "Guardados al revisar",
+ "휴지통에서 되돌린 것": "Recuperadas de la papelera",
+ "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Las ediciones, eliminaciones, restauraciones y aprobaciones de skills se cuentan desde que se actualiza el servidor.",
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Antes, «Guardados al revisar» y «Descartados» incluyen también lo guardado o descartado automáticamente y lo que pediste recordar o escribiste tú."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7761,8 +7763,8 @@
  "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "No se pudo volver a abrir el espacio ‘{0}’. Ahora está abierto ‘{1}’.",
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "Se limpiaron {0} candidatos; los demás no se pudieron limpiar ({1}).",
  "자동 {0}건": "automático {0}",
- "수정, 지움, 되돌림은 {0}부터 셌어요. 그 전에 자동으로 저장된 것은 ‘저장한 것’에 들어 있어요.": "Las ediciones, eliminaciones y restauraciones se cuentan desde el {0}. Antes, lo guardado automáticamente está en «Guardados».",
- "통계를 불러오지 못했어요 ({0}).": "No se pudieron cargar las estadísticas ({0})."
+ "통계를 불러오지 못했어요 ({0}).": "No se pudieron cargar las estadísticas ({0}).",
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Las ediciones, eliminaciones, restauraciones y aprobaciones de skills se cuentan desde el {0}."
  },
  "fallback": [
  "현재 순위 기준 보기",

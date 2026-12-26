@@ -6436,7 +6436,6 @@
  "다시 볼 날": "Datum zum Wiedervorlegen",
  "완전히 지움": "Endgültig gelöscht",
  "바로 저장한 것": "Sofort gespeichert",
- "저장한 것": "Gespeichert",
  "고쳐서 저장한 것": "Bearbeitet und gespeichert",
  "“기억해”라고 말한 것": "Wenn du „merk dir das“ gesagt hast",
  "직접 적은 것": "Selbst geschrieben",
@@ -6462,9 +6461,12 @@
  "지금 저장된 기억": "Jetzt gespeicherte Erinnerungen",
  "검토를 기다리는 기억": "Warten auf Prüfung",
  "자동은 Arkism이 스스로 한 일이에요.": "„Automatisch“ hat Arkism von selbst erledigt.",
- "수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요.": "Änderungen, Löschungen und Wiederherstellungen werden erst nach dem Server-Update gezählt.",
  "이 서버는 아직 통계를 세지 않아요. 서버를 업데이트하면 볼 수 있어요.": "Dieser Server zählt noch keine Statistik. Nach einem Update siehst du sie hier.",
- "이 기간에는 아직 없어요.": "In diesem Zeitraum gibt es noch nichts."
+ "이 기간에는 아직 없어요.": "In diesem Zeitraum gibt es noch nichts.",
+ "검토에서 저장한 것": "Bei der Prüfung gespeichert",
+ "휴지통에서 되돌린 것": "Aus dem Papierkorb geholt",
+ "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Änderungen, Löschungen, Wiederherstellungen und Skill-Freigaben werden erst nach dem Server-Update gezählt.",
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Davor enthalten „Bei der Prüfung gespeichert“ und „Verworfen“ auch, was automatisch gespeichert oder verworfen wurde und was du merken ließest oder selbst geschrieben hast."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7761,8 +7763,8 @@
  "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Der Space „{0}“ konnte nicht wieder geöffnet werden. Jetzt ist „{1}“ geöffnet.",
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} Kandidaten wurden aufgeräumt, die übrigen nicht ({1}).",
  "자동 {0}건": "automatisch {0}",
- "수정, 지움, 되돌림은 {0}부터 셌어요. 그 전에 자동으로 저장된 것은 ‘저장한 것’에 들어 있어요.": "Änderungen, Löschungen und Wiederherstellungen werden seit dem {0} gezählt. Davor stecken automatisch gespeicherte in „Gespeichert“.",
- "통계를 불러오지 못했어요 ({0}).": "Statistik konnte nicht geladen werden ({0})."
+ "통계를 불러오지 못했어요 ({0}).": "Statistik konnte nicht geladen werden ({0}).",
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Änderungen, Löschungen, Wiederherstellungen und Skill-Freigaben werden seit dem {0} gezählt."
  },
  "fallback": [
  "현재 순위 기준 보기",

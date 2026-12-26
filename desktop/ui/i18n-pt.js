@@ -6436,7 +6436,6 @@
  "다시 볼 날": "Data de revisão",
  "완전히 지움": "Apagado de vez",
  "바로 저장한 것": "Salvas na hora",
- "저장한 것": "Salvas",
  "고쳐서 저장한 것": "Editadas e salvas",
  "“기억해”라고 말한 것": "Quando você disse “lembre disso”",
  "직접 적은 것": "Escritas por você",
@@ -6462,9 +6461,12 @@
  "지금 저장된 기억": "Memórias salvas agora",
  "검토를 기다리는 기억": "Aguardando revisão",
  "자동은 Arkism이 스스로 한 일이에요.": "“Automático” é o que o Arkism fez sozinho.",
- "수정, 지움, 되돌림은 서버를 업데이트한 뒤부터 세요.": "Edições, remoções e restaurações são contadas depois que o servidor for atualizado.",
  "이 서버는 아직 통계를 세지 않아요. 서버를 업데이트하면 볼 수 있어요.": "Este servidor ainda não conta estatísticas. Atualize o servidor para vê-las.",
- "이 기간에는 아직 없어요.": "Ainda não há nada neste período."
+ "이 기간에는 아직 없어요.": "Ainda não há nada neste período.",
+ "검토에서 저장한 것": "Salvas na revisão",
+ "휴지통에서 되돌린 것": "Restauradas da lixeira",
+ "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Edições, remoções, restaurações e aprovações de skills são contadas depois que o servidor for atualizado.",
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Antes disso, “Salvas na revisão” e “Descartadas” incluem também o que foi salvo ou descartado automaticamente e o que você pediu para lembrar ou escreveu."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7761,8 +7763,8 @@
  "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Não foi possível abrir de novo o espaço ‘{0}’. Agora está aberto ‘{1}’.",
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} candidatos foram limpos; os demais não puderam ser ({1}).",
  "자동 {0}건": "automático {0}",
- "수정, 지움, 되돌림은 {0}부터 셌어요. 그 전에 자동으로 저장된 것은 ‘저장한 것’에 들어 있어요.": "Edições, remoções e restaurações são contadas desde {0}. Antes disso, o que foi salvo automaticamente está em “Salvas”.",
- "통계를 불러오지 못했어요 ({0}).": "Não foi possível carregar as estatísticas ({0})."
+ "통계를 불러오지 못했어요 ({0}).": "Não foi possível carregar as estatísticas ({0}).",
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Edições, remoções, restaurações e aprovações de skills são contadas desde {0}."
  },
  "fallback": [
  "현재 순위 기준 보기",
