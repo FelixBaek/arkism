@@ -412,7 +412,7 @@ func sessionProcess(job map[string]any, persist func() error, origin string) (er
 		switch {
 		case correctionRE.MatchString(strings.Join(texts, "\n")):
 			return "explicit_correction"
-		case slices.ContainsFunc(texts, rememberOrder):
+		case slices.Contains(standingOrders(texts), true):
 			return "explicit_remember_request"
 		}
 		return fallback

@@ -578,10 +578,17 @@ func sanitizeLegacyUsers(job map[string]any, users []any, persist func() error) 
 
 // cuedUsers is the turns whose text carries a memory cue; a malformed turn panics into recovered.
 func cuedUsers(users []any) []any {
-	all := extractionOn() // off: only what the user asked to remember, as the server takes it
 	var cued []any
+	if !extractionOn() { // only what the user asked to remember and did not take back, as the server takes it
+		for i, standing := range standingOrders(userTexts(users)) {
+			if standing {
+				cued = append(cued, users[i])
+			}
+		}
+		return cued
+	}
 	for _, u := range users {
-		if text := u.(map[string]any)["text"].(string); rememberOrder(text) || all && cueRE.MatchString(text) {
+		if text := u.(map[string]any)["text"].(string); rememberOrder(text) || takesBack(text) || cueRE.MatchString(text) {
 			cued = append(cued, u)
 		}
 	}
@@ -781,9 +788,9 @@ func promptPrivate(locator map[string]any, err error) bool {
 }
 
 // captureEventType names the capture event the user's own messages call for. Each is read by itself: what
-// one of them pastes or refuses says nothing about another.
+// one of them pastes or refuses says nothing about another, unless it takes an earlier order back.
 func captureEventType(texts ...string) string {
-	if slices.ContainsFunc(texts, rememberOrder) {
+	if slices.Contains(standingOrders(texts), true) {
 		return "explicit_remember"
 	} else if slices.ContainsFunc(texts, correctionRE.MatchString) {
 		return "user_corrected_fact"
