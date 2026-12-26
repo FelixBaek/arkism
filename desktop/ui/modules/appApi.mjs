@@ -47,13 +47,11 @@ export function createAppApi(deps) {
     const session = identity(), at = levels.at(path); // a record of another level is asked for where it is kept
     if (at) [path, options] = levels.ask(path, options, at);
     // heard: the app's watch over the server (serverWatch.mjs) learns from every call whether it answers
-    const missed = (cause) => { const e = noAnswer(cause); if (e.cause && session === identity()) deps.heard?.(false); return e; };
-    const { status, text, bytes } = await send(path, options).catch((e) => { throw missed(e); });
-    if (session !== identity()) {
-      const error = new Error("api_context_changed");
-      error.status = 0; error.code = "api_context_changed";
-      throw error;
-    }
+    const missed = (cause) => { const e = noAnswer(cause); if (e.cause) deps.heard?.(false); return e; };
+    // Another server, account or space was opened meanwhile: neither an answer nor a failure of the earlier one is for it.
+    const same = () => { if (session !== identity()) throw Object.assign(new Error("api_context_changed"), { status: 0, code: "api_context_changed" }); };
+    const { status, text, bytes } = await send(path, options).catch((e) => { same(); throw missed(e); });
+    same();
     const answer = (options.raw || bytes) && status >= 200 && status < 300 ? {} : deps.readJSON(text), body = answer || {};
     if (status > 501 && !answer) throw missed(new Error(`HTTP ${status}`)); // Arkism refuses in JSON; a page of text comes from the proxy in front of it
     deps.heard?.(true, status);
@@ -68,6 +66,12 @@ export function createAppApi(deps) {
     if (status === 202 && body.kind === "deferred_call" && body.location) return later(body.location);
     levels.learn(body, at);
     return options.raw ? text : body; // raw: a file body (NDJSON download) the caller saves as is
+  }
+
+  // The same request, tied to the server, account and space of now: for what is sent a little later, when another may be open.
+  function pinned() {
+    const state = { ...deps.state, connection: { ...deps.state.connection } }, open = () => deps.state.server === state.server && deps.state.token === state.token;
+    return createAppApi({ ...deps, state, heard: (...a) => { if (open()) deps.heard?.(...a); } }).request;
   }
 
   // A model-backed call that outlived its request answers 202 with an operation to read: wait for it
@@ -86,6 +90,7 @@ export function createAppApi(deps) {
   }
 
   return {
+    get pinned() { return pinned; },
     get query() { return query; },
     get request() { return request; }
   };

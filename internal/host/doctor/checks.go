@@ -469,7 +469,7 @@ func (e *env) checkAgy() []Check {
 		return nil
 	case refused:
 		c.Status, c.Message = Warn, "agy CLI: "+host.GeminiRefused
-		c.Fix = "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요"
+		c.Fix = "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 더 보기 › 역할별 모델에서 다른 회사 모델을 고르세요"
 	case !signedIn:
 		c.Status, c.Message = Warn, "agy CLI에 로그인되어 있지 않음"
 		c.Fix = "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)"
@@ -815,7 +815,7 @@ func (e *env) checkSettings() Check {
 		Details: map[string]any{"paused": s.Paused, "excluded": n}}
 	if s.Paused {
 		c.Status, c.Message = Warn, fmt.Sprintf("수집 일시정지됨, 제외 폴더 %d개", n)
-		c.Fix = "앱의 설정 › 고급 › 수집에서 다시 켜세요"
+		c.Fix = "앱의 설정 › 화면 › 수집에서 다시 켜세요"
 	}
 	return c
 }

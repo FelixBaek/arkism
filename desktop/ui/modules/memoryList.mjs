@@ -30,7 +30,7 @@ export function createMemoryList(deps) {
     if (t === "idle") return ["다시 볼 기억", "재검토 예정일이 지났거나 최근에 잘 안 불리거나 답에 잘 안 보이는 기억이에요. 실제 활용 여부와는 구분해요.", `${deps.idleCount().text}개`];
     if (t === "removed") return ["지운 기억", "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.", `${deps.catalogQuery.snapshot("memories").total ?? "…"}개`];
     if (t === "archived") return ["보관된 기억", "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.", `${deps.catalogQuery.snapshot("memories").total ?? "…"}개`];
-    if (t === "digests") return ["모아보기", "비슷한 기억을 주제로 묶고 AI가 요약해요. 요약이 바뀌면 바로 쓰지 않고 먼저 확인을 받아요.", deps.digests.title()];
+    if (t === "digests") return ["주제 요약", "비슷한 기억을 주제로 묶고 AI가 요약해요. 요약이 바뀌면 바로 쓰지 않고 먼저 확인을 받아요.", deps.digests.title()];
     const look = { relations: "같은 작업에서 이어서 쓰인 스킬 순서예요. 관찰한 것일 뿐, 실행 허가는 아니에요.", traits: "대화에서 관찰한 사용자 성향이에요. 지시나 실행 승인으로 쓰지 않아요.",
       reflections: "작업하면서 얻은 해석이에요. 사실이나 실행 승인으로 쓰지 않아요.", past: "정한 시각에 쓰이던 기억을 그대로 보여 줘요. 지금 지시로는 쓰지 않아요.",
       originals: "에이전트와 나눈 대화예요. 7일 보관하고, 기억이 실제로 쓰이면 그때부터 다시 7일을 세요.",
@@ -435,13 +435,15 @@ export function createMemoryList(deps) {
   // One review action per item at a time: a second click on the same item would only meet the first one's new revision.
   const reviewing = new Set();
 
+  const failure = (e) => (e.message === "revision_conflict" ? "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러왔어요." : `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
+
   // true once the work went through; false when it failed (already said) or was already running
   async function reviewOnce(id, work) {
     if (reviewing.has(id)) return false;
     reviewing.add(id);
     try { await work(); return true; } catch (e) {
-      if (e.message === "revision_conflict") deps.stateNotice("changed", {}, { text: "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러왔어요." });
-      else deps.notice(`처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
+      if (e.message === "revision_conflict") deps.stateNotice("changed", {}, { text: failure(e) });
+      else deps.notice(failure(e));
       await reloadMemories();
       return false;
     } finally { reviewing.delete(id); }
@@ -460,8 +462,9 @@ export function createMemoryList(deps) {
         resolution: { keep_old: "keep_old", drop: "keep_old", both: "keep_both", new: "replace_old" }[choice], reason: CONFLICT_REASON } };
     const send = () => deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/review`, {
       method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(c.id, payload)) });
-    // no answer at all (status unset): send the same choice once more; the same operation_id makes it safe
-    await send().catch((e) => { if (e.status !== undefined) throw e; return send(); });
+    // no answer at all (status 0, appApi.mjs): send the same choice once more; the same operation_id makes it safe.
+    // Not when another server, account or space is open by now: the choice is not for that one.
+    await send().catch((e) => { if (e.status || e.code === "api_context_changed") throw e; return send(); });
     return memory;
   }
 
@@ -486,21 +489,28 @@ export function createMemoryList(deps) {
     });
   }
 
-  // reason: a note, or {reason_code, reason} from the 지우기 picker
-  function decide(item, action, reason) {
-    const extra = typeof reason === "object" ? reason : reason ? { reason } : {}, { scope } = deps.state;
+  // 저장 of a new memory; extra: the corrected text, where it is used and when it happened
+  function decide(item, action, extra = {}) {
+    const { scope } = deps.state;
     return reviewOnce(item.id, async () => {
       const saved = await deps.request(`/v1/memory_candidates/${encodeURIComponent(item.id)}/review`, {
         method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(item.id, { scope, expected_revision: item.revision, action, ...extra }))
       });
       settled(1);
-      deps.notice(action === "reject" ? "버렸어요." : action === "edit_approve" ? "고쳐서 저장했어요." : "기억으로 저장했어요.",
-        action !== "reject" && saved?.id && saved.revision ? ["저장 취소", () => void unsave(scope, saved)] : undefined);
+      deps.notice(action === "edit_approve" ? "고쳐서 저장했어요." : "기억으로 저장했어요.", saved?.id && saved.revision ? ["저장 취소", () => void unsave(scope, saved)] : undefined);
       deps.state.selected = null;
       await reloadMemories();
     });
   }
-  // 저장 취소: the saved memory goes to 지운 기억, where it can be brought back. The server has no way back for a dropped one.
+  // 버리기 of a new memory. The server has no way back from it, so it is sent only when its 되돌리기 is over (reviewInbox.mjs).
+  // What it needs is taken now: it goes to the server, account and space it was decided in, whatever is open by then.
+  // send() answers what went wrong, "" once it went through.
+  function dropper(item, reason) {
+    const request = deps.pinned(), path = `/v1/memory_candidates/${encodeURIComponent(item.id)}/review`;
+    const body = JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(item.id, { scope: deps.state.scope, expected_revision: item.revision, action: "reject", reason }));
+    return () => request(path, { method: "POST", body, keepalive: true }).then(() => "", failure); // keepalive: the page may be closing
+  }
+  // 저장 취소: the saved memory goes to 지운 기억, where it can be brought back.
   async function unsave(scope, saved) {
     try {
       await window.ArkismDeleteReason.removeMemory(deps.request, scope, saved, {});
@@ -511,6 +521,7 @@ export function createMemoryList(deps) {
 
   return {
     get decide() { return decide; },
+    get dropper() { return dropper; },
     get expireStale() { return expireStale; },
     get restore() { return restore; },
     get memSelect() { return memSelect; },
@@ -520,6 +531,7 @@ export function createMemoryList(deps) {
     get resolveConflict() { return resolveConflict; },
     get reviewConflict() { return reviewConflict; },
     get reviewOnce() { return reviewOnce; },
+    get settled() { return settled; },
     get staleCandidates() { return staleCandidates; }
   };
 }

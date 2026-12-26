@@ -5,10 +5,8 @@
   "use strict";
   const REASONS = [["stale", "오래된 기억"], ["changed", "이미 바뀜"], ["unused", "사용하지 않음"], ["wrong", "사실과 다름"], ["duplicate", "중복"]];
   const LABEL = Object.fromEntries(REASONS);
-  const STALE_DAYS = 10;
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (text, cls, onClick) => { const b = node("button", `btn small ${cls}`.trim(), text); b.type = "button"; b.addEventListener("click", onClick); return b; };
-  const time = (v) => { const t = new Date(v || 0).getTime(); return Number.isNaN(t) ? 0 : t; };
 
   // A row of choices where exactly one is on (aria-pressed); returns the row and a getter.
   function choices(label, items, initial) {
@@ -61,15 +59,6 @@
     return box;
   }
 
-  // "오래된 기억일 수 있어요": the item waited over ten days and a memory it points at changed after it was made.
-  // Only a hint; nothing is removed by it.
-  function maybeStale(item, related = []) {
-    const made = time(item?.created_at);
-    if (!made || Date.now() - made < STALE_DAYS * 86400000) return false;
-    return related.some((m) => m && time(m.updated_at) > made);
-  }
-  const staleHint = () => node("small", "del-reason-hint", "오래된 기억일 수 있어요");
-
   // "지운 이유: 오래된 기억 · 메모" for a removed memory (removal) or a rejected candidate (review.reason_code).
   function describe(r) {
     const code = r?.removal?.code || r?.review?.reason_code, note = r?.removal ? r.removal.note : r?.review?.reason;
@@ -87,5 +76,5 @@
   // The same reason on a candidate review: reason_code, plus the note when there is one.
   const rejectFields = ({ code, note }) => ({ reason_code: code, ...(note ? { reason: note } : {}) });
 
-  window.ArkismDeleteReason = { REASONS, label: (c) => LABEL[c] || c, picker, openAfter, maybeStale, staleHint, describe, removeMemory, restoreMemory, rejectFields };
+  window.ArkismDeleteReason = { REASONS, label: (c) => LABEL[c] || c, picker, openAfter, describe, removeMemory, restoreMemory, rejectFields };
 })();

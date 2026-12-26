@@ -295,10 +295,19 @@ test("decide reviews once per item with an operation id and reports conflicts", 
   const body = JSON.parse(opts.body);
   assert.equal(body.action, "approve"); assert.equal(body.expected_revision, 3); assert.ok(body.operation_id);
   assert.equal(env.notices.at(-1), "기억으로 저장했어요.");
-  env.deps.reply = () => ({});
-  await api.decide({ id: "c2", revision: 1 }, "reject", "틀림");
-  assert.equal(JSON.parse(env.calls.at(-1)[1].body).reason, "틀림");
-  assert.equal(env.notices.at(-1), "버렸어요.");
+  // 버리기 is only prepared here (reviewInbox.mjs sends it): nothing goes out before send(), and it says what went wrong
+  const said = env.notices.length, before = env.calls.length, pinned = [];
+  let answer = async () => ({});
+  env.deps.pinned = () => (...a) => { pinned.push(a); return answer(); };
+  const send = api.dropper({ id: "c/2", revision: 1 }, "틀림");
+  env.state.scope = { workspace_id: "other" };
+  assert.deepEqual([pinned.length, env.calls.length], [0, before]);
+  assert.equal(await send(), "");
+  const dropped = JSON.parse(pinned[0][1].body);
+  assert.deepEqual([pinned[0][0], dropped.action, dropped.reason, dropped.expected_revision, dropped.scope], ["/v1/memory_candidates/c%2F2/review", "reject", "틀림", 1, { workspace_id: "w" }]);
+  answer = async () => { throw new Error("revision_conflict"); }; assert.match(await send(), /이미 처리됐거나/);
+  answer = async () => { throw new Error("boom"); }; assert.match(await send(), /^처리하지 못했어요 \(/);
+  assert.equal(env.notices.length, said);
   env.deps.reply = () => { throw new Error("revision_conflict"); };
   await api.decide({ id: "c3" }, "approve");
   assert.match(env.notices.at(-1), /이미 처리됐거나/);
@@ -338,6 +347,36 @@ test("resolveConflict sends the chosen resolution and removes the old memory wit
   await api.resolveConflict(c, "new");
   assert.match(env.notices.at(-1), /이미 처리됐거나/);
   assert.equal(typeof api.memSelect, "function");
+});
+
+test("a choice that got no answer is sent once more as the same operation; one of an earlier connection is not", async () => {
+  const env = setup(); const api = await list(env);
+  const { createAppApi } = await import("./modules/appApi.mjs"); // the errors of the real client, not made up ones
+  const rel = { id: "rel", revision: 2, relations: [{ collection: "memories", id: "m1", revision: 5 }] };
+  let review, sent = [];
+  Object.assign(env.state, { server: "https://one.example", token: "t", connection: { generation: 1 } });
+  const { request } = createAppApi({ state: env.state, trimSlash: (x) => x, readJSON: (x) => { try { return JSON.parse(x); } catch { return null; } },
+    tauri: { invoke: async (_, a) => { if (a.method === "GET") return { status: 200, body: JSON.stringify(rel) }; sent.push([a.base, JSON.parse(a.body)]); return review(); } } });
+  env.deps.request = request;
+  const c = { id: "c1", conflict_id: "k1", revision: 4 }, lost = () => { throw "server_unreachable: connection closed"; };
+  const answers = (...list) => { sent = []; review = () => list.shift()(); }, ok = () => ({ status: 200, body: "{}" });
+  answers(lost, ok);
+  assert.equal(await api.resolveConflict(c, "new"), true);
+  assert.equal(sent.length, 2); assert.ok(sent[0][1].operation_id); assert.deepEqual(sent[0], sent[1]);
+  assert.match(env.notices.at(-1), /^새 내용으로 바꿨어요/);
+  answers(lost, lost, ok);
+  assert.equal(await api.resolveConflict(c, "both"), false);
+  assert.equal(sent.length, 2, "once more, not for ever"); assert.match(env.notices.at(-1), /처리하지 못했어요/);
+  answers(() => ({ status: 409, body: JSON.stringify({ code: "revision_conflict" }) }), ok);
+  assert.equal(await api.resolveConflict(c, "keep_old"), false);
+  assert.equal(sent.length, 1, "a refusal is an answer");
+  // another server is open by the time the answer, or the news that there is none, arrives
+  for (const late of [ok, lost]) {
+    answers(() => { env.state.server = "https://two.example"; return late(); }, ok);
+    assert.equal(await api.resolveConflict(c, "both"), false);
+    assert.deepEqual(sent.map(([base]) => base), ["https://one.example"]);
+    env.state.server = "https://one.example";
+  }
 });
 
 test("retainListFocus restores a row control, a filter input, or nothing", async () => {
