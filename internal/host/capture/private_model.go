@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"time"
@@ -68,7 +69,7 @@ func privateData(v any) any {
 // privateModel never changes the request: structured sessions authorize these
 // exact bytes before calling it. Callers sanitize decoded data before encoding.
 func privateModel(system, user, model string, timeout time.Duration, schema, key string, policyPaths ...string) (any, error) {
-	return privateModelOr(system, user, model, fallbackModel[model], timeout, schema, key, policyPaths...)
+	return privateModelOr(system, user, model, cmp.Or(fallbackModel[model], apiFallback(model)), timeout, schema, key, policyPaths...)
 }
 
 // privateModelOr is privateModel with the model that answers when model cannot ("" for none).

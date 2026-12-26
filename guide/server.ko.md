@@ -119,7 +119,7 @@ ARKISM_REVIEW_API_KEY_FILE=/srv/arkism/config/opencode-go.key
 ARKISM_REVIEW_FALLBACK_MODEL=
 ```
 
-모델이 정해진 JSON 모양으로 답하지 않거나, 답을 거절하거나, 제시간에 답하지 않으면 한 시간 반쯤에 걸쳐 다섯 번까지 다시 시도하고, 그래도 안 되면 실패로 남겨요(`arkism doctor --fix`로 다시 넣어요). 서버나 모델에 연결할 수 없거나 키·로그인·사용 한도가 문제면 시도 횟수를 쓰지 않고 풀릴 때까지 기다려요. 기다리는 대화는 7일 뒤에 지워져요. `arkism doctor`가 보내지 못하는 대화가 있는지, 얼마나 기다렸는지 알려 줘요. 추측한 답을 기억으로 남기지 않아요. 자세한 내용은 [OpenCode Go](server.md#opencode-go)에 있어요.
+모델이 정해진 JSON 모양으로 답하지 않거나, 답을 거절하거나, 제시간에 답하지 않으면 한 시간 반쯤에 걸쳐 다섯 번까지 다시 시도하고, 그래도 안 되면 실패로 남겨요(`arkism doctor --fix`로 다시 넣어요). 서버나 모델에 연결할 수 없거나 키·로그인·사용 한도가 문제면 시도 횟수를 쓰지 않고 풀릴 때까지 기다려요. 이때 서버의 claude CLI가 대신 답하게 하려면 `ARKISM_REVIEW_FALLBACK_MODEL`에 모델 이름(예: `haiku`)을 적어요. 추출·반성·검토에 모두 쓰이고, 비워 두면 기다려요. 기다리는 대화는 7일 뒤에 지워져요. `arkism doctor`가 보내지 못하는 대화가 있는지, 얼마나 기다렸는지 알려 줘요. 추측한 답을 기억으로 남기지 않아요. 자세한 내용은 [OpenCode Go](server.md#opencode-go)에 있어요.
 
 ## PC에서 할 일
 
