@@ -51,7 +51,8 @@ import (
 //	ai_once    One question, one answer: model, effort, prompt (template), persona, instructions,
 //	           timeout (default 5m); routes like ai. Always runs with access read.
 //	subflow    workflow (handle), task (template, default "{{input}}"). Runs that workflow here with input
-//	           {"request": task}, at most three levels deep; output is its summary. A wait inside fails it.
+//	           {"request": task}, at most three levels deep; output is its summary. A wait inside fails it, so the
+//	           step asks before it starts when an expert in there has reached a money limit.
 //	code       lang (sh|go), code. A temp dir, 30 s, only PATH and HOME in the environment (go also
 //	           GOTOOLCHAIN=local), input JSON on stdin, stdout as output (JSON if it parses, else text).
 //	           sh runs "sh main.sh"; go runs "go run main.go" (a full package main). ARKISM_CREW_SANDBOX
@@ -122,7 +123,11 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 	case "ai", "ai_once":
 		return e.runAI(ctx, x, n, input)
 	case "subflow":
-		out, err := e.runSubflow(ctx, c, input)
+		n.Config = c
+		if wait := x.askBudget(ctx, n, aiSpec{}); wait != nil {
+			return result{wait: wait}, nil
+		}
+		out, err := e.runSubflow(x.passMoneyYes(ctx), c, input)
 		return result{out: out}, err
 	case "expert":
 		return e.runExpert(ctx, x, n, input)
@@ -989,7 +994,7 @@ func (e *Engine) runSubflow(ctx context.Context, c map[string]string, input any)
 			return nil, err
 		}
 		if w := got.State.Waiting; w != nil && w.Kind == "budget" {
-			return nil, failf("subflow_waiting", "%s이(가) 예산 확인을 기다리다 멈췄어요: %s", it.Crew.Name, w.Question)
+			return nil, failf("subflow_waiting", "%s이(가) 돈 한도에 닿아 멈췄어요. 다른 워크플로우가 부른 실행은 중간에 물어볼 수 없으니, 한도를 올리거나 이 워크플로우를 따로 실행해 주세요 (%s)", it.Crew.Name, w.Question)
 		}
 		return nil, failf("subflow_waiting", "%s이(가) 기다리는 단계(승인·기다리기·콜백)에서 멈췄어요", it.Crew.Name)
 	}

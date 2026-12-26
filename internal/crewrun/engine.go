@@ -302,7 +302,7 @@ func (x *runExec) advance(ctx context.Context) error {
 	x.item = it
 	x.index(g)
 	x.keepStored()
-	x.loadBudget()
+	x.loadBudget(ctx)
 	// The deadline counts from the first drive; it is stored with the next save.
 	if l := it.Crew.Limits; l != nil && l.MaxMinutes > 0 && x.run.State.Deadline == nil {
 		t := e.now().UTC().Add(time.Duration(l.MaxMinutes) * time.Minute).Truncate(time.Millisecond)

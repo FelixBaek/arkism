@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/FelixBaek/arkism/internal/prices"
@@ -81,6 +82,49 @@ func (x *runExec) calledExpert() string {
 	return ""
 }
 
+// moneyYesKey marks the work of a $ run whose person let it go over a money limit: the workflows it calls do not ask again.
+type moneyYesKey struct{}
+
+func (x *runExec) passMoneyYes(ctx context.Context) context.Context {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if !x.budgetOK {
+		return ctx
+	}
+	return context.WithValue(ctx, moneyYesKey{}, true)
+}
+
+// moneyYes tells whether a person let a run go over a money limit. An approval and a notify step ask about their own work.
+func moneyYes(st RunState, g *Graph) bool {
+	return g != nil && slices.ContainsFunc(g.Nodes, func(n Node) bool {
+		return st.Decisions[n.ID].Approve && n.Type != "approval" && n.Type != "notify"
+	})
+}
+
+// agreedInCall tells whether a person said yes in another run of the same @ call: in one that led to this run, or in a
+// workflow that was called before. The runs of a call go on one by one, so only their records tell.
+func (x *runExec) agreedInCall(ctx context.Context) bool {
+	if x.flow == nil {
+		return false
+	}
+	for todo := []string{cmp.Or(x.run.State.RootID, x.run.ID)}; len(todo) > 0; todo = todo[1:] {
+		r, err := x.e.Store.GetRun(ctx, todo[0])
+		if err != nil {
+			x.e.log().Warn("money decisions", "run_id", todo[0], "error", err.Error())
+			continue
+		}
+		if r.State.Definition != nil && moneyYes(r.State, r.State.Definition.Graph) {
+			return true
+		}
+		for _, c := range r.State.Children {
+			if c.Kind == "workflow" {
+				todo = append(todo, c.ID)
+			}
+		}
+	}
+	return false
+}
+
 // pay adds the cost of a finished loop item to what the run spent.
 func (x *runExec) pay(cost float64) {
 	x.mu.Lock()
@@ -90,14 +134,28 @@ func (x *runExec) pay(cost float64) {
 
 // askBudget is the question a person answers before a step or a loop's next item may go over a money limit of its
 // expert, of a worker or of the expert the run answers for; nil when it may start. s is the call, whose instructions
-// and task are the least it costs. One yes covers the rest of the run, as in a meeting.
+// and task are the least it costs. One yes covers the rest of the run, as in a meeting, with the workflows it calls.
 func (x *runExec) askBudget(ctx context.Context, n Node, s aiSpec) *Waiting {
 	x.mu.Lock()
-	agreed, spent := x.budgetOK, x.spent
+	agreed := x.budgetOK
 	x.mu.Unlock()
 	if agreed {
 		return nil
 	}
+	w := x.overBudget(ctx, n, s)
+	if w != nil && x.agreedInCall(ctx) {
+		x.mu.Lock()
+		x.budgetOK = true
+		x.mu.Unlock()
+		return nil
+	}
+	return w
+}
+
+func (x *runExec) overBudget(ctx context.Context, n Node, s aiSpec) *Waiting {
+	x.mu.Lock()
+	spent := x.spent
+	x.mu.Unlock()
 	least, _ := prices.Cost(s.Model, prices.EstimateTokens(s.Instructions+"\n"+s.Task), 0)
 	var month map[string]float64
 	for _, id := range x.payers(n) {
@@ -121,6 +179,32 @@ func (x *runExec) askBudget(ctx context.Context, n Node, s aiSpec) *Waiting {
 
 // payers are the experts whose limits a step keeps.
 func (x *runExec) payers(n Node) []string {
+	if n.Type == "subflow" {
+		return x.e.workflowPayers(n.Config["workflow"], map[string]bool{})
+	}
+	return append(stepPayers(n), x.calledExpert())
+}
+
+// workflowPayers are the experts in a $ workflow and in those it calls. Called by a step, a $ workflow cannot wait for an
+// answer, so that step asks before it starts.
+func (e *Engine) workflowPayers(handle string, seen map[string]bool) []string {
+	it, ok := e.workflow(handle)
+	if !ok || it.Crew.Graph == nil || seen[it.ID] {
+		return nil
+	}
+	seen[it.ID] = true
+	var ids []string
+	for _, n := range it.Crew.Graph.Nodes {
+		ids = append(ids, stepPayers(n)...)
+		if n.Type == "subflow" {
+			ids = append(ids, e.workflowPayers(n.Config["workflow"], seen)...)
+		}
+	}
+	return ids
+}
+
+// stepPayers are the experts a step hands its calls to.
+func stepPayers(n Node) []string {
 	var ids []string
 	if n.Type == "expert" {
 		ids = append(ids, strings.TrimSpace(n.Config["expert"]))
@@ -132,7 +216,7 @@ func (x *runExec) payers(n Node) []string {
 			ids = append(ids, w.Expert)
 		}
 	}
-	return append(ids, x.calledExpert())
+	return ids
 }
 
 // monthSpend is each expert's estimated spend of the last 30 days. When it cannot be read the monthly limits do not
@@ -153,7 +237,7 @@ func (x *runExec) monthSpend(ctx context.Context) map[string]float64 {
 
 // loadBudget sets what the run spent and what a person allowed before this drive. A stored step keeps its last tokens
 // and its model, so a step that ran again counts as often as it ran.
-func (x *runExec) loadBudget() {
+func (x *runExec) loadBudget(ctx context.Context) {
 	for id, st := range x.run.State.Nodes {
 		if st.Tokens == 0 {
 			continue
@@ -173,11 +257,8 @@ func (x *runExec) loadBudget() {
 		cost, _ := prices.Cost(cmp.Or(model, x.nodes[id].Config["model"], x.item.Crew.Model, x.e.DefaultModel), st.Tokens-written, written)
 		x.spent += cost * float64(max(1, st.Runs))
 	}
-	for id, d := range x.run.State.Decisions {
-		if t := x.nodes[id].Type; d.Approve && t != "approval" && t != "notify" { // those two ask about their own work
-			x.budgetOK = true
-		}
-	}
+	passed, _ := ctx.Value(moneyYesKey{}).(bool)
+	x.budgetOK = passed || moneyYes(x.run.State, x.item.Crew.Graph)
 }
 
 // cost is the call's price: what the runner says, else its tokens at list price.
