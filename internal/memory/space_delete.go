@@ -12,8 +12,8 @@ import (
 // person's own database permissions, so a failure leaves the space as it was.
 // Attachments give back their stored-file reference first (the worker's blob
 // collection then removes bytes nobody references); queued jobs of the space
-// go with it. A space with a running job or a privacy deletion on legal hold is
-// refused (409). The space keeps one audit row naming who deleted it.
+// go with it. A space with a running job, one that is being copied, exported or
+// imported into, and one with a privacy deletion on legal hold is refused (409). The space keeps one audit row naming who deleted it.
 // Agents never delete: they propose space_delete or memories_clear, and a
 // person accepting that proposal runs the same path (maintenance.go).
 

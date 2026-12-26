@@ -1371,7 +1371,7 @@ export class ArkismClient {
     return this.request("GET", `/livez`, undefined, undefined);
   }
   /** GET /v1/audit-events — List a scope's audit events (human read:audit_events) */
-  getV1AuditEvents(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "action"?: string; "actor"?: string; "record_id"?: string; "transport"?: "http" | "mcp" | "system"; "from"?: string; "to"?: string; "cursor"?: string; "limit"?: number }): Promise<{ "items": Array<{ "id": string; "action": string; "actor": string; "actor_type"?: string; "target"?: { "collection"?: string; "id"?: string; "revision"?: number }; "decision"?: string; "reason_code"?: string; "request_id"?: string; "created_at": string; "policy_decision_id"?: string; "transport"?: "http" | "mcp" | "system"; "method"?: string; "route"?: string; "duration_ms"?: number; "mandatory"?: boolean }>; "next_cursor"?: string }> {
+  getV1AuditEvents(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "action"?: string; "actor"?: string; "record_id"?: string; "transport"?: "http" | "mcp" | "system"; "from"?: string; "to"?: string; "cursor"?: string; "limit"?: number }): Promise<{ "items": Array<{ "id": string; "action": string; "actor": string; "actor_type"?: string; "target"?: { "collection"?: string; "id"?: string; "revision"?: number }; "decision"?: string; "reason_code"?: string; "count"?: number; "request_id"?: string; "created_at": string; "policy_decision_id"?: string; "transport"?: "http" | "mcp" | "system"; "method"?: string; "route"?: string; "duration_ms"?: number; "mandatory"?: boolean }>; "next_cursor"?: string }> {
     return this.request("GET", `/v1/audit-events`, query, undefined);
   }
   /** GET /v1/audit-events/stats — Count a scope's audit events by action and UTC day (human read:audit_events) */
@@ -1383,7 +1383,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/secret-redactions/stats`, query, undefined);
   }
   /** GET /v1/audit-events/{id} — Read one audit event (human read:audit_events) */
-  getV1AuditEventsId(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<{ "id": string; "action": string; "actor": string; "actor_type"?: string; "target"?: { "collection"?: string; "id"?: string; "revision"?: number }; "decision"?: string; "reason_code"?: string; "request_id"?: string; "created_at": string; "policy_decision_id"?: string; "transport"?: "http" | "mcp" | "system"; "method"?: string; "route"?: string; "duration_ms"?: number; "request_body"?: string; "response_status"?: number; "response_body"?: string; "mandatory"?: boolean }> {
+  getV1AuditEventsId(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<{ "id": string; "action": string; "actor": string; "actor_type"?: string; "target"?: { "collection"?: string; "id"?: string; "revision"?: number }; "decision"?: string; "reason_code"?: string; "count"?: number; "request_id"?: string; "created_at": string; "policy_decision_id"?: string; "transport"?: "http" | "mcp" | "system"; "method"?: string; "route"?: string; "duration_ms"?: number; "request_body"?: string; "response_status"?: number; "response_body"?: string; "mandatory"?: boolean }> {
     return this.request("GET", `/v1/audit-events/${encodeURIComponent(id)}`, query, undefined);
   }
   /** GET /v1/operations — List background jobs (read:jobs; an agent sees only the jobs it created) */

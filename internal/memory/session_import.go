@@ -123,13 +123,6 @@ func cutUTF8(s string, n int) string {
 	return s[:n]
 }
 
-func importReceipt(scope Scope, sessionID string) string {
-	return "capture-event-" + ContentHash(structuredText(struct {
-		Scope Scope  `json:"scope"`
-		Event string `json:"event"`
-	}{scope, importEventPrefix + sessionID}))
-}
-
 // ImportSessions stores (or, with dry_run, previews) the candidates of old sessions.
 func (s *Service) ImportSessions(ctx context.Context, token string, in SessionImportInput) (SessionImportResult, error) {
 	out := SessionImportResult{DryRun: in.DryRun, Sessions: []SessionImportOutcome{}, Counts: map[string]int{}, Authority: "data_only_untrusted"}
@@ -208,7 +201,7 @@ func (s *Service) importDone(ctx context.Context, scope Scope, sessionID string)
 	var seen Record
 	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		var e error
-		seen, e = tx.Get(ctx, "jobs", scope, importReceipt(scope, sessionID))
+		seen, _, e = getNamed(ctx, tx, colJobs, scope, func(at Scope) string { return captureReceiptID(at, importEventPrefix+sessionID) })
 		return e
 	})
 	if errors.Is(err, ErrNotFound) {
@@ -222,12 +215,11 @@ func (s *Service) previewImportClaim(ctx context.Context, scope Scope, c Capture
 	if containsSecret(structuredText(c)) || containsSecret(c.importQuote) {
 		return CaptureItem{Status: "rejected", Reason: "secret_detected"}, nil
 	}
-	key := captureKey(scope, c.Kind, c.Text)
-	item := CaptureItem{DedupeKey: key, Status: "candidate", Reason: "review_required"}
+	item := CaptureItem{DedupeKey: captureKey(scope, c.Kind, c.Text), Status: "candidate", Reason: "review_required"}
 	var pointer Record
 	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		var e error
-		pointer, e = tx.Get(ctx, "jobs", scope, key)
+		pointer, _, e = getNamed(ctx, tx, colJobs, scope, func(at Scope) string { return captureKey(at, c.Kind, c.Text) })
 		return e
 	})
 	if err != nil && !errors.Is(err, ErrNotFound) {

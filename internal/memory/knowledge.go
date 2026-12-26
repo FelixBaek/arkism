@@ -3,6 +3,7 @@ package memory
 // Synthetic file knowledge uses the existing scoped canonical records and private
 // artifact store. The source anchor is stable; documents and chunks are immutable.
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -187,18 +188,18 @@ func (s *Service) IngestKnowledge(ctx context.Context, token string, in Knowledg
 		return out, e
 	}
 	hash := ContentHash(in.Content)
-	id := "knowledge-" + ContentHash(structuredText(in.Scope)+in.SourceKey)
-	anchorID := "knowledge-source-" + ContentHash(id)
 	version := ContentHash(in.MIMEType + ":" + hash + ":" + knowledgeParserVersion + ":" + knowledgeChunkerVersion)
-	documentID := "knowledge-document-" + ContentHash(id+version)
 	normalized, failed := normalizeKnowledgeContent(in.Content, chunkExt)
 	e = s.withHandoffArtifactWriter(ctx, func(write handoffArtifactWriter) error {
 		return s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-			old, err := tx.Get(ctx, colKnowledgeSources, in.Scope, id)
+			sourceID := func(at Scope) string { return "knowledge-" + ContentHash(structuredText(at)+in.SourceKey) }
+			old, _, err := getNamed(ctx, tx, colKnowledgeSources, in.Scope, sourceID)
 			exists := err == nil
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
+			id := cmp.Or(old.ID, sourceID(in.Scope))
+			anchorID, documentID := knowledgeAnchorID(id), knowledgeDocumentID(id, version)
 			if done, err := knowledgeIngestExisting(ctx, tx, in, old, exists, version, documentID, &out); done || err != nil {
 				return err
 			}
@@ -271,6 +272,14 @@ func (s *Service) IngestKnowledge(ctx context.Context, token string, in Knowledg
 		})
 	})
 	return out, e
+}
+
+// knowledgeAnchorID is the source that stands for a knowledge source's file.
+func knowledgeAnchorID(id string) string { return "knowledge-source-" + ContentHash(id) }
+
+// knowledgeDocumentID is one version of a knowledge source.
+func knowledgeDocumentID(id, version string) string {
+	return "knowledge-document-" + ContentHash(id+version)
 }
 
 // knowledgeFileText reads a file that is not plain text: an uploaded file
@@ -523,7 +532,8 @@ func (s *Service) CreateKnowledgeBinding(ctx context.Context, token string, in K
 	if !validRunLabel(in.BindingKey, 128) || !validRunLabel(in.KnowledgeSourceID, 256) || !validRunLabel(in.SpecialistProfileID, 128) || !validRunLabel(in.SpecialistProfileVersionID, 128) || in.SkillID != "" && !validRunLabel(in.SkillID, 128) || in.TrustRequirement != "reviewed" || in.AccessMode != "synthetic_retrieval" && in.AccessMode != "cite_required" && in.AccessMode != "future_read_only_rag" || in.ValidFrom != nil && in.ValidTo != nil && !in.ValidTo.After(*in.ValidFrom) {
 		return out, ErrInvalid
 	}
-	id := "knowledge-binding-" + ContentHash(structuredText(in.Scope)+in.BindingKey)
+	bindingID := func(at Scope) string { return "knowledge-binding-" + ContentHash(structuredText(at)+in.BindingKey) }
+	id, binding := bindingID(in.Scope), KnowledgeRecord{LifecycleStatus: "candidate", KnowledgeSourceID: in.KnowledgeSourceID, SpecialistProfileID: in.SpecialistProfileID, SpecialistProfileVersionID: in.SpecialistProfileVersionID, SkillID: in.SkillID, TrustRequirement: in.TrustRequirement, AccessMode: in.AccessMode, ValidFrom: in.ValidFrom, ValidTo: in.ValidTo}
 	requestHash := ContentHash(structuredText(in))
 	e = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		source, err := tx.Get(ctx, colKnowledgeSources, in.Scope, in.KnowledgeSourceID)
@@ -538,12 +548,18 @@ func (s *Service) CreateKnowledgeBinding(ctx context.Context, token string, in K
 				return err
 			}
 		}
-		old, err := tx.Get(ctx, colKnowledgeBindings, in.Scope, id)
+		old, at, err := getNamed(ctx, tx, colKnowledgeBindings, in.Scope, bindingID)
 		if err == nil {
 			if err = knowledgeLive(ctx, tx, old); err != nil {
 				return err
 			}
-			if old.RequestHash != requestHash {
+			same := old.RequestHash == requestHash
+			if at.Scope != in.Scope { // the hash has the former name and the id the source had then
+				was := *old.Knowledge
+				was.LifecycleStatus = binding.LifecycleStatus
+				same = structuredText(was) == structuredText(binding)
+			}
+			if !same {
 				return ErrConflict
 			}
 			out = old
@@ -557,7 +573,7 @@ func (s *Service) CreateKnowledgeBinding(ctx context.Context, token string, in K
 		r.RequestHash = requestHash
 		r.SourceEventID = source.SourceEventID
 		r.Relations = []Ref{{Collection: colKnowledgeSources, ID: source.ID, Revision: source.Revision}}
-		r.Knowledge = &KnowledgeRecord{LifecycleStatus: "candidate", KnowledgeSourceID: source.ID, SpecialistProfileID: in.SpecialistProfileID, SpecialistProfileVersionID: in.SpecialistProfileVersionID, SkillID: in.SkillID, TrustRequirement: in.TrustRequirement, AccessMode: in.AccessMode, ValidFrom: in.ValidFrom, ValidTo: in.ValidTo}
+		r.Knowledge = &binding
 		if err = tx.Insert(ctx, colKnowledgeBindings, r); err != nil {
 			return err
 		}

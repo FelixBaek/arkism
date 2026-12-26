@@ -8022,7 +8022,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "지울 기록": "Records to erase",
   "볼 권한이 없어 찾지 못했어요": "Not searched, no access",
   "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Only an administrator can search other people's records.",
-  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Not searched: original attachments, code structure, accounts and access keys, server backups, and conversation files left on each computer.",
   "이 계정은 개인정보를 찾아 지울 수 없어요.": "This account can't search for personal data and erase it.",
   "기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.": "A memory goes with the source it came from and the other memories from that source. Conversations and documents are erased whole.",
   "이 계정에 지울 권한이 없어요.": "This account may not erase them.",
@@ -8066,7 +8065,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "Its {0} source conversation records and the other memories from the same sources are erased too. How many other memories there are could not be checked.",
   "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "The search stopped ({0}). It found {1} so far, and some places have not been searched yet.",
   "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} of them are shared by everyone.",
-  "같은 원본에서 나와 함께 지워지는 기록: {0}": "Also erased, from the same sources: {0}",
   "함께 지워질 기록을 확인하는 중… {0}/{1}": "Checking what else would be erased… {0}/{1}",
   "{0}개는 지울 수 없어요. {1}": "{0} cannot be erased. {1}",
   "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Nothing was erased, because what else would go could not be checked ({0}).",
@@ -8207,3 +8205,14 @@ Object.assign(window.ArkismI18nEN.strings, {
   "대화 지우기": "Delete conversation",
   "이 대화를 지울까요?": "Delete this conversation?",
   "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "The kept transcript is deleted and can't be restored. The agent's own files and what the memories say stay." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Short Latin words and numbers are found only where they stand alone. Try the longer name or the full number too.",
+  "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Not searched: reasons and request contents kept in the activity log, original attachments, code structure, accounts and access keys, server backups, and conversation files left on each computer." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "한 번에 접수한 삭제 요청 {0}건 중 {1}건이 서버에서 끝났어요": "Erasure requests sent together: {0}, finished on the server: {1}",
+  "{0}건은 상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.": "Status could not be read: {0}. Whether everything is erased is not known yet.",
+  "이전 내역 {0}개 더 보기": "Show {0} earlier entries",
+  "이 앱에서 지난 7일 동안 접수한 요청만, 최근 {0}건까지 보여 드려요.": "Only requests this app made in the last 7 days are shown, up to the latest {0}.",
+  "함께 지워지는 기록: {0}": "Also erased: {0}",
+  "함께 지워지는 기록 가운데 {0}개는 모두가 함께 쓰는 것이에요.": "Of what is also erased, shared with everyone: {0}",
+  "“{0}” 찾기를 멈췄어요. 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Stopped looking for “{0}”. Found so far: {1}. Some places were not searched yet." });

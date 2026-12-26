@@ -175,7 +175,7 @@ func (r *spaceReader) section(ctx context.Context, name string, emit func(spaceB
 func spaceRecordLine(name string, r Record) spaceBundleLine {
 	return spaceBundleLine{Section: name, Record: &SpaceBundleRecord{ID: r.ID, Kind: r.Kind, Status: r.Status,
 		Approved: name == colMemories && r.Status != "conflicted", Text: r.Text, Summary: r.Summary, Keywords: r.Keywords, Tags: r.Tags, Entities: r.Entities,
-		MemoryContext: copyMemoryContext(r.MemoryContext), Directive: r.Directive, MentalModel: mentalModelDefinition(r), CreatedAt: r.CreatedAt, EffectiveAt: r.EffectiveAt, ExpiresAt: r.ExpiresAt}}
+		MemoryContext: copyMemoryContext(r.MemoryContext), Directive: r.Directive, MentalModel: mentalModelDefinition(r), CreatedAt: r.CreatedAt, EffectiveAt: r.EffectiveAt, ExpiresAt: r.ExpiresAt, Occurred: r.Occurred}}
 }
 
 // history reads the shared level's audit rows or model-call traces.
@@ -390,16 +390,15 @@ type spaceImporter struct {
 	claims            []CaptureClaim
 	origin            []bool
 	chunks            map[Scope]int
-	docs              map[string]bool // document ids this import wrote
-	people            map[string]bool // other people whose level a line went to
-	unavailable       int             // lines skipped as unavailable so far (stopped)
+	docs              map[string]bool             // document ids this import wrote
+	people            map[string]bool             // other people whose level a line went to
+	twins             map[Scope]spaceTwins        // what each level held before
+	unavailable       int                         // lines skipped as unavailable so far (stopped)
+	alive             func(context.Context) error // the job's row is there still; nil for lines without a job
+	checked           time.Time                   // the last look at it
 	report            SpaceReport
 	// piece is a split attachment still waiting for its next part.
 	piece *spacePiece
-}
-
-func (s *Service) importSpaceLines(ctx context.Context, token string, d Decision, scope Scope, m SpaceManifest, lines spaceLines, approved bool) (SpaceReport, error) {
-	return s.runSpaceImport(ctx, &spaceImporter{s: s, token: token, d: d, scope: scope, m: m, approved: approved}, lines)
 }
 
 func (s *Service) runSpaceImport(ctx context.Context, imp *spaceImporter, lines spaceLines) (SpaceReport, error) {
@@ -418,6 +417,9 @@ func (s *Service) runSpaceImport(ctx context.Context, imp *spaceImporter, lines 
 		err = imp.stopped(ctx)
 	}
 	if err == nil {
+		err = imp.jobGone(ctx)
+	}
+	if err == nil {
 		imp.report.UnknownUsers = imp.unknownUsers(ctx)
 	}
 	return imp.report, err
@@ -428,6 +430,11 @@ func (s *Service) runSpaceImport(ctx context.Context, imp *spaceImporter, lines 
 func (imp *spaceImporter) stopped(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return ErrUnavailable
+	}
+	if time.Since(imp.checked) > spaceJobLook {
+		if err := imp.jobGone(ctx); err != nil {
+			return err
+		}
 	}
 	n := 0
 	for _, s := range imp.report.Skipped {
@@ -443,6 +450,19 @@ func (imp *spaceImporter) stopped(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// spaceJobLook is how often an import looks whether its job is there still.
+const spaceJobLook = time.Second
+
+// jobGone ends an import whose job row went with its space: what it has not written yet would come to life again
+// under a name somebody has just deleted.
+func (imp *spaceImporter) jobGone(ctx context.Context) error {
+	if imp.alive == nil {
+		return nil
+	}
+	imp.checked = time.Now()
+	return imp.alive(ctx)
 }
 
 // unknownUsers are the people of the lines stored here whom this space does not know: nobody sees those lines
@@ -488,12 +508,78 @@ func (imp *spaceImporter) addClaim(ctx context.Context, at Scope, line spaceBund
 		}
 	}
 	imp.at = at
-	imp.claims = append(imp.claims, spaceClaim(imp.m.BundleID, line.Section, *line.Record))
+	claim := spaceClaim(imp.m, line.Section, *line.Record)
+	twin, err := imp.twin(ctx, at, claim)
+	if err != nil {
+		return err
+	}
+	if twin != nil {
+		imp.report.Merged++
+		if imp.approved && line.Record.Approved && twin.waits {
+			imp.s.approveImported(ctx, imp.token, at, twin.id, &imp.report)
+		}
+		return nil
+	}
+	imp.claims = append(imp.claims, claim)
 	imp.origin = append(imp.origin, line.Record.Approved)
 	if len(imp.claims) >= spaceImportChunk {
 		return imp.flush(ctx)
 	}
 	return nil
+}
+
+// spaceTwin is a memory, a candidate or an observation that a level holds already.
+type spaceTwin struct {
+	id, repo string
+	occurred *RecallTimeWindow
+	waits    bool // a candidate nobody decided yet
+}
+
+// spaceTwins are those of one level by kind and text.
+type spaceTwins map[string][]spaceTwin
+
+func spaceTwinKey(kind, text string) string {
+	return ContentHash(restoredKind(kind) + "\n" + claimText(text))
+}
+
+// twin is what the level held before the import and says the same as the claim: a space takes its own export, or a
+// copy of it, without a second one of each memory, also of those no import or conversation left a pointer for. One that
+// counts in every repository covers one repository too. A bundle without dates matches any.
+func (imp *spaceImporter) twin(ctx context.Context, at Scope, c CaptureClaim) (*spaceTwin, error) {
+	level, ok := imp.twins[at]
+	if !ok {
+		level = spaceTwins{}
+		for _, col := range spaceCaptured {
+			err := eachCatalogRecord(ctx, imp.s.Repo, at, col, func(r Record) error {
+				if why := spaceRecordSkip(col, r, time.Now()); why != "" && why != "privacy_excluded" && r.Status != memoryArchived {
+					return nil // nobody has it any more; one that is private or put away is there
+				}
+				key := spaceTwinKey(r.Kind, r.Text)
+				level[key] = append(level[key], spaceTwin{id: r.ID, repo: repoTag(r.Tags), occurred: r.Occurred, waits: col == "memory_candidates" && r.Status == "candidate"})
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
+		if imp.twins == nil {
+			imp.twins = map[Scope]spaceTwins{}
+		}
+		imp.twins[at] = level
+	}
+	for _, t := range level[spaceTwinKey(c.Kind, c.Text)] {
+		if (t.repo == "" || t.repo == projectKey(c.Repo)) && (!c.dated || sameOccurred(t.occurred, c.occurred)) {
+			return &t, nil
+		}
+	}
+	return nil, nil
+}
+
+func sameOccurred(a, b *RecallTimeWindow) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.From.Equal(b.From) && a.To.Equal(b.To)
 }
 
 // addContent takes the lines that carry no record: files, documents, entities and history.
@@ -515,6 +601,9 @@ func (imp *spaceImporter) addContent(ctx context.Context, at Scope, line spaceBu
 func (imp *spaceImporter) flush(ctx context.Context) error {
 	if len(imp.claims) == 0 {
 		return nil
+	}
+	if err := imp.jobGone(ctx); err != nil {
+		return err
 	}
 	if imp.chunks == nil {
 		imp.chunks = map[Scope]int{}
@@ -541,7 +630,7 @@ func (imp *spaceImporter) addHistory(ctx context.Context, line spaceBundleLine) 
 	r := Record{ID: ID(), Scope: imp.scope, Status: "active", Revision: 1, UpdatedAt: now, CreatedBy: imp.d.PrincipalID, CreatedByType: imp.d.Role}
 	if a := line.Audit; a != nil {
 		r.Kind, r.CreatedAt, r.Target = "cloned:"+a.Action, a.CreatedAt, a.Target
-		r.Audit = &AuditMetadata{RequestID: a.RequestID, Decision: a.Decision, ReasonCode: a.ReasonCode, Reason: "cloned from " + a.Actor}
+		r.Audit = &AuditMetadata{RequestID: a.RequestID, Decision: a.Decision, ReasonCode: a.ReasonCode, Count: a.Count, Reason: "cloned from " + a.Actor}
 	} else {
 		req := line.LLMRequest.Request
 		r.ID, r.Kind, r.Status, r.CreatedAt, r.LLMRequest = timeOrderedID(line.LLMRequest.CreatedAt.UnixMilli()), llmRequestKind, req.Status, line.LLMRequest.CreatedAt, &req

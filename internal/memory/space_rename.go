@@ -20,17 +20,16 @@ import (
 // hash itself (per-space settings rows and queues); every reference to a
 // remapped id in any document of the space, and the evidence id of a graph
 // relation, is rewritten with it. Kept conversations, webhook secrets and
-// connector grants are sealed again for the new scope (Service.resealed). Ids
-// and request hashes hashed from the scope with inputs the row does not keep
-// keep their old value: knowledge sources and bindings (source and binding
-// key), the receipts of sources, captures and consultations (idempotency key
-// or event id), a dream's marks on the lessons and versions it used, and the
-// request hash of every other idempotent write (the whole request body). They
-// still read and resolve by id; only a repeat of the original request under
-// the new name would not replay them. The pointers that keep a
-// turn or a file from being stored twice, or again after its deletion, keep
-// theirs too and are looked up under the names the space had (formerNames).
-// Skill versions keep their ids because other programs hold on to them. Stored
+// connector grants are sealed again for the new scope (Service.resealed).
+// Captured claims and events, imports, registered sources and knowledge have ids
+// hashed from more than the row keeps (space_former_names.go): they get new
+// ones too, so that a later space of the old name starts free, and are found
+// under the names the space had. Other receipts of a request (consultations,
+// checkpoints, archives, crew runs), a dream's marks on the lessons and versions
+// it used, and the request hash of every other idempotent write keep their old
+// value: a repeat of that request under the new name does not replay them.
+// Skill versions keep their ids because other programs hold on to them; the id of
+// a skill is one for the whole server anyway. Stored
 // files are keyed by digest, so nothing moves in the file store. Messenger
 // destinations live in a file of the server's host (messengers.go) and stay
 // under the old name.
@@ -80,8 +79,8 @@ type spaceRenamer struct {
 	hashes [][2]string
 	// owners are the people whose documents a connector of the space keeps.
 	owners []string
-	// lost says whether a pointer to a turn or a file keeps an id made from the old name (formerNames).
-	lost bool
+	// kept says whether a row got an id that only the space's former names lead to (formerNames).
+	kept bool
 }
 
 func newSpaceRenamer(mv spaceMove, subs []Scope) *spaceRenamer {
@@ -128,11 +127,11 @@ func (m *spaceRenamer) scopeHashID(id string) string {
 // renamePayloads are the collections whose rows are read in full to plan a rename: their ids come from more than the
 // scope, or they are in sealedForScope.
 var renamePayloads = map[string]bool{colWikiPages: true, colWikiLinks: true, colArtifacts: true, colJobs: true, colMemoryRelations: true, colSkillTrials: true,
-	colSessionArchiveChunks: true, colWebhooks: true, colConnectors: true, colUsageSessions: true}
+	colSessionArchiveChunks: true, colWebhooks: true, colConnectors: true, colUsageSessions: true, colKnowledgeDocuments: true}
 
 // renameOrder puts a collection after those whose ids its own are hashed from.
 func renameOrder(collections []string) []string {
-	rank := map[string]int{colWikiLinks: 1, colJobs: 2}
+	rank := map[string]int{colKnowledgeSources: -1, colWikiLinks: 1, colJobs: 2}
 	return slices.SortedFunc(slices.Values(collections), func(a, b string) int { return cmp.Or(rank[a]-rank[b], strings.Compare(a, b)) })
 }
 
@@ -162,26 +161,33 @@ func (m *spaceRenamer) plan(col string, r Record) {
 	if i := slices.Index(derivedIDs(col, r, r.Scope, func(id string) string { return id }), r.ID); i >= 0 {
 		id = derivedIDs(col, r, to, m.id)[i]
 	}
+	if id == r.ID && m.ids[id] == "" && isKeptID(id) {
+		id, m.kept = renamedID(to, id), true
+	}
 	if id != r.ID {
 		m.ids[r.ID] = id
 	}
+	if col == colKnowledgeSources && id != r.ID {
+		m.ids[knowledgeAnchorID(r.ID)] = knowledgeAnchorID(id)
+		for _, ref := range []string{"knowledge:", "knowledge/", "synthetic/knowledge/"} { // as a document's name, and as the source of its anchor
+			m.texts[ref+r.ID] = ref + id
+		}
+	}
 	switch {
-	case r.Kind == sourceDigestKind && r.Target != nil:
-		m.lost = m.lost || m.id(r.ID) == r.ID
 	case r.Connector != nil:
 		m.owners = append(m.owners, r.Connector.Owner)
 	case r.FileExtract != nil:
 		doc, ref := r.FileExtract.Document, r.FileExtract.Ref
 		for _, who := range append([]string{r.CreatedBy, r.FileExtract.RequestedBy}, m.owners...) {
 			if doc == extractDocID(r.Scope, who, ref) {
-				m.texts[doc] = extractDocID(to, who, ref)
+				m.texts[doc] = extractDocID(to, who, m.id(ref))
 			}
 		}
 	case r.PrivacyDeletion != nil && id != r.ID:
 		m.planPrivacy(r, to, id)
 	case r.SourceMemoryErasure != nil && r.Target != nil:
 		for _, a := range r.SourceMemoryErasure.PendingArtifacts { // their own rows may be gone already
-			m.texts[a.ID] = artifactID(to, r.Target.ID, a.Digest)
+			m.texts[a.ID] = artifactID(to, m.id(r.Target.ID), a.Digest)
 		}
 	}
 }
@@ -193,7 +199,9 @@ func derivedIDs(col string, r Record, s Scope, id func(string) string) []string 
 	case (col == colWikiPages || col == colWikiLinks) && r.Wiki != nil:
 		return derivedWikiIDs(r, s, id)
 	case col == colArtifacts && r.Target != nil && r.Artifact != nil:
-		return []string{artifactID(s, r.Target.ID, r.Artifact.Digest)}
+		return []string{artifactID(s, id(r.Target.ID), r.Artifact.Digest)}
+	case col == colKnowledgeDocuments && r.Knowledge != nil:
+		return []string{knowledgeDocumentID(id(r.Knowledge.KnowledgeSourceID), r.Knowledge.SourceVersion)}
 	case col == colMemoryRelations && isCausal(r):
 		return []string{causalLinkID(s, r.Relations[0].ID, r.Relations[1].ID)}
 	case col == colSessionArchiveChunks && r.SessionArchive != nil:

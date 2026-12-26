@@ -112,6 +112,8 @@ type CaptureClaim struct {
 	// its text be as long as any stored memory's; only import sets them.
 	effectiveAt, expiresAt *time.Time
 	restored               bool
+	// dated says that occurred is what the bundle recorded (nil for no date) and not to be read from the text.
+	dated bool
 	// locator names where in the source the claim came from (a file page or
 	// chunk); only server-side extraction sets it, clients always get "original".
 	locator string
@@ -290,6 +292,9 @@ func claimLabelTags(tags []string, meta map[string]string) []string {
 	return out
 }
 
+// claimText is a claim's text for a comparison: how it is spaced and spelled in capitals makes no other claim.
+func claimText(text string) string { return strings.ToLower(strings.Join(strings.Fields(text), " ")) }
+
 // captureKey ignores the event, so the same claim from a retry, a replay or a
 // later session lands on the same pointer and merges instead of duplicating.
 func captureKey(scope Scope, kind, text string, correction ...*Ref) string {
@@ -298,7 +303,7 @@ func captureKey(scope Scope, kind, text string, correction ...*Ref) string {
 		Scope   Scope  `json:"scope"`
 		Kind    string `json:"kind"`
 		Text    string `json:"text"`
-	}{1, scope, kind, strings.ToLower(strings.Join(strings.Fields(text), " "))}))
+	}{1, scope, kind, claimText(text)}))
 	if len(correction) > 0 && correction[0] != nil {
 		key = "capture-" + ContentHash(key+"\n"+structuredText(correction[0]))
 	}
@@ -314,13 +319,13 @@ func (s *Service) Capture(ctx context.Context, token string, in CaptureInput) (C
 // already. A receipt whose event had rejected claims keeps the hash of those claims: the
 // same claims again are a replay, other claims a corrected resend, which runs again.
 // seen is the receipt to replace on such a resend (Revision 0 when there is none).
-func (s *Service) captureReceipt(ctx context.Context, scope Scope, receipt, claimsHash string) (seen Record, replay bool, err error) {
-	if receipt == "" {
+func (s *Service) captureReceipt(ctx context.Context, in CaptureInput, claimsHash string) (seen Record, replay bool, err error) {
+	if in.noReceipt {
 		return Record{}, false, nil
 	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		var e error
-		seen, e = tx.Get(ctx, "jobs", scope, receipt)
+		seen, _, e = getNamed(ctx, tx, colJobs, in.Scope, func(at Scope) string { return captureReceiptID(at, in.Event.ID) })
 		return e
 	})
 	switch {
@@ -338,10 +343,11 @@ func (s *Service) captureReceipt(ctx context.Context, scope Scope, receipt, clai
 
 // storeCaptureReceipt records that the event was captured, replacing the receipt of a
 // corrected resend. Without the receipt a retry runs the capture again; the result already stands.
-func (s *Service) storeCaptureReceipt(ctx context.Context, scope Scope, receipt string, seen Record, out CaptureResult, claimsHash string) {
-	if receipt == "" {
+func (s *Service) storeCaptureReceipt(ctx context.Context, in CaptureInput, seen Record, out CaptureResult, claimsHash string) {
+	if in.noReceipt {
 		return
 	}
+	scope := in.Scope
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	hash := ""
 	if slices.ContainsFunc(out.Items, func(it CaptureItem) bool { return it.Status == "rejected" }) {
@@ -353,22 +359,19 @@ func (s *Service) storeCaptureReceipt(ctx context.Context, scope Scope, receipt 
 			next.RequestHash, next.Revision, next.UpdatedAt = hash, seen.Revision+1, now
 			return tx.Replace(ctx, "jobs", next, seen.Revision)
 		}
-		return tx.Insert(ctx, "jobs", Record{ID: receipt, Scope: scope, Kind: "capture_receipt", Status: "done", Revision: 1, RequestHash: hash, CreatedAt: now, UpdatedAt: now})
+		return tx.Insert(ctx, "jobs", Record{ID: captureReceiptID(scope, in.Event.ID), Scope: scope, Kind: "capture_receipt", Status: "done", Revision: 1, RequestHash: hash, CreatedAt: now, UpdatedAt: now})
 	}); err != nil {
 		slog.Warn("memory capture receipt not stored", "workspace", scope.WorkspaceID, "error", err)
 	}
 }
 
 // captureReceiptID: an event is captured once. A replayed turn may be re-extracted with other
-// wording, which no claim-level key can catch, so the receipt is per event ("" = none).
-func captureReceiptID(in CaptureInput) string {
-	if in.noReceipt {
-		return ""
-	}
+// wording, which no claim-level key can catch, so the receipt is per event.
+func captureReceiptID(scope Scope, event string) string {
 	return "capture-event-" + ContentHash(structuredText(struct {
 		Scope Scope  `json:"scope"`
 		Event string `json:"event"`
-	}{in.Scope, in.Event.ID}))
+	}{scope, event}))
 }
 
 func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (CaptureResult, error) {
@@ -379,7 +382,6 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 	if err := captureInputError(in, started.UTC()); err != nil {
 		return CaptureResult{}, err
 	}
-	receipt := captureReceiptID(in)
 	actor, authErr := s.authorize(ctx, token, "read:memory_candidates", in.Scope, "", "")
 	if authErr != nil {
 		return CaptureResult{}, authErr
@@ -389,7 +391,7 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 	}
 	ctx = bindRequestActor(ctx, actor)
 	claimsHash := ContentHash(structuredText(in.Claims))
-	seen, replay, err := s.captureReceipt(ctx, in.Scope, receipt, claimsHash)
+	seen, replay, err := s.captureReceipt(ctx, in, claimsHash)
 	if err != nil {
 		return CaptureResult{}, err
 	}
@@ -428,7 +430,7 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 			"duration_ms", time.Since(started).Milliseconds())
 	}
 	if !transient { // a transient failure leaves no receipt, so the client's retry runs again
-		s.storeCaptureReceipt(ctx, in.Scope, receipt, seen, out, claimsHash)
+		s.storeCaptureReceipt(ctx, in, seen, out, claimsHash)
 	}
 	if capturedAny(out) {
 		s.autoApplySpaceTemplate(ctx, token, actor, in.Scope, false)
@@ -515,7 +517,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 		return item, err
 	}
 
-	existing, key, err := s.captureExistingPointer(ctx, c, scope, key, legacyKey)
+	existing, key, err := s.captureExistingPointer(ctx, in, c, scope, key, legacyKey)
 	item.DedupeKey = key
 	var stale *Record
 	if err == nil && existing.Kind == "capture_pointer" {
@@ -635,7 +637,9 @@ func captureClaimKeys(in CaptureInput, c CaptureClaim, scope Scope) (CaptureClai
 	if c.locator != "" { // a file's claim was read later than the file was written: "어제" there is not the day before the read
 		text = ""
 	}
-	c.occurred = resolveOccurred(c.OccurredFrom, c.OccurredTo, text, in.Event.OccurredAt.In(cmp.Or(in.zone, serverZone())))
+	if !c.dated {
+		c.occurred = resolveOccurred(c.OccurredFrom, c.OccurredTo, text, in.Event.OccurredAt.In(cmp.Or(in.zone, serverZone())))
+	}
 	if c.MemoryContext != nil {
 		at := in.Event.OccurredAt.UTC().Truncate(time.Millisecond)
 		c.MemoryContext.ObservedAt = &at
@@ -687,42 +691,63 @@ func (s *Service) captureSourceRefs(ctx context.Context, token string, c Capture
 
 // captureExistingPointer returns the pointer stored under key, or under
 // legacyKey when that older pointer proves the same evidence, with the key used.
-func (s *Service) captureExistingPointer(ctx context.Context, c CaptureClaim, scope Scope, key, legacyKey string) (Record, string, error) {
+// A space that was renamed may have it under a name from before.
+func (s *Service) captureExistingPointer(ctx context.Context, in CaptureInput, c CaptureClaim, scope Scope, key, legacyKey string) (Record, string, error) {
 	var existing Record
 	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		var e error
-		existing, e = tx.Get(ctx, "jobs", scope, key)
-		if e == nil && key == legacyKey && existing.Kind == "capture_pointer" && existing.Target != nil {
-			candidate, candidateErr := tx.Get(ctx, "memory_candidates", scope, existing.Target.ID)
-			if candidateErr != nil && !errors.Is(candidateErr, ErrNotFound) {
-				return candidateErr
-			}
-			if candidateErr == nil && !captureLegacyEvidenceMatches(candidate, c) {
-				// A legacy scoped claim cannot stand in for an unscoped one.
-				// Fail explicitly instead of silently dropping the new context.
-				return ErrConflict
-			}
+		if existing, e = capturePointer(ctx, tx, c, scope, key, legacyKey); !errors.Is(e, ErrNotFound) {
+			return e
 		}
-		if errors.Is(e, ErrNotFound) && key != legacyKey {
-			// Old pointers did not bind repository or explicit source identities.
-			// Reuse one only when its immutable candidate proves the same context.
-			old, oldErr := tx.Get(ctx, "jobs", scope, legacyKey)
-			if oldErr != nil && !errors.Is(oldErr, ErrNotFound) {
-				return oldErr
-			}
-			if oldErr == nil && old.Kind == "capture_pointer" && old.Target != nil {
-				candidate, candidateErr := tx.Get(ctx, "memory_candidates", scope, old.Target.ID)
-				if candidateErr != nil && !errors.Is(candidateErr, ErrNotFound) {
-					return candidateErr
-				}
-				if candidateErr == nil && captureLegacyEvidenceMatches(candidate, c) {
-					existing, e, key = old, nil, legacyKey
-				}
+		former, err := formerScopes(ctx, tx, scope)
+		if err != nil {
+			return err
+		}
+		for _, f := range former {
+			_, was, legacyWas := captureClaimKeys(in, c, f.Scope)
+			if existing, e = capturePointer(ctx, tx, c, scope, f.id(was), f.id(legacyWas)); !errors.Is(e, ErrNotFound) {
+				return e
 			}
 		}
 		return e
 	})
+	if err == nil {
+		key = existing.ID
+	}
 	return existing, key, err
+}
+
+func capturePointer(ctx context.Context, tx Tx, c CaptureClaim, scope Scope, key, legacyKey string) (Record, error) {
+	existing, e := tx.Get(ctx, "jobs", scope, key)
+	if e == nil && key == legacyKey && existing.Kind == "capture_pointer" && existing.Target != nil {
+		candidate, candidateErr := tx.Get(ctx, "memory_candidates", scope, existing.Target.ID)
+		if candidateErr != nil && !errors.Is(candidateErr, ErrNotFound) {
+			return existing, candidateErr
+		}
+		if candidateErr == nil && !captureLegacyEvidenceMatches(candidate, c) {
+			// A legacy scoped claim cannot stand in for an unscoped one.
+			// Fail explicitly instead of silently dropping the new context.
+			return existing, ErrConflict
+		}
+	}
+	if errors.Is(e, ErrNotFound) && key != legacyKey {
+		// Old pointers did not bind repository or explicit source identities.
+		// Reuse one only when its immutable candidate proves the same context.
+		old, oldErr := tx.Get(ctx, "jobs", scope, legacyKey)
+		if oldErr != nil && !errors.Is(oldErr, ErrNotFound) {
+			return existing, oldErr
+		}
+		if oldErr == nil && old.Kind == "capture_pointer" && old.Target != nil {
+			candidate, candidateErr := tx.Get(ctx, "memory_candidates", scope, old.Target.ID)
+			if candidateErr != nil && !errors.Is(candidateErr, ErrNotFound) {
+				return existing, candidateErr
+			}
+			if candidateErr == nil && captureLegacyEvidenceMatches(candidate, c) {
+				return old, nil
+			}
+		}
+	}
+	return existing, e
 }
 
 // captureFromPointer settles a claim an existing pointer already answers;

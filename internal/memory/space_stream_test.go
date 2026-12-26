@@ -134,6 +134,11 @@ func TestSpaceCloneHistoryPartIsHumanOnlyAndCopiesTraces(t *testing.T) {
 	if _, err := f.svc.CloneSpace(testCtx, f.human, scopeA, SpaceCloneInput{Target: scopeB, Parts: []string{"bogus"}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad part err = %v", err)
 	}
+	// One act that decided several memories: how many shows in the list and comes along.
+	one := f.put("audit_events", Record{ID: ID(), Kind: "decision:memory_deleted", CreatedBy: "human-1", Audit: &AuditMetadata{Decision: "allow", ReasonCode: "cleared", Count: 12}})
+	if view, err := f.svc.GetAuditEvent(testCtx, f.human, scopeA, one.ID); err != nil || view.Count != 12 {
+		t.Fatalf("audit entry = %+v %v", view, err)
+	}
 	job, err := f.svc.CloneSpace(testCtx, f.human, scopeA, in)
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +152,9 @@ func TestSpaceCloneHistoryPartIsHumanOnlyAndCopiesTraces(t *testing.T) {
 	for _, a := range scopeRecords(f, "audit_events", scopeB) {
 		if strings.HasPrefix(a.Kind, "cloned:") {
 			cloned++
+		}
+		if a.Kind == "cloned:"+one.Kind && a.Audit.Count != 12 {
+			t.Errorf("the copied entry stands for %d memories", a.Audit.Count)
 		}
 	}
 	if cloned == 0 || done.Manifest.Sections[len(done.Manifest.Sections)-1].Count != 1 {
@@ -253,7 +261,7 @@ func TestSpaceImportThatStopsAmongTheDocumentsHasFailed(t *testing.T) {
 				_, err := readSpaceBundle(strings.NewReader(bundle), yield)
 				return err
 			}
-			if r, err := f.svc.importSpaceLines(ctx, f.human, d, scopeB, m, lines, false); !errors.Is(err, ErrUnavailable) || r.Imported != 0 {
+			if r, err := f.svc.runSpaceImport(ctx, &spaceImporter{s: f.svc, token: f.human, d: d, scope: scopeB, m: m}, lines); !errors.Is(err, ErrUnavailable) || r.Imported != 0 {
 				t.Fatalf("import = %+v %v", r, err)
 			}
 		})

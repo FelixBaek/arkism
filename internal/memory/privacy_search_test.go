@@ -93,6 +93,11 @@ func TestPrivacyPhraseInADocument(t *testing.T) {
 		{`say "hi"`, `{"text":"they say \"hi\" to all"}`, true},
 		{"hollis", `{"text":"nobody"}`, false},
 		{"hollis", `not json hollis`, false},
+		// JSON in a text, once and twice quoted, and beside the same letters written plainly
+		{"홍길동", `{"text":"{\"name\":\"\\ud64d\\uae38\\ub3d9\"}"}`, true},
+		{"홍길동", `{"text":"{\"raw\":\"{\\\"name\\\":\\\"\\\\ud64d\\\\uae38\\\\ub3d9\\\"}\"}"}`, true},
+		{"иван", `{"text":"{\"name\":\"\\u0418\\u0432\\u0430\\u043d\"}"}`, true},
+		{"홍길동", `{"text":"\\ud64d and nothing more"}`, false},
 		// ids, accounts and checksums only tell which record it is
 		{"hollis", `{"_id":"hollis-1","created_by":"team:hollis","kind":"hollis","source_id":"hollis","scope":{"user_id":"team:hollis"}}`, false},
 		{"abcd", `{"content_hash":"0123456789abcdef0123456789abcdef"}`, false},

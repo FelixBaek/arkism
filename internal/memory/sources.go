@@ -56,27 +56,6 @@ func fileDigestID(scope Scope, contentHash, digest string) string {
 	return "source-digest-" + ContentHash(structuredText(scope)+"\nsource-file-v1\n"+contentHash+"\n"+digest)
 }
 
-// formerNames is a project's record of the names it had before a rename that met pointers to turns or files. They keep
-// their ids: once such a source is deleted, nothing holds what its pointer was hashed from (spaceRenamer).
-const formerNames = "space-former-names"
-
-// formerDigest finds such a pointer under the names the project had, so that a text is not stored twice and a deleted
-// one stays deleted.
-func formerDigest(ctx context.Context, tx Tx, scope Scope, id func(Scope) string) (Record, error) {
-	names, err := tx.Get(ctx, colJobs, projectScope(scope), scopedSingletonID(formerNames, projectScope(scope)))
-	if err != nil {
-		return Record{}, err
-	}
-	for _, name := range names.Tags {
-		at := scope
-		at.ProjectID = name
-		if pointer, err := tx.Get(ctx, colJobs, scope, id(at)); !errors.Is(err, ErrNotFound) {
-			return pointer, err
-		}
-	}
-	return Record{}, ErrNotFound
-}
-
 // releaseSourceDigest lets the text of a source that is about to be deleted be stored again. It is
 // for a text an outside service took away and may bring back, never for one a person deleted here.
 func releaseSourceDigest(ctx context.Context, tx Tx, source Record) error {
@@ -110,15 +89,25 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 		proposed.ExpiresAt = &normalized
 	}
 	proposed.ContentHash = ContentHash(proposed.Text)
-	digestID := sourceDigestID(in.Scope, proposed.ContentHash)
-	receiptID := "source-receipt-" + ContentHash(structuredText(in.Scope)+"\n"+actor+"\n"+in.IdempotencyKey)
-	requestHash := ContentHash(structuredText(in))
-	if proposed.ConversationOrder != nil {
-		digestID = turnDigestID(in.Scope, proposed)
+	digestID := func(at Scope) string {
+		switch {
+		case file != nil:
+			return fileDigestID(at, proposed.ContentHash, file.Data.Digest)
+		case proposed.ConversationOrder != nil:
+			return turnDigestID(at, proposed)
+		}
+		return sourceDigestID(at, proposed.ContentHash)
 	}
-	if file != nil {
-		digestID = fileDigestID(in.Scope, proposed.ContentHash, file.Data.Digest)
-		requestHash = ContentHash(structuredText(in) + "\nsource-file-v1\n" + structuredText(file))
+	receiptID := func(at Scope) string {
+		return "source-receipt-" + ContentHash(structuredText(at)+"\n"+actor+"\n"+in.IdempotencyKey)
+	}
+	requestHash := func(at Scope) string {
+		in := in
+		in.Scope = at
+		if file != nil {
+			return ContentHash(structuredText(in) + "\nsource-file-v1\n" + structuredText(file))
+		}
+		return ContentHash(structuredText(in))
 	}
 	attach := func(ctx context.Context, tx Tx, source Record, existing bool) error {
 		if in.capture != nil {
@@ -155,9 +144,9 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 				return e
 			}
 			if in.IdempotencyKey != "" {
-				receipt, e := tx.Get(ctx, "jobs", in.Scope, receiptID)
+				receipt, at, e := getNamed(ctx, tx, colJobs, in.Scope, receiptID)
 				if e == nil {
-					saved, e := replayedSource(ctx, tx, in.Scope, receipt, requestHash)
+					saved, e := replayedSource(ctx, tx, in.Scope, receipt, requestHash(at.Scope))
 					if e != nil {
 						return e
 					}
@@ -173,15 +162,7 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 					return e
 				}
 			}
-			pointer, e := tx.Get(ctx, "jobs", in.Scope, digestID)
-			if errors.Is(e, ErrNotFound) && (file != nil || proposed.ConversationOrder != nil) {
-				pointer, e = formerDigest(ctx, tx, in.Scope, func(at Scope) string {
-					if file != nil {
-						return fileDigestID(at, proposed.ContentHash, file.Data.Digest)
-					}
-					return turnDigestID(at, proposed)
-				})
-			}
+			pointer, _, e := getNamed(ctx, tx, colJobs, in.Scope, digestID)
 			if e == nil {
 				saved, e := digestSource(ctx, tx, in.Scope, pointer, proposed, in.anySourceRef)
 				if e != nil {
@@ -190,7 +171,7 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 				saved.Duplicate = true
 				result = saved
 			} else if errors.Is(e, ErrNotFound) {
-				if result, e = insertDigestSource(ctx, tx, in.Scope, proposed, digestID, actor); e != nil {
+				if result, e = insertDigestSource(ctx, tx, in.Scope, proposed, digestID(in.Scope), actor); e != nil {
 					return e
 				}
 				if e = s.enqueueSideLane(ctx, tx, "sources", result); e != nil {
@@ -203,7 +184,7 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 				return e
 			}
 			if in.IdempotencyKey != "" {
-				receipt := Record{ID: receiptID, Scope: in.Scope, Kind: "source_receipt", Status: "done", Revision: 1, RequestHash: requestHash, Duplicate: result.Duplicate, Target: &Ref{Collection: "sources", ID: result.ID, Revision: result.Revision}, CreatedAt: proposed.CreatedAt, UpdatedAt: proposed.CreatedAt, CreatedBy: actor}
+				receipt := Record{ID: receiptID(in.Scope), Scope: in.Scope, Kind: "source_receipt", Status: "done", Revision: 1, RequestHash: requestHash(in.Scope), Duplicate: result.Duplicate, Target: &Ref{Collection: "sources", ID: result.ID, Revision: result.Revision}, CreatedAt: proposed.CreatedAt, UpdatedAt: proposed.CreatedAt, CreatedBy: actor}
 				if e = tx.Insert(ctx, "jobs", receipt); e != nil {
 					return e
 				}

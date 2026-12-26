@@ -90,8 +90,9 @@ people kept could be neither opened nor kept again. No row is rewritten.
 Version twenty-six (`0026_space_grants`) adds functions that let a person who administers a space copy
 or rename it to a project name nobody uses, with the grants that belong to it. Only the schema owner can
 write grants otherwise, so both were refused on every install. An import can ask which of the people in a
-bundle have no access to the space. Deleting or renaming a space now also deletes its unredeemed OAuth
-codes. No row is rewritten.
+bundle have no access to the space, and a deletion can ask whether a copy from or to the space is still
+running. The name of a deleted space can be taken again; its old decision counts go then. Deleting or
+renaming a space now also deletes its unredeemed OAuth codes. No row is rewritten.
 
 Version twenty-seven (`0027_decision_counting`) lets one audit row stand for several decisions, so that
 clearing a space writes one row with the number of memories instead of one row for each. It replaces one
