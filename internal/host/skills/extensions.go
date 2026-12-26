@@ -22,15 +22,25 @@ func toolCallAllowed(name string, args map[string]any) (err error) {
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(os.Stderr, "arkism skill-router: tool hook panicked on %s\n", name)
+			fmt.Fprintf(os.Stderr, "arkism skill-router: tool hook panicked on %s\n", loggedTool(name))
 			err = errToolRefused
 		}
 	}()
 	if e := ToolCallHook(name, args); e != nil {
-		fmt.Fprintf(os.Stderr, "arkism skill-router: tool hook refused %s\n", name)
+		fmt.Fprintf(os.Stderr, "arkism skill-router: tool hook refused %s\n", loggedTool(name))
 		return errToolRefused
 	}
 	return nil
+}
+
+// loggedTool is the name for a log line: the declared one, never the text of the call.
+func loggedTool(name string) string {
+	for declared := range routerToolNames() {
+		if declared == name {
+			return declared
+		}
+	}
+	return "an extension tool"
 }
 
 // toolArgs checks the argument object, then asks the extension hook.

@@ -32,3 +32,12 @@ func TestToolCallHookFailsClosed(t *testing.T) {
 		t.Fatalf("%v %v %v", err, *calls, seen)
 	}
 }
+
+func TestLoggedToolIsTheDeclaredName(t *testing.T) {
+	if got := loggedTool("reflect"); got != "reflect" {
+		t.Fatal(got)
+	}
+	if got := loggedTool("ext_a\nforged line"); got != "an extension tool" {
+		t.Fatal(got)
+	}
+}

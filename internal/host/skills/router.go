@@ -588,12 +588,22 @@ func bundleListing(skillDir, base string) (host.Obj, error) {
 			"read_skill_file(ref, path)로 받아 읽거나, 동기화 폴더(agent-skills) 아래 같은 상대경로에서 찾으세요."}}, nil
 }
 
-// pyJoin is Path(a) / b: an absolute b replaces a.
-func pyJoin(a, b string) string {
-	if filepath.IsAbs(b) {
-		return b
+// listedPath finds what a caller named below root by its folders' own listings, one part at a time, so no text of
+// the caller becomes part of a path on this computer.
+func listedPath(root, path string) (string, bool) {
+	at := root
+	for part := range strings.SplitSeq(filepath.ToSlash(filepath.Clean(path)), "/") {
+		entries, err := os.ReadDir(at)
+		if err != nil {
+			return "", false
+		}
+		i := slices.IndexFunc(entries, func(e os.DirEntry) bool { return e.Name() == part })
+		if i < 0 {
+			return "", false
+		}
+		at = filepath.Join(at, entries[i].Name())
 	}
-	return filepath.Join(a, b)
+	return at, true
 }
 
 // Keep bundle=null for legacy clients when the resolved version has no usable file source.
@@ -655,7 +665,11 @@ func readSkillFile(ref, path string) (host.Obj, error) {
 	}
 	rootRel, _ := bundle.Get("root")
 	root := resolve(filepath.Join(host.SkillsRoot, rootRel.(string)))
-	target := resolve(pyJoin(root, path))
+	found, ok := listedPath(root, path)
+	if !ok {
+		return nil, errors.New("not_found: path must be a file inside the skill bundle")
+	}
+	target := resolve(found)
 	if !strictlyUnder(target, root) || hiddenPath(relSlash(root, target)) || !isFile(target) {
 		return nil, errors.New("not_found: path must be a file inside the skill bundle")
 	}
