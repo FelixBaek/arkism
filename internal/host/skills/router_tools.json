@@ -1830,7 +1830,7 @@
   },
   {
     "name": "router_status",
-    "description": "Show whether Arkism is ready, without listing the entire skill registry or exposing credentials. When it is not, the answer is ready false with the reason, and on a local connection also what the offline cache holds and how many writes wait to be sent.",
+    "description": "Show whether Arkism is ready, without listing the entire skill registry or exposing credentials. When it is not, the answer is ready false with the reason, and on a local connection also what the offline cache holds and how many writes wait to be sent. waiting_for_review is how many memories wait for a person, when this token may know.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

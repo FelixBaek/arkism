@@ -35,7 +35,7 @@ var commandGroups = []commandGroup{
 	}},
 	{"Memory and sessions", []commandHelp{
 		{"import-sessions", "learn from the agent sessions already on this computer", ""},
-		{"sync", "send writes queued while offline and refresh the offline copy", ""},
+		{"sync", "send what waits in the write queue now and refresh the offline copy", ""},
 		{"capture", "save memories from agent sessions (hook, drain, reflect, ...)", ""},
 		{"digests", "propose topic summaries from approved memories", ""},
 		{"maintain", "propose merges for memories that repeat or contradict", ""},

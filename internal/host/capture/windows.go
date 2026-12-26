@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,41 +27,9 @@ var (
 	winState = filepath.Join(host.Home, ".config", "arkism")
 )
 
-// winLocalConn is what the Arkism app writes while its built-in Arkism runs on this PC
-// (runtime/agents.json in the app's data folder). With it the agents talk to that Arkism
-// directly; without it they reach the server over SSH as before.
-type winLocalConn struct {
-	Mode             string `json:"mode"`
-	URL              string `json:"url"`
-	TokenFile        string `json:"token_file"`
-	CaptureTokenFile string `json:"capture_token_file"`
-	Scope            struct {
-		WorkspaceID string `json:"workspace_id"`
-		ProjectID   string `json:"project_id"`
-		UserID      string `json:"user_id"`
-	} `json:"scope"`
-	// With mode "server": the SSH address the app connected with (설정에서 서버에 연결).
-	SSHHost           string `json:"ssh_host"`
-	SSHPort           int    `json:"ssh_port"`
-	SSHKey            string `json:"ssh_key"`
-	SSHKnownHosts     string `json:"ssh_known_hosts"`
-	SSHHostAlias      string `json:"ssh_host_alias"`
-	SSHHostAlgorithms string `json:"ssh_host_algorithms"`
-}
+type winLocalConn = host.AppConnection
 
-// winLocalConnPath is the app's agents.json, in Tauri's local data folder for the app on each system.
-func winLocalConnPath() string {
-	var local string
-	switch runtime.GOOS {
-	case "windows":
-		local = host.Env("LOCALAPPDATA", filepath.Join(host.Home, "AppData", "Local"))
-	case "darwin":
-		local = filepath.Join(host.Home, "Library", "Application Support")
-	default:
-		local = host.Env("XDG_DATA_HOME", filepath.Join(host.Home, ".local", "share"))
-	}
-	return host.Env("ARKISM_AGENT_CONNECTION", filepath.Join(local, "dev.arkism.desktop", "runtime", "agents.json"))
-}
+func winLocalConnPath() string { return host.AppConnectionPath(host.Home) }
 
 // winSSHFlag is `arkism windows --ssh-host`, which wins over the app's choice.
 var winSSHFlag string
@@ -103,16 +70,7 @@ func winSSHHostOK(h string) bool {
 	return true
 }
 
-func winLocalConnection() (winLocalConn, bool) {
-	var c winLocalConn
-	data, err := os.ReadFile(winLocalConnPath())
-	if err != nil || json.Unmarshal(data, &c) != nil {
-		return c, false
-	}
-	// Only the app's own loopback Arkism: a file that points elsewhere is ignored.
-	ok := c.Mode == "local" && strings.HasPrefix(c.URL, "http://127.0.0.1:") && c.TokenFile != "" && exists(c.TokenFile)
-	return c, ok
-}
+func winLocalConnection() (winLocalConn, bool) { return host.LocalApp() }
 
 // localCodexBudget reads only the scalar preference beside this local store's token.
 func localCodexBudget(c winLocalConn) (string, error) {
