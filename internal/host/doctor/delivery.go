@@ -40,7 +40,7 @@ func (e *env) checkServer(unreachable string) []Check {
 		out = append(out, Check{ID: "server.doctor", Status: Warn, Message: "서버 API와 수집 대기열의 상태를 알 수 없음: 서버의 Arkism이 오래된 버전일 수 있음", Fix: "서버의 Arkism을 업데이트하세요"})
 	}
 	for _, c := range remote.Checks {
-		if c.Status == OK || c.ID != "server.readyz" && c.ID != "capture.settings" && c.ID != "expired" && !strings.HasPrefix(c.ID, "queue.") {
+		if c.Status == OK || c.ID != "server.readyz" && c.ID != "capture.settings" && c.ID != "expired" && c.ID != "offline.writes" && !strings.HasPrefix(c.ID, "queue.") {
 			continue
 		}
 		if c.Status != Fail {
@@ -88,6 +88,35 @@ func (e *env) checkOutbox() []Check {
 		out = append(out, c)
 	}
 	return out
+}
+
+// checkOfflineWrites counts what agents saved through the MCP tools (remember, save_work, ...) that waits on this
+// computer because the server was away or busy, and what the server then refused. It never shows a text.
+func (e *env) checkOfflineWrites() []Check {
+	if e.offlineWrites == nil {
+		return nil
+	}
+	w, err := e.offlineWrites()
+	if err != nil {
+		return []Check{{ID: "offline.writes", Status: Warn, Message: "에이전트가 저장하려던 것이 남아 있는지 읽지 못함", Fix: "arkism sync"}}
+	}
+	if w.Queued+w.Rejected == 0 {
+		return nil
+	}
+	c := Check{ID: "offline.writes", Status: Warn, Details: map[string]any{"queued": w.Queued, "rejected": w.Rejected}}
+	var said, fix []string
+	if w.Queued > 0 {
+		said = append(said, fmt.Sprintf("에이전트가 저장하려던 것 %d건을 아직 서버로 보내지 못함(가장 오래된 것 %s)", w.Queued, ago(time.Since(w.OldestQueued))))
+		fix = append(fix, "에이전트가 켜져 있으면 저절로 보냅니다. 바로 보내려면 arkism sync")
+		c.Details["oldest_queued_at"] = w.OldestQueued.UTC().Format(time.RFC3339)
+	}
+	if w.Rejected > 0 {
+		said = append(said, fmt.Sprintf("서버가 받지 않은 것 %d건(가장 오래된 것 %s)", w.Rejected, ago(time.Since(w.OldestRejected))))
+		fix = append(fix, "받지 않은 이유는 arkism sync 가 보여 주고, arkism sync --clear-rejected 가 지웁니다")
+		c.Details["oldest_rejected_at"] = w.OldestRejected.UTC().Format(time.RFC3339)
+	}
+	c.Message, c.Fix = strings.Join(said, ", "), strings.Join(fix, ". ")
+	return []Check{c}
 }
 
 // checkExpired counts the prompts that no server took for seven days. The queues report their own.

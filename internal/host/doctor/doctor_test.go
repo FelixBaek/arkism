@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/host/capture"
+	"github.com/FelixBaek/arkism/internal/host/skills"
 	"github.com/FelixBaek/arkism/internal/processlock"
 )
 
@@ -704,5 +706,103 @@ func TestServerModeReportsUnreachableServerAndUnsentPrompts(t *testing.T) {
 		if c.ID == "server.ssh" {
 			t.Fatalf("server asked without a client: %+v", c)
 		}
+	}
+}
+
+// The server install of a real computer: agents name /srv/.../bin/arkism, a small script that starts arkism.bin beside
+// it, and nothing sets ARKISM_SERVER_BIN. A doctor started by that script finds Hermes Agent connected, does not call
+// folders broken that never named Arkism, and --fix changes no agent setting.
+func TestServerDoctorStartedByTheScriptAgentsName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a server install is not on Windows")
+	}
+	if args := os.Getenv("ARKISM_TEST_DOCTOR"); args != "" {
+		os.Exit(doctorMain(strings.Fields(args), nil, os.Stdout, os.Stderr))
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	home, bin := t.TempDir(), t.TempDir()
+	program, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(bin, "arkism")
+	write(t, script+".bin", string(program), 0o755)
+	write(t, script, "#!/bin/sh\nexec \"${0%/*}/arkism.bin\" -test.run='^TestServerDoctorStartedByTheScriptAgentsName$' \"$@\"\n", 0o755)
+	config := filepath.Join(home, ".hermes", "config.yaml")
+	hermes := "model:\n  default: x  # mine\nmcp_servers:\n  arkism:\n    command: " + script + "\n    args: [skill-router]\n    enabled: true\n"
+	settings := map[string]string{config: hermes, filepath.Join(home, ".claude", "settings.json"): `{"theme": "dark"}`,
+		filepath.Join(home, ".claude.json"): `{"projects": {}}`, filepath.Join(home, ".gemini", "settings.json"): `{}`}
+	for path, text := range settings {
+		write(t, path, text, 0o600)
+	}
+	doctor := func(args string) (r Report) {
+		t.Helper()
+		cmd := exec.Command(script)
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "XDG_DATA_HOME=" + filepath.Join(home, "data"),
+			"XDG_STATE_HOME=" + filepath.Join(home, "state"), "ARKISM_CONFIG=" + filepath.Join(home, "none"), "ARKISM_URL=" + srv.URL,
+			"ARKISM_SYNC_STATE=" + filepath.Join(home, "sync"), "ARKISM_TEST_DOCTOR=" + args}
+		out, err := cmd.Output()
+		if json.Unmarshal(out, &r) != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		return r
+	}
+	for _, args := range []string{"--json", "--json --fix"} {
+		r := doctor(args)
+		if c := find(t, r, "agent.hermes"); !r.OK || c.Status != OK {
+			t.Fatalf("%s: %+v", args, r)
+		}
+		if c := find(t, r, "client"); c.Message != "서버 클라이언트 있음" {
+			t.Fatalf("%s: %+v", args, c)
+		}
+		for _, id := range []string{"agent.claude", "agent.gemini"} {
+			if c := find(t, r, id); c.Status != Warn || !strings.Contains(c.Message, "연결하지 않음") {
+				t.Fatalf("%s: %+v", args, c)
+			}
+		}
+		for path, text := range settings {
+			if got, err := os.ReadFile(path); err != nil || string(got) != text {
+				t.Fatalf("%s changed %s: %q %v", args, path, got, err)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config", "arkism", "arkism")); err == nil {
+		t.Fatal("--fix installed a PC client on a server")
+	}
+}
+
+// What agents could not save shows as a warning with how many and how old, never what it says.
+func TestWritesThatWaitOnThisComputer(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	var writes skills.OfflineWrites
+	var failed error
+	f.env.offlineWrites = func() (skills.OfflineWrites, error) { return writes, failed }
+	_, r, raw := f.run()
+	if strings.Contains(raw, "offline.writes") || r.Summary[Warn] != 0 {
+		t.Fatal(raw)
+	}
+	writes = skills.OfflineWrites{Queued: 2, OldestQueued: timeAgo(3 * 3600)}
+	code, r, _ := f.run()
+	if c := find(t, r, "offline.writes"); code != 0 || c.Status != Warn || !strings.Contains(c.Message, "2건") || !strings.Contains(c.Message, "3시간 전") ||
+		!strings.HasSuffix(c.Fix, "arkism sync") || strings.Contains(c.Message, "받지 않은") {
+		t.Fatalf("%d %+v", code, c)
+	}
+	writes.Rejected, writes.OldestRejected = 1, timeAgo(2*86400)
+	if _, r, _ = f.run(); !strings.Contains(find(t, r, "offline.writes").Message, "서버가 받지 않은 것 1건(가장 오래된 것 2일 전)") {
+		t.Fatalf("%+v", r.Checks)
+	}
+	failed = errors.New("SECRET path")
+	if _, r, _ = f.run(); find(t, r, "offline.writes").Status != Warn {
+		t.Fatalf("%+v", r.Checks)
+	}
+	// The agents of a PC that uses a server run its router there: the server's own count is repeated.
+	f.env.offlineWrites = nil
+	write(t, f.env.connPath, `{"mode": "server"}`, 0o600)
+	f.env.serverDoctor = func() ([]byte, error) {
+		return []byte(`{"checks": [{"id": "server.readyz", "status": "ok"}, {"id": "offline.writes", "status": "warn", "message": "2건", "fix": "arkism sync"}]}`), nil
+	}
+	if _, r, _ = f.run(); find(t, r, "server.offline.writes").Fix != "서버에서: arkism sync" {
+		t.Fatalf("%+v", r.Checks)
 	}
 }

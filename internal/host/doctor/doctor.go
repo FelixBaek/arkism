@@ -20,6 +20,7 @@ import (
 
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/host/capture"
+	"github.com/FelixBaek/arkism/internal/host/skills"
 )
 
 const usage = `usage: arkism doctor [--json] [--fix]
@@ -80,6 +81,8 @@ type env struct {
 	http         *http.Client
 	freeBytes    func(dir string) (uint64, error)
 	runInstall   func() (skipped []string, err error) // skipped: settings files the installer left alone
+	// offlineWrites counts what agents wrote that is still on this computer; nil leaves it out.
+	offlineWrites func() (skills.OfflineWrites, error)
 	// agy is the state of Antigravity's program; nil leaves it out.
 	agy func() (installed, signedIn, refused bool)
 }
@@ -98,6 +101,7 @@ func defaultEnv() *env {
 		http:          &http.Client{Timeout: 2 * time.Second},
 		freeBytes:     freeBytes,
 		runInstall:    runInstaller,
+		offlineWrites: skills.CountOfflineWrites,
 		agy:           agyState,
 	}
 }
@@ -134,12 +138,19 @@ func managedClient(home string) string {
 	return filepath.Join(local, "dev.arkism.desktop", "managed-agent-client", "arkism.exe")
 }
 
-// serverClient is the server install's client on this computer, empty on a PC.
+// serverClient is the server install's client on this computer, empty on a PC. Agents may name a small script
+// that starts the program beside it (arkism and arkism.bin): a doctor started by it knows the script by that.
 func serverClient() string {
 	if runtime.GOOS == "windows" {
 		return ""
 	}
-	path := host.Env("ARKISM_SERVER_BIN", "/srv/arkism/bin/arkism")
+	path := "/srv/arkism/bin/arkism"
+	if exe, err := os.Executable(); err == nil {
+		if script, ok := strings.CutSuffix(exe, ".bin"); ok && isFile(script) {
+			path = script
+		}
+	}
+	path = host.Env("ARKISM_SERVER_BIN", path)
 	if !filepath.IsAbs(path) || !isFile(path) {
 		return ""
 	}
@@ -178,6 +189,7 @@ func (e *env) run() []Check {
 	out = append(out, e.checkCLIs()...)
 	out = append(out, e.checkQueues()...)
 	out = append(out, e.checkOutbox()...)
+	out = append(out, e.checkOfflineWrites()...)
 	out = append(out, e.checkExpired()...)
 	out = append(out, e.checkSettings())
 	out = append(out, e.checkDisk())
