@@ -51,10 +51,7 @@ func skillCanaryEvalEvery() time.Duration {
 	if raw == "0" || err == nil && d == 0 {
 		return 0
 	}
-	if err != nil || d < time.Minute || d > 30*24*time.Hour {
-		return skillCanaryEvalDefault
-	}
-	return d
+	return SettingIn("MEMORY_SKILL_CANARY_EVAL_EVERY", time.Minute, 30*24*time.Hour, skillCanaryEvalDefault, time.ParseDuration)
 }
 
 func skillCanaryEvalID(scope Scope, trialID string) string {

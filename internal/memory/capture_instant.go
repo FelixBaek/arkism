@@ -55,10 +55,7 @@ func serverActivation() string {
 
 // instantUndoWindow is MEMORY_INSTANT_UNDO_WINDOW, from one minute to 30 days (24h by default).
 func instantUndoWindow() time.Duration {
-	if d, err := time.ParseDuration(os.Getenv("MEMORY_INSTANT_UNDO_WINDOW")); err == nil && d >= time.Minute && d <= 30*24*time.Hour {
-		return d
-	}
-	return defaultInstantUndoWindow
+	return SettingIn("MEMORY_INSTANT_UNDO_WINDOW", time.Minute, 30*24*time.Hour, defaultInstantUndoWindow, time.ParseDuration)
 }
 
 // instantRunID is the run of a memory's instant activation: one per memory, found again by its id.

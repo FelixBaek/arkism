@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -133,6 +134,14 @@ func TestFileMemoriesDryRunAndCapture(t *testing.T) {
 	}
 	if _, err = f.svc.ExtractFileMemories(testCtx, f.human, FileMemoriesInput{Scope: scopeA, Filename: "x.exe", ContentBase64: "AA=="}); !errors.Is(err, errUnsupportedFormat) {
 		t.Fatalf("unsupported type: %v", err)
+	}
+}
+
+func TestRunningAnUnknownFileJobIsNotFound(t *testing.T) {
+	f, _ := wikiFixture(t)
+	rec := extRequest(t, handlerMode(f.svc, time.Minute, true), f.human, http.MethodPost, "/v1/files/memories/jobs/nope123/run", `{"scope":{"workspace_id":"ws-a","project_id":"proj-a"}}`)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "not_found") {
+		t.Fatal(rec.Code, rec.Body)
 	}
 }
 

@@ -53,6 +53,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	mode, _ := daemonMode(cfg)
+	warnSettings(mode, os.Environ())
 	cfg, err = prepareDaemonDynamics(cfg)
 	if err != nil {
 		return during("the dynamics configuration", err)
@@ -82,7 +84,6 @@ func run() error {
 	if cfg.usesWorkerToken() {
 		ctx = memory.ContextWithPostgresToken(ctx, os.Getenv("MEMORY_WORKER_TOKEN"))
 	}
-	mode, _ := daemonMode(cfg)
 	if snapshotDaemonMode(mode) {
 		_, err := runDaemonMaintenance(ctx, pg, cfg, standalone)
 		return err
@@ -138,7 +139,7 @@ func startTelemetry(svc *memory.Service) (func(), error) {
 		}
 	}
 	if endpoint := os.Getenv("ARKISM_OTLP_ENDPOINT"); endpoint != "" { // request tracing
-		ratio, _ := strconv.ParseFloat(os.Getenv("ARKISM_OTLP_SAMPLE_RATIO"), 64) // unset or unreadable keeps every trace
+		ratio := memory.SettingIn("ARKISM_OTLP_SAMPLE_RATIO", 0, 1, 1, memory.ParseFraction)
 		stop, err := memory.StartTracing(endpoint, os.Getenv("ARKISM_OTLP_SERVICE_NAME"), ratio)
 		if err != nil {
 			return nil, err

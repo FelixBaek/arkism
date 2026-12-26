@@ -238,7 +238,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 			return
 		}
 
-		if !recovery && r.URL.Path != "/healthz" {
+		if !recovery && r.URL.Path != "/healthz" && r.URL.Path != "/livez" {
 			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 			err := s.CheckRestorePublication(ctx)
 			cancel()

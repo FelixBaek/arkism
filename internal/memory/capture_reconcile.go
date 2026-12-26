@@ -22,7 +22,6 @@ import (
 	"errors"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -84,20 +83,15 @@ func reconcileMode(requested string) string {
 }
 
 func reconcileTimeout() time.Duration {
-	if d, err := time.ParseDuration(os.Getenv("MEMORY_RECONCILE_TIMEOUT")); err == nil && d >= 100*time.Millisecond && d <= time.Minute {
-		return d
-	}
-	return defaultReconcileTimeout
+	return SettingIn("MEMORY_RECONCILE_TIMEOUT", 100*time.Millisecond, time.Minute, defaultReconcileTimeout, time.ParseDuration)
 }
 
 func reconcileSimilarity(space string) float64 {
-	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_RECONCILE_SIMILARITY"), 64); err == nil && f >= 0.5 && f <= 1 {
-		return f
-	}
+	fallback := defaultReconcileSimilarity
 	if defaultModelSpace(space) {
-		return defaultModelReconcileSimilarity
+		fallback = defaultModelReconcileSimilarity
 	}
-	return defaultReconcileSimilarity
+	return SettingIn("MEMORY_RECONCILE_SIMILARITY", 0.5, 1, fallback, ParseFraction)
 }
 
 // captureSettle finishes a captured candidate: the write-time reconcile when asked for, then the merge

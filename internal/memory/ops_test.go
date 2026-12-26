@@ -207,6 +207,18 @@ func TestOpsStatsAndLivez(t *testing.T) {
 	}
 }
 
+// A database that cannot be asked, or that waits for its restore review, says nothing about the process.
+func TestLivenessDoesNotAskTheDatabase(t *testing.T) {
+	h := Handler(&Service{Repo: nativeRestoreGateFixture{}})
+	for path, want := range map[string]int{"/livez": 200, "/healthz": 200, "/readyz": 503} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != want {
+			t.Errorf("%s = %d %s", path, w.Code, w.Body)
+		}
+	}
+}
+
 func TestOpsTagEditsKeepSystemTagsAndCountSkips(t *testing.T) {
 	f := newOpsFixture(t)
 	f.put(colMemories, Record{ID: "m1", Kind: "decision", Status: "active", Text: "a", Tags: []string{"session:s1", "old"}})

@@ -137,6 +137,12 @@ func TestPostgresSpacesListAliasAndBundle(t *testing.T) {
 	if err != nil || report.Imported != 1 || len(cands) != 1 || cands[0].Text != mem.Text {
 		t.Fatalf("import = %+v %+v %v", report, cands, err)
 	}
+	if _, err := f.svc.SetSpaceAlias(testCtx, f.human, scopeA, scopeB.ProjectID, true); !errors.Is(err, ErrHandleTaken) {
+		t.Fatalf("alias that is another space's id: %v", err)
+	}
+	if view, err := f.svc.SetSpaceAlias(testCtx, f.human, scopeA, "nothere", false); err != nil || view.Revision != page.Items[0].Revision {
+		t.Fatalf("removing an alias it does not carry: %+v %v", view, err)
+	}
 }
 
 func TestPostgresWebhookDeliveriesPage(t *testing.T) {

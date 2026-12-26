@@ -32,7 +32,7 @@ func publicModeFromEnv() (*memory.PublicMode, error) {
 	}
 	p := &memory.PublicMode{TrustedProxies: proxies, LocalNetworks: local, ClientIPHeader: strings.TrimSpace(os.Getenv("ARKISM_CLIENT_IP_HEADER")),
 		CertFile: os.Getenv("ARKISM_PUBLIC_TLS_CERT"), KeyFile: os.Getenv("ARKISM_PUBLIC_TLS_KEY"),
-		AllowOwner: envOn("ARKISM_PUBLIC_ALLOW_OWNER")}
+		AllowOwner: envSwitch("ARKISM_PUBLIC_ALLOW_OWNER", false)}
 	for name, dst := range map[string]*int{"ARKISM_PUBLIC_RATE_IP": &p.IPPerMinute, "ARKISM_PUBLIC_RATE_KEY": &p.KeyPerMinute} {
 		if *dst, err = envInt(name, 1, 100000); err != nil {
 			return nil, err
@@ -49,14 +49,6 @@ func publicModeFromEnv() (*memory.PublicMode, error) {
 		}
 	}
 	return p, p.Validate()
-}
-
-func envOn(name string) bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
-	case "on", "1", "true":
-		return true
-	}
-	return false
 }
 
 // envInt reads an optional integer in [lo, hi]; unset is 0 (the default).

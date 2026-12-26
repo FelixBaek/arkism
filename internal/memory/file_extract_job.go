@@ -231,8 +231,11 @@ func (s *Service) RunFileExtractJob(ctx context.Context, token string, scope Sco
 // runClaimedExtractJob claims the job for d and runs it.
 func (s *Service) runClaimedExtractJob(ctx context.Context, token string, d Decision, settings SpaceConfig, scope Scope, id string) (FileExtractJobView, error) {
 	r, ok, err := s.claimExtractJob(ctx, d, scope, id)
-	if err != nil || !ok {
-		return viewExtractJob(r), err
+	if err != nil {
+		return FileExtractJobView{}, err // an unknown job has nothing to show
+	}
+	if !ok {
+		return viewExtractJob(r), nil
 	}
 	if r.FileExtract.Settings.Mode == "" { // queued before settings were stored with the job
 		r.FileExtract.Settings, r.FileExtract.Zone, r.FileExtract.Language = settings.extractBase(), settings.zone().String(), settings.MemoryLanguage

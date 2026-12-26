@@ -30,7 +30,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"slices"
 	"strconv"
 	"time"
@@ -143,23 +142,14 @@ func dreamRunning(ctx context.Context) bool {
 // MEMORY_DREAM_MODEL_CALLS (12 model calls per run, 0 turns the generative stages off). Invalid values
 // keep the default.
 func dreamConfig() dreamSettings {
-	set := dreamSettings{auto: os.Getenv("MEMORY_DREAM") != "manual", idle: 30 * time.Minute, every: 24 * time.Hour, timeLimit: time.Minute, items: 50, modelCalls: 12, minConfidence: 0.7}
-	envDuration := func(name string, low, high time.Duration, into *time.Duration) {
-		if d, err := time.ParseDuration(os.Getenv(name)); err == nil && d >= low && d <= high {
-			*into = d
-		}
-	}
-	envDuration("MEMORY_DREAM_IDLE", time.Minute, 24*time.Hour, &set.idle)
-	envDuration("MEMORY_DREAM_EVERY", time.Hour, 30*24*time.Hour, &set.every)
-	envDuration("MEMORY_DREAM_TIME", time.Second, 80*time.Second, &set.timeLimit)
-	if n, err := strconv.Atoi(os.Getenv("MEMORY_DREAM_ITEMS")); err == nil && n >= 1 && n <= 500 {
-		set.items = n
-	}
-	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_DREAM_MIN_CONFIDENCE"), 64); err == nil && f >= 0.5 && f <= 1 {
-		set.minConfidence = f
-	}
-	if n, err := strconv.Atoi(os.Getenv("MEMORY_DREAM_MODEL_CALLS")); err == nil && n >= 0 && n <= 100 {
-		set.modelCalls = n
+	set := dreamSettings{
+		auto:          settingAuto("MEMORY_DREAM", "manual"),
+		idle:          SettingIn("MEMORY_DREAM_IDLE", time.Minute, 24*time.Hour, 30*time.Minute, time.ParseDuration),
+		every:         SettingIn("MEMORY_DREAM_EVERY", time.Hour, 30*24*time.Hour, 24*time.Hour, time.ParseDuration),
+		timeLimit:     SettingIn("MEMORY_DREAM_TIME", time.Second, 80*time.Second, time.Minute, time.ParseDuration),
+		items:         SettingIn("MEMORY_DREAM_ITEMS", 1, 500, 50, strconv.Atoi),
+		modelCalls:    SettingIn("MEMORY_DREAM_MODEL_CALLS", 0, 100, 12, strconv.Atoi),
+		minConfidence: SettingIn("MEMORY_DREAM_MIN_CONFIDENCE", 0.5, 1, 0.7, ParseFraction),
 	}
 	dreamTripleConfig(&set)
 	return set
@@ -675,10 +665,7 @@ var riskConfidence = map[string]float64{"low": 0.9, "medium": 0.7, "high": 0.3}
 // autoPromoteConfidence is MEMORY_AUTO_PROMOTE_CONFIDENCE (0.85, from 0.5 to 1): the confidence at
 // which a candidate no reviewer has judged yet is activated without waiting.
 func autoPromoteConfidence() float64 {
-	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_AUTO_PROMOTE_CONFIDENCE"), 64); err == nil && f >= 0.5 && f <= 1 {
-		return f
-	}
-	return 0.85
+	return SettingIn("MEMORY_AUTO_PROMOTE_CONFIDENCE", 0.5, 1, 0.85, ParseFraction)
 }
 
 // unreviewedAction decides a candidate no reviewer has looked at yet. Only what the person said
