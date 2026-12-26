@@ -1,6 +1,7 @@
 import { timelineEntries, timelineView } from "./memoryTimeline.mjs";
 import { memoryLabels, labelLine } from "./memoryLabels.mjs";
 import { memoryEditSections } from "./memoryEdits.mjs";
+import { memorySkill } from "./memorySkill.mjs";
 // Owns memory details and capture. Dependencies are explicit live ports, never a global scope.
 export function createMemoryDetail(deps) {
 
@@ -28,6 +29,7 @@ export function createMemoryDetail(deps) {
       return card;
     };
     const ended = m.status === "expired" || m.status === "active" && Date.parse(m.expires_at || "") <= Date.now();
+    const skill = ended ? null : memorySkill(m, deps); // 스킬로 만들기, for a memory in use
     if (m.status === "rejected" || m.status === "archived" || ended) {
       body.append(deps.actionCard(ended ? "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요."
         : m.status === "archived" ? "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요." : "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
@@ -39,9 +41,12 @@ export function createMemoryDetail(deps) {
       // 고치기 · 지우기 sit at the top; dates, checks and scores are under 자세히.
       const top = deps.el("div", ""), acts = deps.el("div", "d-buttons");
       if (can.propose) acts.append(deps.button("고치기", "small", "pencil-simple", () => openMemoryFix(m)));
+      if (skill) acts.append(skill.open);
       if (free) acts.append(deps.button("지우기", "ghost small danger", null, () => forgetMemory(m, top)));
       top.append(acts); body.append(top);
     }
+    if (skill && !skill.open.parentNode) { const acts = deps.el("div", "d-buttons"); acts.append(skill.open); body.append(acts); } // a question about the memory keeps its own buttons
+    if (skill) body.append(skill.box);
     if (m.conflict_id) body.append(deps.el("p", "warn-text", "정정 또는 충돌 검토가 대기 중이에요. 기존 기억이 계속 전달될 수 있으니 먼저 확인해 주세요."));
     const why = deps.section("어디서 왔나요");
     const quoteBox = deps.el("div", "quote");
@@ -200,7 +205,7 @@ export function createMemoryDetail(deps) {
         deps.notice("지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.", ["되돌리기", () => deps.restore({ ...m, revision: gone?.revision ?? m.revision + 1 })]);
         deps.state.selected = null;
         await deps.reloadMemories();
-      } catch (e) { deps.failNotice(e, "이 계정은 기억을 지울 수 없어요.", `지우지 못했어요 (${e.message}).`); return { error: `지우지 못했어요: ${e.message}` }; }
+      } catch (e) { deps.failNotice(e, "이 계정은 기억을 지울 수 없어요.", `지우지 못했어요 (${e.message}).`); return { error: `지우지 못했어요 (${globalThis.ArkismFailure.words(e)}).` }; }
     } }));
   }
 

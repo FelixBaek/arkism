@@ -346,7 +346,6 @@ var (
 		`선호|원해|싫어|별로|규칙|정책|결정|기억해|잊지 ?마|remember|always|never|prefer|` +
 		`아니[,. ]|아니야|틀렸|잘못|정정|그게 아니라|이 아니라|가 아니라|역할|목적|용도|` +
 		`이란|이라는|이다(?:$|[^\p{L}\p{N}_])|거야|거자나|거잖아`)
-	rememberRE   = regexp.MustCompile(`(?i)기억해|remember`)
 	correctionRE = regexp.MustCompile(`아니[,. ]|아니야|틀렸|잘못|정정|그게 아니라|이 아니라|가 아니라`)
 )
 

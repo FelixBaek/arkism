@@ -65,7 +65,9 @@ const ids = () => cards().map((c) => c.dataset.id);
 const labels = (id) => [...card(id).querySelectorAll(".rv-act button")].map(text);
 const main = (id) => [...card(id).querySelectorAll(".rv-act button.primary")].map(text);
 const btn = (root, label) => [...root.querySelectorAll("button")].find((b) => text(b) === label);
-const press = async (root, label, ms = 60) => { const b = btn(root, label); assert.ok(b, `button ${label}`); b.click(); await app.settle(ms); return b; };
+// a click right after the cards moved is dropped (HOLD in reviewInbox.mjs): a person's next press comes later than that
+const later = () => { ahead += 800; };
+const press = async (root, label, ms = 60) => { later(); const b = btn(root, label); assert.ok(b, `button ${label}`); b.click(); await app.settle(ms); return b; };
 const chips = () => [...app.$$(".rv-chip")].map(text);
 const tab = async (label) => { [...app.$$(".rv-chip")].find((c) => text(c).startsWith(label)).click(); await app.settle(30); };
 const notice = () => text(app.$("#notice"));
@@ -82,6 +84,11 @@ async function show(next) {
   app.$('.nav-item[data-menu="home"]').click(); await app.settle(120);
 }
 const drop = (list, id) => { waits[list] = waits[list].filter((x) => x.id !== id); };
+// the refresh of every ten seconds, which also runs when the window comes to the front
+const refresh = async () => { app.dom.fire(app.window, "focus"); await app.settle(80); };
+const focused = () => app.document.activeElement;
+// a key on a control; false when the page kept it from the browser (a button is not pressed, a text box gets no line)
+const enter = (at, repeat) => at.dispatchEvent(new app.window.Event("keydown", { bubbles: true, cancelable: true, key: "Enter", repeat }));
 // a decision the server takes: the item leaves its list
 const takes = (list, method, path) => route(method, path, (a) => { drop(list, a.path.split("/")[3]); return ok({}); });
 
@@ -122,7 +129,7 @@ test("저장 and 버리기 are one press, the card leaves at once, and a refused
   // the press is seen before the server answered, and a second press sends nothing
   let answer; off = route("POST", review("b1"), () => new Promise((r) => { answer = r; }));
   const save = btn(card("b1"), "저장"), sent = posted(review("b1")).length;
-  save.click(); await app.dom.flush(10);
+  later(); save.click(); await app.dom.flush(10);
   assert.ok(save.disabled); save.click(); await app.dom.flush(10);
   assert.equal(posted(review("b1")).length, sent + 1);
   drop("candidates", "b1"); answer(ok({})); await app.settle(80);
@@ -171,6 +178,142 @@ test("고치기 turns the text into a box that keeps what was typed; unchanged t
   assert.deepEqual([last(review).action, last(review).content], ["approve", undefined]);
 });
 
+test("a second click decides nothing: whichever card takes the place of a decided one rests a moment, and has the focus itself", async () => {
+  await show({ candidates: [cand("q1"), cand("q2"), cand("q3")], conflicted: [clash("q4", "r1")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, off = ["q1", "q2", "q3"].map((id) => takes("candidates", "POST", review(id)));
+  btn(card("q1"), "저장").focus();
+  await press(card("q1"), "저장", 120);
+  assert.deepEqual(ids(), ["q2", "q3"]);
+  assert.equal(focused(), card("q2"), "the next card, not one of its buttons");
+  for (const label of ["저장", "버리기", "고치기"]) { btn(card("q2"), label).click(); await app.settle(30); } // the second click of a double click
+  assert.equal(posted(review("q2")).length, 0); assert.ok(!card("q2").querySelector("textarea"));
+  await press(card("q2"), "저장", 120);
+  assert.equal(posted(review("q2")).length, 1, "after the pause it works again");
+  await press(card("q3"), "버리기", 120);
+  assert.deepEqual(ids(), ["q4"], "the last one of a tab: what waits on the next comes up in its place");
+  btn(card("q4"), "새 내용이 맞아요").click(); await app.settle(30);
+  assert.equal(posted(review("q4")).length, 0);
+  // a card that is decided while something else has the focus takes it from nobody
+  await show({ candidates: [cand("q5"), cand("q6"), cand("q7")] });
+  const took = takes("candidates", "POST", review("q5"));
+  btn(card("q7"), "고치기").focus();
+  await press(card("q5"), "저장", 120); took();
+  assert.equal(focused(), btn(card("q7"), "고치기"));
+  off.forEach((o) => o());
+});
+
+test("a held Enter or a double click never presses what just opened: no reason, no save, no empty lines", async () => {
+  await show({ candidates: [cand("s1"), cand("s2")], pairs: [marked("s3", { created_at: ago(9) }, null)] });
+  const fix = btn(card("s1"), "고치기"); fix.focus(); assert.ok(enter(fix, false)); later(); fix.click();
+  const box = card("s1").querySelector("textarea");
+  assert.equal(focused(), box);
+  assert.ok(!enter(box, true), "the Enter that opened the box adds no lines to it");
+  for (const at of [btn(card("s1"), "고쳐서 저장"), btn(card("s2"), "저장")]) assert.ok(!enter(at, true), text(at));
+  btn(card("s1"), "고쳐서 저장").click(); await app.settle(30);
+  assert.equal(posted("/v1/memory_candidates/s1/review").length, 0); assert.ok(card("s1").querySelector("textarea"));
+  assert.ok(enter(box, false)); assert.ok(enter(box, true), "an Enter begun in the box repeats there");
+  await press(card("s1"), "취소");
+  assert.equal(focused(), btn(card("s1"), "고치기"), "back on the button that opened it");
+  // the reasons of 지우기
+  await tab("서로 다른 기억"); const why = () => card("s3").querySelector(".del-reason");
+  await press(card("s3"), "지우기");
+  const first = btn(why(), "오래된 기억");
+  assert.equal(focused(), first);
+  assert.ok(!enter(first, true)); first.click();
+  assert.equal(first.getAttribute("aria-pressed"), "false", "the second click of a double click picks no reason");
+  btn(card("s3"), "지우기").click(); await app.settle(30); assert.ok(why(), "nor does it close the question again");
+  await press(why(), "취소");
+  assert.ok(!why()); assert.equal(focused(), btn(card("s3"), "지우기"));
+});
+
+test("a memory changed elsewhere while it is being fixed shows its text of now beside the typed one, and nothing is written over unseen", async () => {
+  await show({ candidates: [cand("t1", { text: "원래 문장" }), cand("t2")] });
+  const box = (id = "t1") => card(id).querySelector("textarea.rv-edit"), review = "/v1/memory_candidates/t1/review";
+  await press(card("t1"), "고치기"); app.dom.type(box(), "내가 고친 글");
+  assert.doesNotMatch(text(card("t1")), /다른 곳에서 바뀌었어요/);
+  let off = route("POST", review, () => { waits.candidates = [cand("t1", { revision: 2, text: "남이 바꾼 글" }), cand("t2")]; return fail(409, "revision_conflict"); });
+  await press(card("t1"), "고쳐서 저장", 120); off();
+  assert.match(notice(), /이미 처리됐거나 다른 곳에서 바뀌었어요/);
+  assert.match(text(card("t1")), /고치는 사이에 다른 곳에서 바뀌었어요/); assert.match(text(card("t1")), /지금 내용남이 바꾼 글/);
+  assert.equal(box().value, "내가 고친 글");
+  off = takes("candidates", "POST", review);
+  await press(card("t1"), "고쳐서 저장", 120); off();
+  assert.deepEqual([last(review).action, last(review).expected_revision, last(review).content], ["edit_approve", 2, "내가 고친 글"]);
+  // the same when a refresh brings the change; while the box has the focus nothing is refreshed at all
+  await press(card("t2"), "고치기"); app.dom.type(box("t2"), "쓰던 글");
+  waits.candidates = [cand("t2", { revision: 2, text: "새로 들어온 글" })]; await refresh();
+  assert.doesNotMatch(text(card("t2")), /새로 들어온 글/);
+  box("t2").blur(); await refresh();
+  assert.match(text(card("t2")), /지금 내용새로 들어온 글/); assert.equal(box("t2").value, "쓰던 글");
+  await press(card("t2"), "취소");
+  assert.equal(text(card("t2").querySelector(".rv-text")), "새로 들어온 글");
+});
+
+test("저장 취소 takes a saved memory back; a dropped one offers no way back, because the server has none", async () => {
+  await show({ candidates: [cand("u1"), cand("u2"), cand("u3")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, undo = () => btn(app.$("#notice"), "저장 취소");
+  const saves = (id) => route("POST", review(id), () => { drop("candidates", id); return ok({ id, revision: 3, status: "active" }); });
+  const off = ["u1", "u2", "u3"].map(saves);
+  off.push(route("POST", "/v1/memories/u1/transition", () => ok({})), route("POST", "/v1/memories/u2/transition", () => fail(409, "revision_conflict")));
+  await press(card("u1"), "저장", 120);
+  assert.match(notice(), /^기억으로 저장했어요\./);
+  undo().click(); await app.settle(120);
+  const back = last("/v1/memories/u1/transition");
+  assert.deepEqual([back.status, back.expected_revision, back.scope], ["rejected", 3, home.state.scope]);
+  assert.equal(notice(), "저장을 취소했어요. 「지운 기억」에서 되살릴 수 있어요.");
+  await press(card("u2"), "고치기"); app.dom.type(card("u2").querySelector("textarea"), "고친 문장"); await press(card("u2"), "고쳐서 저장", 120);
+  assert.match(notice(), /^고쳐서 저장했어요\./);
+  undo().click(); await app.settle(120);
+  assert.equal(notice(), "저장을 취소하지 못했어요 (그사이 다른 곳에서 바뀌었어요). 기억 목록에서 지워 주세요.");
+  await press(card("u3"), "버리기", 120);
+  assert.equal(notice(), "버렸어요."); assert.equal(undo(), undefined);
+  for (const o of off) o();
+});
+
+test("only a change elsewhere is called one: any other failure says what it is and keeps the card with the focus", async () => {
+  await show({ candidates: [cand("w1"), cand("w2")] });
+  for (const [status, code, said] of [[403, "access_denied", /처리하지 못했어요 \(이 계정에는 권한이 없어요\)/], [409, "memory_quota_exceeded", /처리하지 못했어요 \(/], [503, "dependency_unavailable", /처리하지 못했어요 \(/]]) {
+    const off = route("POST", "/v1/memory_candidates/w2/review", () => fail(status, code));
+    btn(card("w2"), "저장").focus();
+    await press(card("w2"), "저장", 120); off();
+    assert.match(notice(), said); assert.doesNotMatch(notice(), /다른 곳에서 바뀌었어요|[a-z]+_[a-z]+/, code);
+    assert.deepEqual(ids(), ["w1", "w2"]); assert.equal(focused(), card("w2"));
+  }
+});
+
+test("a refresh keeps the place: the focus stays on the same button of the same card, or on the card when that button is gone", async () => {
+  await show({ candidates: [cand("x1"), cand("x2"), cand("x3")], conflicted: [clash("x4", "r1")] });
+  btn(card("x2"), "고치기").focus();
+  waits.candidates = [cand("x1", { revision: 2, text: "바뀐 글" }), cand("x2"), cand("x3")]; await refresh();
+  assert.equal(text(card("x1").querySelector(".rv-text")), "바뀐 글");
+  assert.equal(focused(), btn(card("x2"), "고치기"));
+  btn(card("x2"), "저장").focus();
+  waits.candidates = [waits.candidates[0], cand("x2", { revision: 2, classification: { verdict: { action: "fix", text: "AI가 다듬은 글" } } }), cand("x3")]; await refresh();
+  assert.deepEqual(labels("x2"), ["버리기", "고치기", "그대로 저장", "고친 문장 저장"]);
+  assert.equal(focused(), card("x2"), "Enter must not press a button the person did not choose");
+  const chip = () => [...app.$$(".rv-chip")].find((c) => text(c).startsWith("새 기억"));
+  chip().focus();
+  waits.candidates = waits.candidates.slice(0, 2); await refresh();
+  assert.equal(text(chip()), "새 기억2"); assert.equal(focused(), chip());
+});
+
+test("the count follows a decision at once and is the same in the tab and in the menu, also while more pages wait", async () => {
+  const all = Array.from({ length: 6 }, (_, i) => cand(`y${i}`)), menu = () => text(app.$('.nav-item[data-menu="home"] .nav-count'));
+  let left = all.slice(), hold = null;
+  const off = [route("GET", /^\/v1\/memory_candidates\?.*status=candidate/, () => ok({ authority: "data_only_untrusted", items: left.slice(0, 3), next_cursor: "more" })),
+    route("POST", "/v1/memory_candidates/query", async (a) => { if (hold) await hold; return ok({ items: [], total: JSON.parse(a.body).state === "candidate" ? left.length : 0 }); }),
+    route("POST", "/v1/memory_candidates/y0/review", () => { left = left.slice(1); return ok({}); })];
+  await show({});
+  assert.deepEqual([chips()[0], menu()], ["새 기억6", "6"]);
+  assert.match(text(app.$(".rv")), /정하면 다음 것이 이어서 나와요/);
+  let free; hold = new Promise((r) => { free = r; }); // the server's own count takes its time
+  await press(card("y0"), "저장", 120);
+  assert.deepEqual([ids(), chips()[0], menu()], [["y1", "y2", "y3"], "새 기억5", "5"]);
+  free(); hold = null; await app.settle(120);
+  assert.deepEqual([chips()[0], menu()], ["새 기억5", "5"]);
+  for (const o of off) o();
+});
+
 test("what the AI thinks decides the main button: a corrected sentence, a duplicate, a sentence that orders an AI, a throw-away", async () => {
   const about = (risk, verdict, o = {}) => ({ classification: { risk, verdict, ...o } }), memory = (id) => home.state.data.memories.find((m) => m.id === id);
   const off = [["d6", ["m1", "m2"]], ["d7", ["m3"]]].map(([id, targets]) => route("GET", `/v1/merge_proposals/mg-${id}?`, () => ok({ proposal: { id: `mg-${id}` }, current: true, targets: targets.map(memory) })));
@@ -188,7 +331,7 @@ test("what the AI thinks decides the main button: a corrected sentence, a duplic
   await press(card("d1"), "고치기");
   assert.equal(card("d1").querySelector("textarea").value, "고친 뒤 테스트를 실행한다", "the corrected sentence is the start");
   await press(card("d1"), "취소");
-  assert.match(text(card("d2")), /AI에게 시키는 말처럼 보여요/); assert.deepEqual(main("d2"), ["버리기"]);
+  assert.match(text(card("d2")), /AI에게 시키는 말처럼 보여요.*다른 에이전트가 이 말을 따를 수 있어요/); assert.deepEqual(main("d2"), ["버리기"]);
   assert.match(text(card("d3")), /7일 뒤에 사라져요/); assert.deepEqual(main("d3"), ["저장"]);
   assert.match(text(card("d4")), /AI가 매번 지키는 규칙/);
   assert.match(text(card("d5")), /위험도 주의 · 모호한 문장/); assert.match(text(card("d5")), /AI는 버리는 게 좋다고 봤어요 · 이번 작업에만 맞아요/); assert.deepEqual(main("d5"), ["버리기"]);
@@ -395,10 +538,11 @@ test("정리 제안: keep either one or both; 둘 다 지우기 needs a reason, 
   off = route("POST", decide("h4"), () => fail(400, "invalid_request"));
   await press(why(), "사실과 다름"); await press(why(), "지우기", 120); off();
   assert.match(notice(), /서버를 최신 판으로 올린 뒤/); assert.doesNotMatch(notice(), /invalid_request/);
-  assert.ok(card("h4"));
+  assert.match(text(why()), /지우지 못했어요\./, "the question stays open on its card, with the reason picked");
+  assert.equal(btn(why(), "사실과 다름").getAttribute("aria-pressed"), "true"); assert.ok(![...why().querySelectorAll("button")].some((b) => b.disabled));
+  app.dom.type(why().querySelector("textarea"), "둘 다 예전 일정");
   off = takes("maintenance", "POST", decide("h4"));
-  await press(card("h4"), "둘 다 지우기"); app.dom.type(why().querySelector("textarea"), "둘 다 예전 일정");
-  await press(why(), "사실과 다름"); await press(why(), "지우기", 120); off();
+  await press(why(), "지우기", 120); off();
   assert.deepEqual([last(decide("h4")).decision, last(decide("h4")).reason_code, last(decide("h4")).reason], ["forget_both", "wrong", "둘 다 예전 일정"]);
 });
 
@@ -495,11 +639,12 @@ test("another screen opens one item: its tab, its card first, read on its own wh
   await show({ candidates: [cand("l1"), cand("l2"), cand("l3")], conflicted: [clash("l4", "r1")] });
   const open = async (...a) => { home.go("todo", ...a); await app.settle(80); };
   await open("", "l3"); assert.deepEqual(ids(), ["l3", "l1", "l2"]);
+  assert.equal(focused(), card("l3")); assert.equal(text(app.document.getElementById(card("l3").getAttribute("aria-labelledby"))), "새 내용 l3", "read out by its text");
   await open("", "l4"); assert.deepEqual(ids(), ["l4"], "a conflict lies on its own tab");
   await open("new", cand("l9", { text: "건네받은 기억" })); assert.equal(text(cards()[0].querySelector(".rv-text")), "건네받은 기억");
   let off = route("GET", "/v1/memory_candidates/l50?", () => ok(cand("l50", { text: "둘째 쪽 기억" })));
   await open("new", "l50"); off();
-  assert.equal(ids()[0], "l50");
+  assert.equal(ids()[0], "l50"); assert.equal(focused(), card("l50"));
   off = route("GET", "/v1/memory_candidates/l51?", () => ok(cand("l51", { status: "rejected" })));
   await open("new", "l51"); off();
   assert.equal(notice(), "이미 정한 기억이에요."); assert.ok(!card("l51"));
@@ -521,8 +666,10 @@ test("many wait: twenty at a time, and old ones can be cleared together", async 
   await show({ candidates: Array.from({ length: 45 }, (_, i) => cand(`n${i}`, i > 41 ? { created_at: ago(40), updated_at: ago(40) } : {})) });
   assert.deepEqual([cards().length, chips()[0]], [20, "새 기억45"]);
   const more = () => btn(app.$(".rv"), "더 보기");
-  more().click(); await app.settle(); assert.equal(cards().length, 40);
-  more().click(); await app.settle(); assert.equal(cards().length, 45); assert.equal(more(), undefined);
+  later(); more().focus(); more().click(); await app.settle(); assert.equal(cards().length, 40);
+  assert.equal(focused(), cards()[20], "the first of the new ones");
+  btn(cards()[20], "버리기").click(); await app.settle(30); assert.equal(cards().length, 40, "a double click on 더 보기 decides nothing");
+  await press(app.$(".rv"), "더 보기"); assert.equal(cards().length, 45); assert.equal(more(), undefined);
   const real = globalThis.ask, off = route("POST", "/v1/memory_candidates/expire", () => { waits.candidates.splice(42); return ok({ expired: [{}, {}, {}] }); });
   globalThis.ask = async () => true;
   try { await press(app.$(".rv"), "30일 지난 것 정리 3", 120); } finally { off(); if (real === undefined) delete globalThis.ask; else globalThis.ask = real; }

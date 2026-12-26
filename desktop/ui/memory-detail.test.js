@@ -1,12 +1,12 @@
 // Drive the memory detail, 고치기 and 지우기 through a small DOM/API stand-in.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./keep.js"); // errorText: a failed request in plain words
+require("./failure.js"); // the words of a failed request
 const moduleTask = import("./modules/memoryDetail.mjs");
 
 function el(tag, className = "", text = "") {
-  return {tag, className, textContent: text, value: "", children: [], listeners: {}, attrs: {}, style: {},
-    append(...children) { this.children.push(...children); },
+  return {tag, className, textContent: text, value: "", children: [], listeners: {}, attrs: {}, style: {}, dataset: {},
+    append(...children) { for (const child of children) if (child && typeof child === "object") child.parentNode = this; this.children.push(...children); },
     prepend(...children) { this.children.unshift(...children); },
     insertBefore(child, ref) { this.children.splice(Math.max(0, this.children.indexOf(ref)), 0, child); },
     get lastChild() { return this.children.at(-1); },
@@ -181,8 +181,8 @@ test("a refused 지우기 is said and keeps the reason picker open", async () =>
   await h.ctx.memoryDetail(memory);
   click(find(h.shell, "지우기"));
   const res = await h.picks[0].onConfirm({code: "stale", note: ""});
-  assert.equal(h.notices.at(-1), "지우지 못했어요. 다시 시도해 주세요. (forbidden)");
-  assert.match(res.error, /forbidden/);
+  assert.equal(h.notices.at(-1), "지우지 못했어요 (forbidden).");
+  assert.equal(res.error, "지우지 못했어요 (알 수 없는 문제가 생겼어요).");
   assert.equal(h.reloads(), 0);
 });
 
@@ -378,4 +378,27 @@ test("memory edit helpers match the server's checks", async () => {
   for (const key of ["orbit-app", "orbit app", "acme/team/orbit", "https://github.com", "https://github.com/acme", "path:orbit", "a".repeat(200) + "/" + "b".repeat(200)])
     assert.notEqual(projectKeyProblem(key), "", key);
   assert.equal(projectKeyProblem("Billing", ["billing"]), "", "a key already in use may have any shape");
+});
+
+test("스킬로 만들기 stands between 고치기 and 지우기 of a memory in use, once; an ended memory and an agent's token get none", async () => {
+  const caps = {propose: true, review_decide: true}, opened = [];
+  const open = async (record, role = "human", over = {}) => {
+    const h = await setup({caps, tr: s => s, openSavedSkill: saved => opened.push(saved), ...over});
+    h.ctx.state.caps.role = role;
+    await h.ctx.memoryDetail(record);
+    return h;
+  };
+  const rows = h => all(h.shell).filter(n => /d-buttons/.test(n.className)).map(n => n.children.map(b => b.textContent)).filter(r => r.includes("스킬로 만들기"));
+
+  assert.deepEqual(rows(await open(memory)), [["고치기", "스킬로 만들기", "지우기"]]);
+  // a question about the memory has its own buttons: the skill stays reachable in a row of its own
+  assert.deepEqual(rows(await open(memory, "human", {idle: () => true})), [["스킬로 만들기"]]);
+  for (const record of [{...memory, status: "rejected"}, {...memory, status: "archived"}, {...memory, expires_at: "2020-01-01T00:00:00Z"}])
+    assert.deepEqual(rows(await open(record)), [], record.status);
+  assert.deepEqual(rows(await open(memory, "agent")), []);
+
+  const h = await open(memory);
+  click(find(h.shell, "스킬로 만들기"));
+  assert.ok(find(h.shell, "스킬로 저장"), "the form opens on the page itself");
+  assert.equal(find(h.shell, "스킬로 만들기").hidden, true);
 });

@@ -305,6 +305,9 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 			}()
 			var api *APIError
 			if errors.As(err, &api) {
+				if host.Unreachable(err) {
+					return nil, err
+				}
 				if awayStatus(api.Status) {
 					return nil, outageErr{runtimeErr("archive_evidence_unavailable")}
 				}

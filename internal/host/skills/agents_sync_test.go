@@ -26,6 +26,7 @@ type agentsArkism struct {
 	requests          []any
 	reports           []map[string]any
 	logins            map[string][]map[string]any
+	handoff           []any // the keys of new servers, handed out with GET /v1/agent_tools/handoff
 }
 
 func (a *agentsArkism) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +47,8 @@ func (a *agentsArkism) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			doc["server_checks"] = nil
 		}
 		json.NewEncoder(w).Encode(map[string]any{"agent_tools": doc})
+	case r.URL.Path == "/v1/agent_tools/handoff" && a.handoff != nil:
+		json.NewEncoder(w).Encode(map[string]any{"items": a.handoff})
 	case r.URL.Path == "/v1/agent_tools":
 		a.reports = append(a.reports, body)
 		w.Write([]byte(`{}`))

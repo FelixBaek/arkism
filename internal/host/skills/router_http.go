@@ -15,7 +15,8 @@ package skills
 //   - A browser Origin other than a loopback one is refused (DNS rebinding).
 //   - Each session has its own loaded skills, version pins and canary arm, kept apart per caller and
 //     space, as every stdio router has its own.
-//   - The tools keep process-wide state, so requests are handled one at a time.
+//   - The tools keep process-wide state, so they run one at a time. A request body is read before its
+//     turn, ping needs none, and waiting for a workflow gives the turn away between looks.
 
 import (
 	"context"
@@ -46,10 +47,11 @@ const (
 var mcpNamespace = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 type mcpHTTP struct {
-	token    [32]byte  // sha256 of the bearer token
-	oauth    *mcpOAuth // nil unless ARKISM_MCP_OAUTH=on (router_oauth.go)
-	mu       sync.Mutex
+	token    [32]byte   // sha256 of the bearer token
+	oauth    *mcpOAuth  // nil unless ARKISM_MCP_OAUTH=on (router_oauth.go)
+	mu       sync.Mutex // guards sessions and when each was last used
 	sessions map[string]*mcpSession
+	tools    sync.Mutex // held while a tool runs; guards every session's skill state
 	now      func() time.Time
 }
 
@@ -149,6 +151,8 @@ func mcpFail(w http.ResponseWriter, status int, code int, msg string) {
 // must be refused. A full table drops the session unused for longest, whose client then gets the
 // answer for an ended session and starts again.
 func (s *mcpHTTP) session(r *http.Request, initialize bool) (string, *mcpSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := s.now()
 	oldest := ""
 	for id, ses := range s.sessions {
@@ -171,6 +175,97 @@ func (s *mcpHTTP) session(r *http.Request, initialize bool) (string, *mcpSession
 		ses.seen = now
 	}
 	return id, ses
+}
+
+// turn handles one message with the session's skill state, after the tools of other requests.
+func (s *mcpHTTP) turn(ses *mcpSession, grant *oauthGrant, line string, run func(func()) error) (string, error) {
+	s.tools.Lock()
+	defer s.tools.Unlock()
+	var out strings.Builder
+	err := run(func() {
+		ses.skillsFor(grant).serve(func() { handleRouterMessage(&out, line, nil) })
+	})
+	return strings.TrimSpace(out.String()), err
+}
+
+// mcpWaitPoll is how often a waiting call looks at its run.
+var mcpWaitPoll = 2 * time.Second
+
+// wait handles one message. A call that waits for a workflow run looks at it again and again instead of
+// holding its turn, so other clients are answered meanwhile.
+func (s *mcpHTTP) wait(ctx context.Context, line string, turn func(line string) (string, error)) (string, error) {
+	first, id, wait := waitingCall(line)
+	if wait <= 0 {
+		return turn(line)
+	}
+	end := time.Now().Add(wait)
+	answer, err := turn(first)
+	for err == nil {
+		look, open := lookAgain(answer, id)
+		left := time.Until(end)
+		if !open || left <= 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return answer, nil
+		case <-time.After(min(mcpWaitPoll, left)):
+		}
+		next, lookErr := turn(look)
+		if lookErr != nil || field(asMap(answerResult(next)), "structuredContent") == nil {
+			break // the last answer still names the run
+		}
+		answer = next
+	}
+	return answer, err
+}
+
+// waitingCall is line without its wait, its request id and the wait it asked for; 0 for any other message.
+func waitingCall(line string) (string, any, time.Duration) {
+	v, err := loadsStrict(line)
+	m, ok := v.(map[string]any)
+	if err != nil || !ok || m["method"] != "tools/call" || m["id"] == nil {
+		return line, nil, 0
+	}
+	params, _ := m["params"].(map[string]any)
+	args, _ := params["arguments"].(map[string]any)
+	name := params["name"]
+	if args == nil || name != "run_workflow" && name != "wait_workflow" && name != "decide_workflow" {
+		return line, nil, 0
+	}
+	wait, err := workflowWait(args)
+	if err != nil {
+		return line, nil, 0 // the tool refuses it
+	}
+	args["wait_seconds"] = 0
+	return host.MustDumps(m, host.DumpOpts{Compact: true, NoASCII: true}), m["id"], wait
+}
+
+func answerResult(answer string) any {
+	v, _ := loadsStrict(answer)
+	return asMap(v)["result"]
+}
+
+// lookAgain is the next wait_workflow call for an answer whose run goes on; false when it ended or a person must act.
+func lookAgain(answer string, id any) (string, bool) {
+	run := asMap(field(asMap(answerResult(answer)), "structuredContent"))
+	if run["terminal"] != false || run["requires_decision"] == true || truthy(run["waiting"]) || !truthy(run["run_id"]) {
+		return "", false
+	}
+	return host.MustDumps(map[string]any{"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": map[string]any{"name": "wait_workflow",
+		"arguments": map[string]any{"run_id": run["run_id"], "run_kind": run["run_kind"], "wait_seconds": 0}}}, host.DumpOpts{Compact: true, NoASCII: true}), true
+}
+
+// namespaceHeaders name the environment the tools read their project and agent from.
+var namespaceHeaders = []struct{ header, env string }{{"X-Arkism-Project", "ARKISM_PROJECT"}, {"X-Arkism-Agent", "ARKISM_AGENT"}}
+
+func namespaceError(r *http.Request) error {
+	for _, o := range namespaceHeaders {
+		if v := r.Header.Get(o.header); v != "" && !mcpNamespace.MatchString(v) {
+			return fmt.Errorf("%s must be 1-128 letters, digits or . _ : -", o.header)
+		}
+	}
+	return nil
 }
 
 // withNamespace runs fn with the request's project and agent in the environment the tools read.
@@ -230,7 +325,7 @@ func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			method = str(asMap(v)["method"])
 		}
 	}
-	id, session := s.session(r, initialize)
+	id, session := s.session(r, method == "initialize")
 	if session == nil {
 		mcpFail(w, http.StatusNotFound, -32001, "unknown or expired Mcp-Session-Id: send initialize again")
 		return
@@ -242,15 +337,13 @@ func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		handleRouterMessage(&out, line, nil) // reads no tool state
 		answer = strings.TrimSpace(out.String())
 	case grant != nil: // workflow tools are never offered to a grant
-		answer, err = s.turn(session, line, func(fn func()) error { return withGrant(grant, r, fn) })
+		answer, err = s.turn(session, grant, line, func(fn func()) error { return withGrant(grant, r, fn) })
 	default:
 		answer, err = s.wait(r.Context(), line, func(line string) (string, error) {
-			return s.turn(session, line, func(fn func()) error { return withNamespace(r, fn) })
+			return s.turn(session, nil, line, func(fn func()) error { return withNamespace(r, fn) })
 		})
 	}
-	if err := run(r, func() {
-		session.skillsFor(grant).serve(func() { handleRouterMessage(&out, line, nil) })
-	}); err != nil {
+	if err != nil {
 		mcpFail(w, http.StatusBadRequest, -32602, err.Error())
 		return
 	}

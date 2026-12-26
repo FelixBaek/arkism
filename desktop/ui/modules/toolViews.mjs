@@ -138,7 +138,7 @@ export function createToolViews(deps) {
       deps.notice(`${deps.agentName(agent)}에서 ${entry.name} ${enabled ? "켜기" : "끄기"}를 요청했어요. 1분 안에 적용돼요.`);
       pollTools();
     } catch (err) {
-      deps.notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`);
+      deps.notice(`요청하지 못했어요 (${globalThis.ArkismFailure.words(err)}).`);
     }
   }
 
@@ -201,9 +201,11 @@ export function createToolViews(deps) {
     const sync = () => { cmdF.hidden = how.value !== "stdio"; urlF.hidden = keyHeaderF.hidden = how.value !== "http"; keyEnvF.hidden = how.value !== "stdio"; howBtns.forEach((b) => b.classList.toggle("active", b.dataset.how === how.value)); };
     how.addEventListener("change", sync);
     sync();
-    // Every agent in use that the app can add a server to starts picked; 자세히 narrows it. One that is not installed could only fail.
+    // Every agent in use that the app can add a server to starts picked; 자세히 narrows it. Once the host has reported
+    // its agents, only those it found start picked: for one that is not installed it could only fail.
     const able = deps.shownAgents().filter(([k]) => SWITCHABLE.mcp.includes(k));
-    const picked = new Set(able.map(([k]) => k));
+    const known = deps.state.data.tools?.agents || [], here = known.filter((a) => a.found).map((a) => a.id);
+    const picked = new Set(able.map(([k]) => k).filter((k) => !known.length || here.includes(k)));
     const agents = deps.el("div", "mcp-agents");
     for (const [k, n, spec] of able) {
       const r = deps.el("div", "mcp-agent");
@@ -291,7 +293,7 @@ export function createToolViews(deps) {
         deps.render(false);
         pollTools();
         deps.catalog.watchAdd(r, n);
-      } catch (error_) { deps.notice(error_.message === "secret_detected" ? "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요." : error_.message === "invalid_request" && extra.secrets ? "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요." : `요청하지 못했어요. ${globalThis.ArkismKeep.errorText(error_)}`); ok.disabled = false; }
+      } catch (error_) { deps.notice(error_.message === "secret_detected" ? "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요." : error_.message === "invalid_request" && extra.secrets ? "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요." : `요청하지 못했어요 (${globalThis.ArkismFailure.words(error_)}).`); ok.disabled = false; }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());
@@ -577,7 +579,7 @@ export function createToolViews(deps) {
             await refreshTools();
             setTimeout(() => dlg.close(), 1500);
           } catch (e) {
-            show(`로그인하지 못했어요: ${e.message}`, "error");
+            show(globalThis.ArkismFailure.plain(`로그인하지 못했어요: ${e.message}`), "error");
           } finally {
             busy = false;
             lg.disabled = sw.disabled = false;
@@ -743,7 +745,7 @@ export function createToolViews(deps) {
         deps.notice(`${entry.name} 제거를 요청했어요. 1분 안에 지워져요.`);
         deps.render(false);
         pollTools();
-      } catch (e) { deps.notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+      } catch (e) { deps.notice(`요청하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
     }));
     if (foot.childElementCount) parts.push(foot);
     else if (kind === "mcp" && entry.name !== "arkism" && !requestsFor(entry).some((q) => q.kind === "mcp_remove" && q.status === "pending")) parts.push(removeServer(entry));
@@ -772,7 +774,7 @@ export function createToolViews(deps) {
           deps.render(false);
           deps.renderDetail();
           pollTools();
-        } catch (e) { yes.disabled = false; deps.notice(`요청하지 못했어요: ${e.message}`); }
+        } catch (e) { yes.disabled = false; deps.notice(`요청하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
       });
       const ask = cnCallout("목록에서 지울까요?", "보관해 둔 설정도 함께 지워요. 다시 쓰려면 새로 추가해야 해요.", [deps.button("취소", "", null, () => show("")), yes]);
       ask.classList.add("ask");
@@ -832,7 +834,7 @@ export function createToolViews(deps) {
             setTimeout(() => dlg.close(), 1500);
           }
         } catch (e) {
-          show(`다시 연결하지 못했어요: ${e.message}`, "error");
+          show(globalThis.ArkismFailure.plain(`다시 연결하지 못했어요: ${e.message}`), "error");
           void refreshTools();
         } finally {
           busy = false;

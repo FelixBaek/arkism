@@ -113,7 +113,7 @@
           if (!found?.skills?.length) { status.textContent = "이 경로에서 SKILL.md를 찾지 못했어요."; return; }
           showPreview();
         } catch (err) {
-          status.textContent = `요청하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`;
+          status.textContent = `요청하지 못했어요 (${globalThis.ArkismFailure.words(err)}).`;
         } finally { look.disabled = false; }
       });
       function showPreview() {
@@ -159,7 +159,7 @@
             if (alive()) dlg.close();
             reload?.();
           } catch (err) {
-            status.textContent = `요청하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`;
+            status.textContent = `요청하지 못했어요 (${globalThis.ArkismFailure.words(err)}).`;
           } finally { ok.disabled = false; }
         };
       }

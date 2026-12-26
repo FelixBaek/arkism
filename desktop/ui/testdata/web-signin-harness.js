@@ -6,8 +6,9 @@ const realFetch = globalThis.fetch;
 const json = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 /** @param {number} finish the status of POST /v1/auth/oidc
+ *  @param {object} [answer] more fields of its answer
  *  @param {string} [refusedUser] a user scope the account may not open */
-module.exports = async function bootSignIn(finish, refusedUser) {
+module.exports = async function bootSignIn(finish, answer = {}, refusedUser = "") {
   const out = { posted: [], went: [], startStatus: 200, app: null, pages: null, preview: await startPreview() };
   const origin = out.preview.origin;
   out.app = await boot({

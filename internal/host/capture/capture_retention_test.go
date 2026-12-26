@@ -159,7 +159,7 @@ func TestHungServerDoesNotHoldTheHookPerCall(t *testing.T) {
 			start := time.Now()
 			hookMain(strings.NewReader(`{"hook_event_name": "`+event+`", "session_id": "s", "cwd": "", "prompt": "@crew what did we decide about the release?", "arkism_work_id": "w"}`), io.Discard)
 			t.Log(asked.Load(), time.Since(start))
-			if took := time.Since(start); asked.Load() < 2 || took > hookCallTime+time.Second {
+			if took := time.Since(start); asked.Load() < 2 || took > hookLimit+time.Second {
 				t.Fatal("requests", asked.Load(), "took", took)
 			}
 		})

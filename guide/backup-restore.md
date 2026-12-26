@@ -13,6 +13,8 @@ The backup folder sits outside the app's data folder, so erasing data or uninsta
 
 ## Server
 
+For a copy of a whole Docker stack, see [Back up and restore](../docs/guides/docker.md#back-up-and-restore) there.
+
 A server backup has three parts, and a restore needs all of them:
 
 - the **database**,
@@ -40,7 +42,7 @@ docker cp arkism-api-1:/usr/local/bin/arkism /srv/arkism/bin/arkism
 (umask 077; docker cp arkism-api-1:/var/lib/arkism/secrets - > secrets.tar)   # the keys and tokens
 ```
 
-Move `secrets.tar` and `backup-recipient.key` away from the server, and a copy of the line `MEMORY_KEK=` of `deploy/docker/.env` if you set one there. Every backup:
+Move `secrets.tar` and `backup-recipient.key` away from the server, and copies of `deploy/docker/.env` and `deploy/docker/server.env` (it may hold your `MEMORY_KEK`). Every backup:
 
 ```bash
 set -eu
@@ -99,7 +101,7 @@ if [ -n "$oldest" ]; then memoryd --privacy-backup-expiry "$oldest"; fi
 It also completes deletions. What you erase is gone from the server at once, but an older archive still holds it. So the deletion of a source or a work record stays at `waiting_for_retention_or_backup` until the worker hears that the oldest archive left is newer than the deletion. The commands above tell it that time. Two things keep deletions waiting:
 
 - **Other files in the folder.** One of them may be an older copy, so the command names no time while they are there. Keep only the archives in it.
-- **No backups at all.** Nobody tells the worker anything then. If you keep no copy of the server, not even of its disk or volumes, set `MEMORY_PRIVACY_NO_BACKUPS=true` for the worker (in Docker: in `deploy/docker/.env`), and it completes the waiting deletions within an hour.
+- **No backups at all.** Nobody tells the worker anything then. If you keep no copy of the server, not even of its disk or volumes, set `MEMORY_PRIVACY_NO_BACKUPS=true` for the worker (in Docker: in `deploy/docker/server.env`), and it completes the waiting deletions within an hour.
 
 Copies you make another way are not known to the command: disk snapshots, a copy of the Docker volumes, and the old database, files or volumes after a restore. Delete them after seven days too, or an erased text lives on in them.
 
@@ -109,7 +111,7 @@ Attached files kept in object storage (`MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKE
 
 A bundle made with object storage on carries an extra `objects` list in its manifest. Only `arkism` and `memoryd` binaries that include this change can read it; an older binary refuses the bundle as an unsupported manifest, so restore it with the same or a newer version. Bundles made without object storage have no `objects` list and still restore with older binaries, and the new binaries restore every older bundle.
 
-Before an upgrade, run your backup script once more and see that a new archive appeared. If the script is a systemd service and works in `/srv/arkism`, `tools/pre_upgrade_backup.sh` does both: as root it starts `arkism-backup.service` (`ARKISM_BACKUP_UNIT` names another service) and exits non-zero when no new archive appeared, so the upgrade stops. It then deletes the archives older than seven days and keeps at most `ARKISM_BACKUP_KEEP` of the others (10 by default), so repeated upgrades cannot fill the disk. The desktop app takes a backup into `Documents/Arkism Backups` right before it installs an update and keeps the last seven automatic ones.
+Before an upgrade, run your backup script once more and see that a new archive appeared. If the script is a systemd service and works in `/srv/arkism`, `tools/pre_upgrade_backup.sh` does both: as root it starts `arkism-backup.service` (`ARKISM_BACKUP_UNIT` names another service) and exits non-zero when no new archive appeared (the unit exits 0 without one while another backup holds its lock), so the upgrade stops. It then deletes the archives older than seven days and keeps at most `ARKISM_BACKUP_KEEP` of the others (10 by default), so repeated upgrades cannot fill the disk. The desktop app takes a backup into `Documents/Arkism Backups` right before it installs an update and keeps the last seven automatic ones.
 
 ### Restore
 
@@ -235,7 +237,7 @@ unadopted manifest, `--recovery-write-gate resume` for paused writes, and
 
 ### Restore into Docker
 
-This puts an archive of [Back up a server in Docker](#back-up-a-server-in-docker) into a new stack. You need this repository in the version that made the backup or a newer one, with a `deploy/docker/.env` (and in it the `MEMORY_KEK` of the old server, if it had one), and `openssl`. Work in a folder outside the repository that holds the archive (`X.cms`), `secrets.tar` and the two key files. In every block, a command that fails stops the ones after it: go on only when a block has ended without an error. First name the compose file of your copy of the repository. If the server is open to the internet, also run `export COMPOSE_PROFILES=public` (or `tunnel`), and at the very end `docker compose up -d`, which starts that service too. The `Docker server` check runs these commands as they stand here.
+This puts an archive of [Back up a server in Docker](#back-up-a-server-in-docker) into a new stack. You need this repository in the version that made the backup or a newer one, with a `deploy/docker/.env` and the `deploy/docker/server.env` of the old server, if it had one (it may hold the `MEMORY_KEK`), and `openssl`. Work in a folder outside the repository that holds the archive (`X.cms`), `secrets.tar` and the two key files. In every block, a command that fails stops the ones after it: go on only when a block has ended without an error. First name the compose file of your copy of the repository. If the server is open to the internet, also run `export COMPOSE_PROFILES=public` (or `tunnel`), and at the very end `docker compose up -d`, which starts that service too. The `Docker server` check runs these commands as they stand here.
 
 ```bash
 umask 077
@@ -292,4 +294,4 @@ docker compose build
    docker compose up -d --wait --wait-timeout 1200 api worker retention mcp
    ```
 
-The server answers at the same address with the same tokens. It [replaces them before they end](../docs/guides/docker.md#tokens-end-after-90-days), so your `secrets.tar` can be older than the archive: where `setup` warns about `owner.token` or `agent.token` in step 3, make a new one there with `docker compose run --rm --no-deps setup new-token owner` (or `agent`). After step 1 its containers and volumes are called `arkism-restored-…` and `arkism-restored_…`: change the names in your backup script. When you no longer need the old data, `docker compose -p arkism down --volumes` deletes it for good. Do that within seven days: until then the old volumes still hold what you delete on the new server.
+The server answers at the same address with the same tokens. It [replaces them before they end](../docs/guides/docker.md#renew-tokens), so your `secrets.tar` can be older than the archive: where `setup` warns about `owner.token` or `agent.token` in step 3, make a new one there with `docker compose run --rm --no-deps setup new-token owner` (or `agent`). After step 1 its containers and volumes are called `arkism-restored-…` and `arkism-restored_…`: change the names in your backup script. When you no longer need the old data, `docker compose -p arkism down --volumes` deletes it for good. Do that within seven days: until then the old volumes still hold what you delete on the new server.

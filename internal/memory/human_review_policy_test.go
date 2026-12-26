@@ -5,11 +5,14 @@ import (
 	"testing"
 )
 
-// Authorship and event names are model-supplied evidence labels, not an
-// authenticated human decision to store the extracted wording.
-func TestCaptureAlwaysWaitsForHumanDecision(t *testing.T) {
+// Authorship alone is a model-supplied evidence label, not a decision to store the extracted
+// wording: only the user's own order to remember it (TestOrderToRememberIsSavedAtOnce) is.
+func TestCaptureWithoutAnOrderWaitsForHumanDecision(t *testing.T) {
 	for _, basis := range []string{"explicit_user", "inferred", "assistant_result"} {
-		for _, event := range []string{"turn_completed", "explicit_remember"} {
+		for _, event := range []string{"turn_completed", "user_corrected_fact", "explicit_remember"} {
+			if basis == "explicit_user" && event == "explicit_remember" {
+				continue
+			}
 			t.Run(basis+"/"+event, func(t *testing.T) {
 				f := newFixture(t)
 				claim := explicit("앞으로 답변은 한국어로 작성한다")

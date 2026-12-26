@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -489,6 +490,36 @@ func YAMLMCPEntry(name string, d map[string]any) string {
 	}
 	mapping("headers", d["headers"])
 	return b.String()
+}
+
+// YAMLMCPKeep is entry, as YAMLMCPEntry renders it, with every property of raw that entry does not set itself: the
+// lines and comments of the entry it replaces stay as they were written.
+func YAMLMCPKeep(raw, entry string) string {
+	set := map[string]bool{}
+	for _, l := range yamlLines(entry) {
+		if m := yamlKeyLine.FindStringSubmatch(l.text); m != nil && l.indent == 2 {
+			set[yamlUnkey(m[2])] = true
+		}
+	}
+	lines := yamlLines(raw)
+	_, body, _ := strings.Cut(entry, "\n")
+	out, indent, skip := lines[0].text+"\n"+body, 0, false
+	if first := slices.IndexFunc(lines[1:], func(l yamlLine) bool { return !l.blank }); first >= 0 {
+		indent = lines[1+first].indent
+	}
+	for _, l := range lines[1:] {
+		if m := yamlKeyLine.FindStringSubmatch(l.text); m != nil && l.indent == indent && !l.blank {
+			skip = set[yamlUnkey(m[2])]
+		}
+		if skip && (!l.blank || l.indent > indent) { // a comment beside the properties is about the next one
+			continue
+		}
+		if text := l.text[min(indent, l.indent):]; text != "" {
+			out += "  " + text
+		}
+		out += "\n"
+	}
+	return out
 }
 
 func anyList(v any) []any {

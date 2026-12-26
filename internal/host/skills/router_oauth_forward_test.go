@@ -13,7 +13,7 @@ import (
 
 type forwardStore struct{ *memory.Postgres }
 
-func (forwardStore) CheckRestorePublication(context.Context) error { return nil }
+func (forwardStore) CheckRestorePublication(context.Context) error                      { return nil }
 func (forwardStore) RegisterOAuthClient(context.Context, memory.OAuthClient, int) error { return nil }
 
 // forwardedRegistrations is the way of a registration: the router, then a real Arkism server.

@@ -529,7 +529,7 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 		return
 	}
 	code, status, problem := "", http.StatusTooManyRequests, t.TooMany
-	if o.consent.Allow() {
+	if o.consent.allow(r, o.now()) {
 		var err error
 		if code, err = s.issueOAuthCode(r.Context(), store, in); err == nil {
 			o.spendConsent(w)

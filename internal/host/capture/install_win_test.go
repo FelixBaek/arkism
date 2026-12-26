@@ -1,10 +1,12 @@
 package capture
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -317,11 +319,16 @@ func TestInstBrokenConfigSkipsOnlyThatAgent(t *testing.T) {
 		{".claude/settings.json", `{"hooks": {bad`, "not valid JSON"},
 		{".claude/settings.json", `{"hooks": `, "ends too early"},
 		{".claude/settings.json", "{\n  // mine\n  \"model\": \"x\"\n}\n", "not valid JSON"},
+		{".claude/settings.json", `{"theme": "dark",}`, "not valid JSON"},
 		{".claude/settings.json", `{"hooks": []}`, "hooks is not an object"},
 		{".claude.json", `[1]`, "not a JSON object"},
+		{".claude.json", `{`, "ends too early"},
 		{".codex/hooks.json", `nonsense`, "not valid JSON"},
+		{".codex/hooks.json", "{ // mine\n}", "not valid JSON"},
 		{".codex/config.toml", "[mcp_servers]\nskill-router={command=\"old\"}\n", "unsupported MCP TOML layout"},
 		{".zcode/cli/config.json", `{"hooks": 1}`, "hooks is not an object"},
+		{".zcode/cli/config.json", `{"mcp": 1}`, "mcp is not an object"},
+		{".gemini/settings.json", `[]`, "not a JSON object"},
 	} {
 		root := instInstallFixture(t)
 		path := filepath.Join(root, filepath.FromSlash(c.file))
@@ -331,18 +338,23 @@ func TestInstBrokenConfigSkipsOnlyThatAgent(t *testing.T) {
 		if err != nil {
 			t.Fatal(c.file, err)
 		}
+		connected := []any{"codex", "claude_code", "zcode"}
+		connected = slices.DeleteFunc(connected, func(id any) bool {
+			return strings.HasPrefix(c.file, map[any]string{"codex": instCodex, "claude_code": ".claude", "zcode": ".zcode"}[id])
+		})
 		skipped, _ := summary.Get("skipped")
 		agents, _ := summary.Get("agents")
-		if !eq(skipped, []any{path}) || len(notes) != 1 || !strings.HasPrefix(notes[0], path+": ") || !strings.Contains(notes[0], c.reason) || len(agents.([]any)) != 2 {
+		if !eq(skipped, []any{path}) || len(notes) != 1 || !strings.HasPrefix(notes[0], path+": ") || !strings.Contains(notes[0], c.reason) || !eq(agents, connected) {
 			t.Fatal(c.file, skipped, notes, agents)
 		}
 		if raw, _ := os.ReadFile(path); string(raw) != c.text {
 			t.Fatal(c.file, "changed:", string(raw))
 		}
-		// Nothing else of that agent was touched, and every other agent has its guide.
-		for _, guide := range []string{".claude/CLAUDE.md", ".codex/AGENTS.md", ".zcode/AGENTS.md"} {
+		// Nothing else of that agent was touched, and every other agent has its guide and our program.
+		for guide, config := range map[string]string{".claude/CLAUDE.md": ".claude/settings.json", ".codex/AGENTS.md": ".codex/config.toml", ".zcode/AGENTS.md": ".zcode/cli/config.json"} {
 			broken := strings.HasPrefix(c.file, strings.Split(guide, "/")[0])
-			if exists(filepath.Join(root, filepath.FromSlash(guide))) == broken {
+			raw, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(config)))
+			if exists(filepath.Join(root, filepath.FromSlash(guide))) == broken || strings.Contains(string(raw), instClient) == broken {
 				t.Fatal(c.file, guide, "broken:", broken)
 			}
 		}
@@ -600,50 +612,13 @@ func TestInstCodexConfigIsStableOnReinstall(t *testing.T) {
 	}
 }
 
-// One agent's broken config is left as it is and named; every other agent is still connected.
-func TestInstBrokenConfigSkipsOnlyThatAgent(t *testing.T) {
-	for _, tc := range []struct{ file, text, connected string }{
-		{".claude/settings.json", `{"theme": "dark",}`, ".zcode/cli/config.json"},
-		{".claude/settings.json", `{"hooks": []}`, ".zcode/cli/config.json"},
-		{".claude.json", `{`, ".zcode/cli/config.json"},
-		{".codex/hooks.json", "{ // mine\n}", ".claude/settings.json"},
-		{".gemini/settings.json", `[]`, ".claude/settings.json"},
-		{".zcode/cli/config.json", `{"mcp": 1}`, ".claude/settings.json"},
-	} {
-		root := instInstallFixture(t)
-		path := filepath.Join(root, filepath.FromSlash(tc.file))
-		os.MkdirAll(filepath.Dir(path), 0o755)
-		os.WriteFile(path, []byte(tc.text), 0o644)
-		summary, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false)
-		if err != nil {
-			t.Errorf("%s: %v", tc.file, err)
-			continue
-		}
-		skipped, _ := summary.Get("skipped")
-		raw, _ := os.ReadFile(path)
-		if !eq(skipped, []any{path}) || string(raw) != tc.text {
-			t.Errorf("%s: skipped %v, file %q", tc.file, skipped, raw)
-		}
-		if raw, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(tc.connected))); !strings.Contains(string(raw), instClient) {
-			t.Errorf("%s: %s is not connected", tc.file, tc.connected)
-		}
-	}
-	root := instInstallFixture(t) // a blank file holds nothing to protect
-	blank := filepath.Join(root, ".claude", "settings.json")
-	os.MkdirAll(filepath.Dir(blank), 0o755)
-	os.WriteFile(blank, []byte("\n"), 0o644)
-	instRun(t, root)
-	if instLoad(t, blank)["hooks"] == nil {
-		t.Error("blank settings not connected")
-	}
-}
-
 // Installing again changes only the program and its arguments; what the user added to the entry stays.
 func TestInstReinstallKeepsUserSettingsOnTheEntry(t *testing.T) {
 	root := instInstallFixture(t)
-	for _, dir := range []string{".codex", ".grok", ".gemini", ".cursor", ".config/opencode"} {
+	for _, dir := range []string{".grok", ".gemini", ".cursor", ".config/opencode"} {
 		os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o755)
 	}
+	os.WriteFile(filepath.Join(root, ".gemini", "settings.json"), nil, 0o600)
 	instRun(t, root)
 	for file, keys := range map[string][]string{
 		".zcode/cli/config.json":         {"mcp", "servers", "arkism"},
@@ -680,6 +655,38 @@ func TestInstReinstallKeepsUserSettingsOnTheEntry(t *testing.T) {
 		}
 		if again, err := instCodexConfig(after, `C:\new\arkism.exe`, origin); err != nil || again != after {
 			t.Fatalf("not stable: %v\n%s", err, again)
+		}
+	}
+}
+
+// Every agent keeps a server of the user's own that has our name; only an entry of a retired client is replaced.
+func TestInstLeavesAServerOfTheUsersOwn(t *testing.T) {
+	hermes, _ := filepath.Rel("/home", host.HermesHome("/home"))
+	for file, text := range map[string]string{
+		".zcode/cli/config.json":                  `{"mcp": {"servers": {"arkism": {"command": "%s", "args": ["%s"]}}}}`,
+		".gemini/settings.json":                   `{"mcpServers": {"skill-router": {"command": "%s", "args": ["%s"]}}}`,
+		".cursor/mcp.json":                        `{"mcpServers": {"arkism": {"command": "%s", "args": ["%s"]}}}`,
+		".config/opencode/opencode.json":          `{"mcp": {"arkism": {"type": "local", "command": ["%s", "%s"]}}}`,
+		filepath.ToSlash(hermes) + "/config.yaml": "mcp_servers:\n  arkism:\n    command: %s\n    args: [%s]\n",
+	} {
+		for _, old := range []bool{false, true} {
+			root := instInstallFixture(t)
+			path := filepath.Join(root, filepath.FromSlash(file))
+			os.MkdirAll(filepath.Dir(path), 0o755)
+			before := fmt.Sprintf(text, map[bool]string{false: "mine", true: "python"}[old], map[bool]string{false: "serve", true: "C:/old/arkism_windows.py"}[old])
+			os.WriteFile(path, []byte(before), 0o600)
+			summary, notes, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+			if err != nil {
+				t.Fatal(file, err)
+			}
+			raw, _ := os.ReadFile(path)
+			skipped, _ := summary.Get("skipped")
+			if old && (skipped != nil || strings.Contains(string(raw), "arkism_windows.py") || !strings.Contains(string(raw), instClient)) {
+				t.Errorf("%s: the retired client was kept: %v\n%s", file, notes, raw)
+			}
+			if !old && (!eq(skipped, []any{path}) || !strings.Contains(notes[0], "its own MCP server named") || string(raw) != before) {
+				t.Errorf("%s: %v\n%s", file, notes, raw)
+			}
 		}
 	}
 }

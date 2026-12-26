@@ -72,6 +72,12 @@ func (in SearchInput) topicIn(w timeWindow) []string {
 	})
 }
 
+// holdsWindowTopic says whether h has the words of what the question asks about, or it asks for the
+// whole period.
+func (in SearchInput) holdsWindowTopic(h Hit) bool {
+	return len(in.windowTopic) == 0 || lexicallyRelevantTerms(in.windowTopic, h)
+}
+
 // datedMemoryMargin is how much farther than maxDistance a memory with an event date may be from a
 // question about that date: the date is evidence of its own, the day it was saved is not.
 const datedMemoryMargin = 0.08
@@ -84,7 +90,7 @@ const (
 )
 
 func (in SearchInput) windowTopicGroup(r Record, h Hit, maxDistance float64) int {
-	if len(in.windowTopic) == 0 || lexicallyRelevantTerms(in.windowTopic, h) {
+	if in.holdsWindowTopic(h) {
 		return windowTopicWords
 	}
 	if h.Occurred != nil {

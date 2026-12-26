@@ -74,6 +74,10 @@ func testArchiveFullSafeSearch(t *testing.T, repo Repository) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].Text != "마지막 한국어단서 답변" || page.Secrets != 1 || len(page.SecretRefs) != 0 {
 		t.Fatalf("unsafe or missing result: %+v %v", page, err)
 	}
+	// Reading one whole archive also tells where the withheld records sit.
+	if page, err = f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, ArchiveID: id}); err != nil || page.Secrets != 1 || len(page.SecretRefs) != 1 {
+		t.Fatalf("a reader of the archive lost the withheld positions: %+v %v", page, err)
+	}
 	archiveSecretWithheld(t, f, page.SecretRefs[0])
 	stored, err := f.svc.Repo.Get(testCtx, colSessionArchives, scopeA, id)
 	if err != nil || !stored.ExpiresAt.Equal(*header.ExpiresAt) {

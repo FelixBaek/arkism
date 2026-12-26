@@ -577,13 +577,10 @@ func sanitizeLegacyUsers(job map[string]any, users []any, persist func() error) 
 
 // cuedUsers is the turns whose text carries a memory cue; a malformed turn panics into recovered.
 func cuedUsers(users []any) []any {
-	cue := cueRE
-	if !extractionOn() { // only what the user asked to remember, as the server takes it
-		cue = rememberRE
-	}
+	all := extractionOn() // off: only what the user asked to remember, as the server takes it
 	var cued []any
 	for _, u := range users {
-		if cue.MatchString(u.(map[string]any)["text"].(string)) {
+		if text := u.(map[string]any)["text"].(string); rememberRE.MatchString(text) || all && cueRE.MatchString(text) {
 			cued = append(cued, u)
 		}
 	}
@@ -612,7 +609,7 @@ func captureCued(job map[string]any, cued []any, sid, origin string, started flo
 		if err != nil {
 			return err
 		}
-		items, err := sendCapture(eventType, job["event_id"].(string), sid, prepared["occurred_at"], claims, origin, started, gen)
+		items, err := sendPrepared(prepared, job["event_id"].(string), sid, origin, started, gen)
 		if err != nil {
 			return err
 		}
@@ -697,6 +694,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	}
 	tagClaimRepo(job, claims)
 	prepared := map[string]any{"event_type": eventType, "occurred_at": cued[len(cued)-1].(map[string]any)["at"], "claims": claims, "generator": extractionGenerator(strings.ReplaceAll(origin, "_", "-") + "-hook-v1")}
+	splitOrder(prepared, linked)
 	if contextReceipt != nil {
 		prepared["context_rejections"], err = bindClaimContextReceipt(contextReceipt, job["event_id"], cued)
 		if err != nil {
@@ -1106,15 +1104,6 @@ func parkBatch(job map[string]any, path, code string, park func(string) error, s
 
 // retryJob schedules a job that is only waiting, else spends one of its attempts.
 func retryJob(job map[string]any, path string, err error, code, sid string, park func(string) error, save func() error) error {
-	if host.Unreachable(err) { // the server is off, which says nothing about this job
-		job["last_error"] = code
-		if err := save(); err != nil {
-			return err
-		}
-		metric(kv("event", "server_unreachable"), kv("session", sid), kv("error", code))
-		count("waiting", code)
-		return nil
-	}
 	// Only a real wait is free; any other pending code spends an attempt so it parks instead of re-calling the model forever.
 	waiting := code == "429" || code == "session_batch_wait" || code == "session_model_budget_wait" || code == "session_batch_parent_pending"
 	if sessionProcessorOn() && waiting {
@@ -1145,7 +1134,7 @@ func retryJob(job map[string]any, path string, err error, code, sid string, park
 		code = "archive_prompt_expired"
 	}
 	if captureOutage(err) {
-		return waitOut(job, code, sid, save)
+		return waitOut(job, err, code, sid, save)
 	}
 	return spendAttempt(job, path, code, sid, park, save)
 }
@@ -1191,11 +1180,16 @@ func awayStatus(status int) bool {
 // waitGap is the pause after the nth failure in a row: one minute, then doubled up to an hour.
 func waitGap(n float64) float64 { return min(60*math.Pow(2, n-1), 3600) }
 
-// waitOut keeps a job for a later drain without spending an attempt. spoolTTL still ends the wait.
-func waitOut(job map[string]any, code, sid string, save func() error) error {
+// waitOut keeps a job for a later drain without spending an attempt. spoolTTL still ends the wait. A server
+// that takes no connection is asked again by the very next drain: that costs nothing, and the job leaves as
+// soon as the server is back.
+func waitOut(job map[string]any, err error, code, sid string, save func() error) error {
 	waits, _ := num(or(job["outage_waits"], 0))
 	job["outage_waits"] = int(waits) + 1
 	job["archive_retry_after"] = timeNow() + waitGap(waits+1)
+	if host.Unreachable(err) {
+		delete(job, "archive_retry_after")
+	}
 	job["last_error"] = code
 	if err := save(); err != nil {
 		return err

@@ -15,7 +15,7 @@ import (
 // bundle) may take longer when a caller this server knows sends it: waiting for its bytes does not
 // count against the request's time limit. The bytes must keep coming, though. uploadIdle without any,
 // or fewer than uploadRate a second on average, ends the upload. Every other body keeps the ordinary
-// limits, and so does one with an unknown token: it is held in memory before the token is checked.
+// limits, and so does one with an unknown token; how many large ones are held at once is in http_large_body.go.
 const (
 	uploadIdle = 15 * time.Second
 	uploadRate = 16 << 10 // bytes a second
@@ -28,24 +28,13 @@ const (
 var errUploadTimeout = reasonError{errors.New("upload_timeout"), fmt.Sprintf("body: it stopped arriving, or came slower than %d KB a second", uploadRate>>10)}
 
 // slowUpload reports whether r's body may need more than the read limit and its sender may take it.
-func (s *Service) slowUpload(r *http.Request, limit time.Duration) bool {
-	if r.ContentLength >= 0 && r.ContentLength <= int64(min(limit, uploadIdle).Seconds()*uploadRate) {
-		return false
+// The request it returns remembers what the look at the token found.
+func (s *Service) slowUpload(r *http.Request, limit time.Duration) (*http.Request, bool) {
+	if r.ContentLength >= 0 && r.ContentLength <= int64(min(limit, uploadIdle).Seconds()*uploadRate) || bearer(r) == "" {
+		return r, false
 	}
-	return s.knownCaller(r.Context(), bearer(r))
-}
-
-// knownCaller reports whether token belongs to a principal of this server, whatever that one may do.
-func (s *Service) knownCaller(ctx context.Context, token string) bool {
-	if s.Auth == nil || token == "" {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	const action = "write:sources"
-	scope := Scope{WorkspaceID: "default", ProjectID: "default"}
-	d, err := s.Auth.Authorize(ctx, token, Authorization{Action: action, Scope: scope, Context: NewContextScope(scope, action, "internal")})
-	return err == nil && d.PrincipalID != ""
+	err := s.checkToken(r)
+	return r.WithContext(context.WithValue(r.Context(), tokenCheckKey{}, tokenCheck{err})), err == nil
 }
 
 // serveUpload answers r with work, which has limit for everything but waiting for the body.

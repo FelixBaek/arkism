@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -94,7 +95,8 @@ type contextPacker struct {
 }
 
 // add appends hits to lane one at a time, keeping each only while the whole context fits, and
-// returns the ones it kept.
+// returns the ones it kept. A hit that cannot be measured (one long unbroken text) is left out; it
+// never fails the others.
 func (p *contextPacker) add(out *ContextBundle, hits []Hit, lane *[]packedHit, reason string) ([]Hit, error) {
 	var kept []Hit
 	for _, h := range hits {

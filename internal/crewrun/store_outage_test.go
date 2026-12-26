@@ -104,33 +104,24 @@ func TestMeetingWaitsForTheServer(t *testing.T) {
 	}
 }
 
-// onceStore answers like the server: one run per key, and failures as told.
+// onceStore fails some starts as told; one whose answer is lost is stored first.
 type onceStore struct {
 	*fakeStore
-	keys       map[string]string
 	refuse     int
 	loseAnswer bool
 }
 
-func (s *onceStore) CreateRunOnce(ctx context.Context, key string, st RunState) (Run, error) {
+func (s *onceStore) CreateRun(ctx context.Context, st RunState) (Run, error) {
 	if s.refuse > 0 {
 		s.refuse--
 		return Run{}, &APIError{503, "unavailable"}
 	}
-	id, ok := s.keys[key]
-	if !ok {
-		r, err := s.CreateRun(ctx, st)
-		if err != nil {
-			return Run{}, err
-		}
-		id = r.ID
-		s.keys[key] = id
-	}
+	r, err := s.fakeStore.CreateRun(ctx, st)
 	if s.loseAnswer {
 		s.loseAnswer = false
 		return Run{}, &APIError{502, "bad_gateway"}
 	}
-	return s.GetRun(ctx, id)
+	return r, err
 }
 
 func scheduled(t *testing.T, s *onceStore, cron string, loc *time.Location) *Engine {
@@ -147,7 +138,7 @@ func scheduled(t *testing.T, s *onceStore, cron string, loc *time.Location) *Eng
 }
 
 func newOnceStore() *onceStore {
-	return &onceStore{fakeStore: newFakeStore(), keys: map[string]string{}}
+	return &onceStore{fakeStore: newFakeStore()}
 }
 
 func TestScheduleSurvivesAFailedStartAndARestart(t *testing.T) {
@@ -172,12 +163,12 @@ func TestScheduleSurvivesAFailedStartAndARestart(t *testing.T) {
 	if len(s.runs) != 1 {
 		t.Fatal("runs for one minute:", len(s.runs))
 	}
-	// Away for too long: the start is given up, not run hours late.
+	// Away for too long: the start is given up, not run days late.
 	s = newOnceStore()
 	s.refuse = 1
-	e = scheduled(t, s, "0 9 * * *", time.UTC)
+	e = scheduled(t, s, "0 9 2 * *", time.UTC)
 	e.FireSchedules(ctx, at)
-	e.FireSchedules(ctx, at.Add(scheduleGrace+time.Minute))
+	e.FireSchedules(ctx, at.Add(scheduleWindow+time.Minute))
 	if len(s.runs) != 0 {
 		t.Fatal("started late")
 	}
@@ -214,6 +205,78 @@ func TestScheduleFollowsSummerTime(t *testing.T) {
 			t.Errorf("%s on %s fired at %v, want %s", c.cron, c.day.Format("01-02"), got, c.want)
 		}
 	}
+}
+
+// The runner walks back over what it missed: a time the clock shows twice still runs once, and one it skips runs
+// right after the gap.
+func TestScheduleRunsOnceWhenTheClockChanges(t *testing.T) {
+	for date, c := range map[string]struct{ cron, want string }{
+		"2026-11-01": {"30 1 * * *", "11-01T05:30"}, // 01:30 comes twice
+		"2026-03-08": {"30 2 * * *", "03-08T07:00"}, // there is no 02:30
+	} {
+		day, err := time.Parse(time.DateOnly, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		it := scheduleWF(c.cron, day.Add(4*time.Hour))
+		it.Crew.Trigger.Zone = "America/New_York"
+		fs := newFakeStore(it)
+		e := restart(t, fs)
+		for m := 4 * 60; m < 24*60; m += 7 { // not every minute is looked at
+			e.FireSchedules(context.Background(), day.Add(time.Duration(m)*time.Minute))
+		}
+		if got := scheduledTimes(t, fs, e); len(got) != 1 || got[0] != c.want {
+			t.Fatalf("%s: runs = %v, want %s", date, got, c.want)
+		}
+	}
+}
+
+// A paid result is saved although the server fails while a conflicting write is being settled.
+func TestRunSavesItsResultWhenTheReadAfterAConflictFails(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("s", "start"), node("c", "code", "lang", "sh", "code", "echo paid"), node("end", "end")},
+		Edges: []Edge{edge("s", "c"), edge("c", "end")}}
+	fs := &conflictStore{fakeStore: newFakeStore(wf("a", g))}
+	e := testEngine(t, fs.fakeStore)
+	e.Store = fs
+	if err := e.LoadCrew(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.StartRun(context.Background(), "a", "manual", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Drive(context.Background(), run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r := fs.runs[run.ID]; r.State.Status != "succeeded" || !strings.Contains(r.State.Nodes["c"].Output, "paid") || fs.reads < 3 {
+		t.Fatalf("%+v after %d reads", r.State, fs.reads)
+	}
+}
+
+// conflictStore: another write comes first when the step's result is saved, and the read after it fails once.
+type conflictStore struct {
+	*fakeStore
+	conflicted bool
+	reads      int
+}
+
+func (s *conflictStore) UpdateRun(ctx context.Context, r Run) (Run, error) {
+	if !s.conflicted && strings.Contains(r.State.Nodes["c"].Output, "paid") {
+		s.conflicted = true
+		s.mu.Lock()
+		stored := s.runs[r.ID]
+		stored.Revision++
+		s.runs[r.ID] = stored
+		s.mu.Unlock()
+	}
+	return s.fakeStore.UpdateRun(ctx, r)
+}
+
+func (s *conflictStore) GetRun(ctx context.Context, id string) (Run, error) {
+	if s.reads++; s.reads == 2 {
+		return Run{}, &APIError{503, "unavailable"}
+	}
+	return s.fakeStore.GetRun(ctx, id)
 }
 
 func TestMailHeaders(t *testing.T) {
@@ -275,7 +338,7 @@ func TestClientNamesAScheduledRun(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"r1"}`))
 	}))
 	defer srv.Close()
-	run, err := (&Client{BaseURL: srv.URL, TokenFile: mustToken(t)}).CreateRunOnce(context.Background(), "schedule:x:1", RunState{CrewID: "x"})
+	run, err := (&Client{BaseURL: srv.URL, TokenFile: mustToken(t)}).CreateRun(context.Background(), RunState{CrewID: "x", RequestID: "schedule:x:1"})
 	if err != nil || run.ID != "r1" || body["request_id"] != "schedule:x:1" {
 		t.Fatal(run, err, body)
 	}

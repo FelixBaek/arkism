@@ -187,7 +187,7 @@ window.ArkismReviews = (ctx) => {
             const r = await assist("fix", JSON.stringify({ repo: it.repo, number: it.number, path: f.path, line: f.line, text: `${f.text}\n\n${want}` }));
             if (r.status === "done") { notice(r.output.split("\n")[0]); return true; }
             notice(`고치지 못했어요: ${r.error || "알 수 없음"}`);
-          } catch (e) { notice(`고치지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+          } catch (e) { notice(`고치지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
           return false;
         } }] };
       } });
@@ -206,7 +206,7 @@ window.ArkismReviews = (ctx) => {
       state.data.reviews = (await request("/v1/code_reviews/rerun", { method: "POST", body: JSON.stringify({ scope: state.scope, repo: it.repo, number: it.number }) })).code_reviews;
       notice("다시 검사를 요청했어요. 서버가 1분 안에 시작해요.");
       detail();
-    } catch (e) { notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+    } catch (e) { notice(`요청하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
   }
   function stepsSection(it) {
     const steps = sec("처리 과정", it.finished_at ? `총 ${fmt(dur(it.started_at, it.finished_at))}` : "실행 중");
@@ -343,7 +343,7 @@ window.ArkismReviews = (ctx) => {
         dlg.close();
         notice("저장했어요. 서버가 1분 안에 CI 설정에 반영해요.");
         render(false);
-      } catch (error_) { notice(`저장하지 못했어요. ${globalThis.ArkismKeep.errorText(error_)}`); }
+      } catch (error_) { notice(`저장하지 못했어요 (${globalThis.ArkismFailure.words(error_)}).`); }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());

@@ -23,7 +23,7 @@ export function createCrewExecution(deps) {
       return r;
     } catch (e) {
       if (nodesFrom) return startRun(rec, text, only);
-      deps.notice(`실행하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
+      deps.notice(`실행하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
       return null;
     }
   }
@@ -38,7 +38,7 @@ export function createCrewExecution(deps) {
       await deps.request(`/v1/crew/runs/${encodeURIComponent(run.id)}/decision`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: run.revision, node_id: cr.waiting.node_id, approve }) });
       deps.notice(approve ? "승인했어요. 다음 단계로 넘어가요." : "거절했어요. 그 갈래는 멈춰요.");
     } catch (e) {
-      deps.notice(e.message === "revision_conflict" ? "실행 상태가 바뀌었어요. 다시 열어 주세요." : `보내지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
+      deps.notice(e.message === "revision_conflict" ? "실행 상태가 바뀌었어요. 다시 열어 주세요." : `보내지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
     }
   }
 
@@ -49,7 +49,7 @@ export function createCrewExecution(deps) {
       await deps.request(`/v1/crew/runs/${encodeURIComponent(run.id)}/${flow ? "stop" : "progress"}`, { method: "POST", body: JSON.stringify(body) });
       deps.notice(flow ? "중단을 요청했어요. 실제 종료 상태를 확인해 주세요." : "멈췄어요. 돌던 단계는 끝까지 가고 다음 단계는 시작하지 않아요.");
     } catch (e) {
-      deps.notice(`멈추지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
+      deps.notice(`멈추지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
     }
   }
 

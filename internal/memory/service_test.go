@@ -517,6 +517,13 @@ func (a *fakeAuth) Authorize(_ context.Context, token string, req Authorization)
 	}, nil
 }
 
+func (a *fakeAuth) CheckToken(_ context.Context, token string) error {
+	if _, ok := a.actors[token]; !ok {
+		return ErrDenied
+	}
+	return nil
+}
+
 type fakeEmbedder struct {
 	space string
 	dim   int

@@ -1,7 +1,7 @@
 // Run with: node --test desktop/ui/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./keep.js"); // errorText: a failed request in plain words
+require("./failure.js"); // the words of a failed request
 const dom = require("./testdata/fake-dom.cjs");
 const { document, window } = dom.install();
 const h = dom.helpers(document);
@@ -232,7 +232,7 @@ test("다시 검사 and GitHub buttons ask the server and open the PR", async ()
   assert.equal(t.state.data.reviews.reruns.length, 1);
   fail = true;
   btn($("#detail"), "다시 검사").click(); await dom.flush();
-  assert.equal(t.notices.at(-1), "요청하지 못했어요. 다시 시도해 주세요. (down)");
+  assert.equal(t.notices.at(-1), "요청하지 못했어요 (알 수 없는 문제가 생겼어요).");
 });
 
 test("AI로 고치기 explains a fix, then commits only after a confirm", async () => {
@@ -273,7 +273,7 @@ test("AI로 고치기 explains a fix, then commits only after a confirm", async 
   assert.equal(t.notices.at(-1), "고치지 못했어요: 알 수 없음");
   t.assist(() => { throw new Error("offline"); });
   assert.equal(await prop.apply(), false);
-  assert.equal(t.notices.at(-1), "고치지 못했어요. 다시 시도해 주세요. (offline)");
+  assert.equal(t.notices.at(-1), "고치지 못했어요 (알 수 없는 문제가 생겼어요).");
   withDock = false;
 });
 
@@ -344,7 +344,7 @@ test("review settings pick the reviewer, repos and blocking rule, then save", as
   assert.match(dlg.textContent, /gpt-6.1-sol/);
   fail = true;
   dom.fire(dlg.querySelector("form"), "submit", { submitter: btn(dlg, "저장") }); await dom.flush();
-  assert.equal(t.notices.at(-1), "저장하지 못했어요. 다시 시도해 주세요. (denied)");
+  assert.equal(t.notices.at(-1), "저장하지 못했어요 (알 수 없는 문제가 생겼어요).");
   assert.ok($("dialog.rv-settings"));
   dlg.close();
   // a codex model with no " / " part

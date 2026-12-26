@@ -7,18 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"math"
-	"net"
 	"os"
 	"os/signal"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
-	_ "time/tzdata" // Windows and minimal images have no zone database, so "Asia/Seoul" would be refused
 
 	"github.com/FelixBaek/arkism/internal/memory"
 )
@@ -47,7 +43,7 @@ var restoreFailureMessages = []struct {
 func run() error {
 	cfg := daemonFlags()
 	if err := configureLogging(cfg.LogLevel); err != nil {
-		return daemonStepError{"the log level must be debug, info, warn or error", err}
+		return err
 	}
 	standalone, err := validateDaemonOptions(cfg)
 	if err != nil {
@@ -116,7 +112,7 @@ func run() error {
 	defer closeDaemonExtensions()
 	svc, err := newDaemonService(ctx, pg, cfg, store, standalone, synthetic, auth, selection.Embedder)
 	if err != nil {
-		return startupError(err)
+		return err
 	}
 	svc.EmbedderSelection = selection.Code
 	if cfg.Consolidate != "" {

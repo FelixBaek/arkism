@@ -1125,20 +1125,6 @@ func (p *Postgres) SessionArchiveRows(ctx context.Context, scope Scope, after *k
 	return p.selectRecords(ctx, colSessionArchives, scope, w, args, observed+" DESC, id DESC", limit)
 }
 
-func (p *Postgres) SessionArchiveNewestRows(ctx context.Context, scope Scope, before *time.Time, beforeID string, limit int) ([]Record, error) {
-	if checkScope(scope) != nil || limit < 1 || limit > sessionArchiveMaxLimit+1 || before != nil && !sourceHashPattern.MatchString(beforeID) {
-		return nil, ErrInvalid
-	}
-	const observed = `(doc->'session_archive'->'observed_at'->>'$date')::timestamptz`
-	w := `status='active' AND (doc->'expires_at'->>'$date')::timestamptz > now()`
-	args := []any{}
-	if before != nil {
-		w += ` AND (` + observed + `<$6 OR ` + observed + `=$6 AND id>$7)`
-		args = append(args, *before, beforeID)
-	}
-	return p.selectRecords(ctx, colSessionArchives, scope, w, args, observed+" DESC, id ASC", limit)
-}
-
 func (p *Postgres) SessionArchiveExpiredRows(ctx context.Context, scope Scope, now time.Time, limit int) ([]Record, error) {
 	if checkScope(scope) != nil || now.IsZero() || limit < 1 || limit > sessionArchiveMaxLimit {
 		return nil, ErrInvalid

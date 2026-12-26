@@ -111,7 +111,7 @@ export function createFlowUsage({ el, request, query, ask, notice, startRun, run
       let d = null, err = "";
       try { d = await request(`/v1/crew/usage?${query({ range, kind: "workflow", workflow_id: rec.id })}`); } catch (e) { err = e.message; }
       if (mine !== ticket || !sec.isConnected) return;
-      if (!d?.kpi) { box.replaceChildren(el("p", "auto-hint auto-empty", err ? `사용량을 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(err)}` : "사용량을 불러오지 못했어요.")); return; }
+      if (!d?.kpi) { box.replaceChildren(el("p", "auto-hint auto-empty", err ? `사용량을 불러오지 못했어요 (${globalThis.ArkismFailure.words(err)}).` : "사용량을 불러오지 못했어요.")); return; }
       paint(box, rec, d);
     };
     sec.append(head, ctl, box);

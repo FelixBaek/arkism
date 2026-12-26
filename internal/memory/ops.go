@@ -30,6 +30,7 @@ type opsRecordQuery struct {
 	Kind       string // exact
 	KindPrefix string
 	NotKind    string
+	Kinds      []string // any of these
 	Statuses   []string
 	Actor      string
 	TargetID   string
@@ -174,7 +175,7 @@ func (in OpsListInput) recordQuery(collection, binding string) (opsRecordQuery, 
 			return opsRecordQuery{}, ErrInvalid
 		}
 	}
-	q := opsRecordQuery{Scope: in.Scope, Collection: collection, Kind: in.Kind, KindPrefix: in.Action, Actor: in.Actor, TargetID: in.RecordID, Tag: in.Tag, Transport: in.Transport, From: in.From, To: in.To, Limit: in.Limit + 1}
+	q := opsRecordQuery{Scope: in.Scope, Collection: collection, Kind: in.Kind, Kinds: in.kinds, KindPrefix: in.Action, Actor: in.Actor, TargetID: in.RecordID, Tag: in.Tag, Transport: in.Transport, From: in.From, To: in.To, Limit: in.Limit + 1}
 	if collection == colJobs && in.Kind == "" {
 		q.NotKind = memoryEvaluationKind // waits for an outcome, not for a worker; listed only by its kind
 	}

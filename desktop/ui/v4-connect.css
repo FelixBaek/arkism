@@ -253,7 +253,6 @@ dialog.mcp-add .mcp-how .tab.active { background: var(--nc-raised); color: var(-
 .mcp-agent .agent-tile img, .mcp-agent .agent-tile svg { width: 16px; height: 16px; }
 dialog .switch[aria-checked="true"], .app.v4-connect .switch[aria-checked="true"] { background: var(--nc-action); border-color: var(--nc-action); }
 dialog .switch[aria-checked="true"] i { background: var(--nc-on-accent); }
-.mcp-warn { margin: 0; padding: 12px 16px; border-radius: var(--nc-radius-control); background: var(--nc-amber-bg); font: 400 calc(13px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
 .mcp-ways { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; margin: 0; }
 .mcp-ways dt { font: 400 calc(12px * var(--fs, 1))/1.6 var(--mono); color: var(--nc-accent); word-break: keep-all; } /* "프로그램 실행" stays on one line, "(stdio)" under it (Figma 1583:90532) */
 .mcp-ways dd { margin: 0; font: 400 calc(12px * var(--fs, 1))/1.6 var(--sans); color: var(--nc-muted); }

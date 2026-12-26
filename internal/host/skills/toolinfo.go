@@ -343,6 +343,22 @@ func defDigest(d map[string]any) string {
 	return digest([]byte(host.MustDumps(kept, host.DumpOpts{SortKeys: true})))[:16]
 }
 
+// otherDefKey is where a second definition of a server is kept: two agents can start different programs under one
+// name. No server name holds a line break. Definitions that start the same program or go to the same address share it.
+func otherDefKey(name string, d map[string]any) string {
+	what := []any{d["url"]}
+	if isStdio(d) {
+		what = []any{d["command"], append([]any{}, asList(d["args"])...), copyExcept(orMap(d["env"]))}
+	}
+	return name + "\n" + digest([]byte(host.MustDumps(what, host.DumpOpts{SortKeys: true})))[:16]
+}
+
+// serverOf is the server a key of the checked definitions belongs to, and whether it is another agent's definition.
+func serverOf(key string) (name string, other bool) {
+	name, _, other = strings.Cut(key, "\n")
+	return name, other
+}
+
 // askAgain reports whether a server's cached answer is too old to use, or belongs to another definition.
 // A failure is worth another try after an hour. A timeout is not: such a server may open a sign-in page
 // each time it starts, so it waits a day like an answer does, or until somebody reconnects it.
@@ -357,8 +373,10 @@ func askAgain(hit host.Obj, key string, now float64) bool {
 // forgetServer drops the last answer of a server, so the sync that switched it on asks it first.
 func forgetServer(name string) {
 	cache := readOrdered(toolsCache)
-	if _, known := cache.Get(name); known {
-		_ = writeState(toolsCache, slices.DeleteFunc(cache, func(kv host.KV) bool { return kv.Key == name })) // a cache
+	known := len(cache)
+	cache = slices.DeleteFunc(cache, func(kv host.KV) bool { server, _ := serverOf(kv.Key); return server == name })
+	if len(cache) != known {
+		_ = writeState(toolsCache, cache) // a cache
 	}
 	if answers, _ := readJSONMap(claudeAuthPath()); answers[name] != nil {
 		delete(answers, name)
@@ -406,6 +424,7 @@ func serverTools(defs map[string]any, budget int, prober func(map[string]any) ([
 		}
 		cache.Set(name, host.Obj{{Key: "key", Value: key}, {Key: "at", Value: now}, {Key: "tools", Value: tools[:min(len(tools), 300)]}, {Key: "ok", Value: why == ""}, {Key: "why", Value: why}})
 	}
+	cache = slices.DeleteFunc(cache, func(kv host.KV) bool { _, other := serverOf(kv.Key); return other && defs[kv.Key] == nil })
 	if err := writeState(toolsCache, cache); err != nil {
 		return nil, err
 	}
@@ -419,19 +438,31 @@ func serverTools(defs map[string]any, budget int, prober func(map[string]any) ([
 }
 
 // serverChecks is one row for each server in defs that was asked: the stdio servers this host started,
-// and the addresses Claude Code connects to. A server without a row was not checked.
+// and the addresses Claude Code connects to. A server without a row was not checked. One that agents define
+// differently is fine only when no definition failed.
 func serverChecks(defs map[string]any, calls host.Obj) []any {
 	cache := readOrdered(toolsCache)
 	reached, _ := readJSONMap(claudeAuthPath())
-	rows := []any{}
-	for _, name := range sortedKeys(defs) {
-		at, why, asked := lastCheck(asMap(defs[name]), asObj(objGet(cache, name)), asList(reached[name]))
-		if !asked {
+	rows, failed := []any{}, map[string]bool{}
+	keys := sortedKeys(defs)
+	sort.SliceStable(keys, func(i, j int) bool { // the other definitions first: a failure of theirs is the server's
+		_, a := serverOf(keys[i])
+		_, b := serverOf(keys[j])
+		return a && !b
+	})
+	for _, key := range keys {
+		name, other := serverOf(key)
+		at, why, asked := lastCheck(asMap(defs[key]), asObj(objGet(cache, key)), asList(reached[key]))
+		if !asked || failed[name] {
 			continue
 		}
-		if later := lastAnswer(asObj(objGet(calls, normServer(name)))); why != "" && later > at {
+		if later := lastAnswer(asObj(objGet(calls, normServer(name)))); why != "" && !other && later > at {
 			at, why = later, "" // an agent's own call was answered since, so the server does run there
 		}
+		if other && why == "" {
+			continue // says nothing about the first definition
+		}
+		failed[name] = why != ""
 		row := host.Obj{{Key: "name", Value: name}, {Key: "ok", Value: why == ""}, {Key: "at", Value: time.Unix(int64(at), 0).UTC().Format(time.RFC3339)}}
 		if why != "" {
 			row.Set("reason", why)

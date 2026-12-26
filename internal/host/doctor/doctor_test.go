@@ -73,7 +73,6 @@ func healthy(t *testing.T, ready int) *fixture {
 			f.writeAgents(true)
 			return nil, nil
 		},
-		probeServer: func() error { return nil },
 	}
 	token := filepath.Join(home, "data", "dev.arkism.desktop", "runtime", "token")
 	write(t, token, "SECRET-TOKEN-VALUE", 0o600)
@@ -182,15 +181,15 @@ func TestServerDeliveryProblemsAreReported(t *testing.T) {
 		}
 	}
 	prompt("a.json", 0)
-	if code, r, _ = f.run(); code != 0 || find(t, r, "outbox.claude_code").Status != OK {
-		t.Fatalf("a prompt on its way is not a problem: %+v", find(t, r, "outbox.claude_code"))
+	if code, r, _ = f.run(); code != 0 || find(t, r, "unsent.claude_code").Status != OK {
+		t.Fatalf("a prompt on its way is not a problem: %+v", find(t, r, "unsent.claude_code"))
 	}
 	prompt("b.json", 3*86400)
 	prompt(".expiry-receipts/c.json", 2*86400)
 	prompt(".expiry-receipts/d.json", 8*86400)
 	f.env.serverDoctor = func() ([]byte, error) { return nil, errors.New("ssh_failed") }
 	code, r, _ = f.run()
-	if c := find(t, r, "outbox.claude_code"); code != 1 || find(t, r, "server.ssh").Status != Fail || c.Status != Warn || !strings.Contains(c.Message, "2건, 가장 오래된 것 3일 전") {
+	if c := find(t, r, "unsent.claude_code"); code != 1 || find(t, r, "server.ssh").Status != Fail || c.Status != Warn || !strings.Contains(c.Message, "2건, 가장 오래된 것 3일 전") {
 		t.Fatalf("server down: %d %+v", code, r.Checks)
 	}
 	if c := find(t, r, "expired"); c.Status != Warn || c.Details["expired"] != float64(1) {
@@ -672,5 +671,38 @@ func TestServerInstallIsConnected(t *testing.T) {
 	}
 	if c := find(t, r, "queue.pc-codex"); c.Status != OK || c.Details["spool"] != float64(1) {
 		t.Fatalf("requeue: %+v", c)
+	}
+}
+
+// Server mode asks the server and counts the prompts that wait on this PC.
+func TestServerModeReportsUnreachableServerAndUnsentPrompts(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	write(t, f.env.connPath, `{"mode": "server"}`, 0o600)
+	for _, name := range []string{"a.json", "b.json"} {
+		path := filepath.Join(f.env.folder(), "spool", "codex", name)
+		write(t, path, `{"prompt": "SECRET"}`, 0o600)
+		if err := os.Chtimes(path, timeAgo(120), timeAgo(120)); err != nil { // a new one is still on its way
+			t.Fatal(err)
+		}
+	}
+	f.env.serverDoctor = func() ([]byte, error) { return nil, errors.New("SECRET host") }
+	code, r, _ := f.run()
+	if c := find(t, r, "server.ssh"); code != 1 || c.Status != Fail || c.Fix == "" {
+		t.Fatalf("server: %d %+v", code, c)
+	}
+	if c := find(t, r, "unsent.codex"); c.Status != Warn || c.Details["unsent"] != float64(2) {
+		t.Fatalf("unsent: %+v", c)
+	}
+	// No connection file: a PC with the installed client warns, the server itself is not asked.
+	os.Remove(f.env.connPath)
+	if _, r, _ := f.run(); find(t, r, "server.ssh").Status != Warn {
+		t.Fatalf("no file: %+v", r.Checks)
+	}
+	os.Remove(f.env.client())
+	_, r, _ = f.run()
+	for _, c := range r.Checks {
+		if c.ID == "server.ssh" {
+			t.Fatalf("server asked without a client: %+v", c)
+		}
 	}
 }

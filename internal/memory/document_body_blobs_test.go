@@ -3,22 +3,12 @@
 package memory
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 )
-
-func uploadNamed(t *testing.T, f *fixture, name, text string) FileMemoriesResult {
-	t.Helper()
-	out, err := f.svc.ExtractFileMemories(testCtx, f.human, FileMemoriesInput{Scope: scopeA, Filename: name, ContentBase64: base64.StdEncoding.EncodeToString([]byte(text))})
-	if err != nil || out.DocumentID == "" {
-		t.Fatalf("upload %s: %+v %v", name, out, err)
-	}
-	return out
-}
 
 // A person reads a document's text, edits it, and only the changed chunk goes to the model again.
 func TestDocumentTextEditExtractsChangedChunks(t *testing.T) {

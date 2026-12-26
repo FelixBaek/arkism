@@ -17,9 +17,9 @@ import (
 // (Claude Code hooks, other agent events) only extract claims; privacy, scope,
 // dedupe and promotion live here so every client behaves the same way.
 //
-// Extraction never approves a claim, even with a human owner's credential or
-// basis=explicit_user, unless the space opted into instant activation (capture_instant.go); otherwise
-// the dream or a person reviews the resulting candidate separately.
+// Extraction never approves a claim, even with a human owner's credential or basis=explicit_user,
+// unless the user ordered it to be remembered (userOrder) or the space opted into instant activation
+// (both capture_instant.go); otherwise the dream or a person reviews the resulting candidate separately.
 // Corrections never overwrite and are marked as conflicts.
 
 // captureAutomaticEvents are the events a hook extracts on its own; a space with extraction off refuses them.
@@ -696,10 +696,24 @@ func (s *Service) captureFromPointer(ctx context.Context, token string, in Captu
 		}
 		if standing != "" {
 			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", standing
+			if c.Supersedes == nil && userOrder(in, c.Basis) && s.activateWaiting(ctx, token, scope, standing) {
+				item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", standing
+			}
 			return item, true, nil
 		}
 	}
 	return item, false, nil
+}
+
+// activateWaiting activates the candidate that already waits for a claim the user now orders to be
+// remembered, and reports whether it did.
+func (s *Service) activateWaiting(ctx context.Context, token string, scope Scope, id string) bool {
+	cand, err := s.Repo.Get(ctx, "memory_candidates", scope, id)
+	if err != nil {
+		return false
+	}
+	ok, _ := s.activateInstantly(ctx, token, scope, cand, orderRefusal)
+	return ok
 }
 
 // capturePreparation loads the claim's preparation, storing it first when

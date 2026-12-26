@@ -464,11 +464,8 @@ func TestShippedEntrypointLooksAfterTheTokens(t *testing.T) {
 	const renewed = "postgres://arkism_init:init-pass [--principal %s --renew-token-file %s.token%s]\n"
 	want := fmt.Sprintf(renewed, "management:owner", "owner", " --renew-within 25h") + fmt.Sprintf(renewed, "worker", "worker", "") + fmt.Sprintf(renewed, "agent", "agent", " --renew-within 25h")
 	registered := map[string]string{"pg_isready": `for name in owner worker agent; do : > "$ARKISM_SECRETS/$name.registered"; done`}
-	for _, action := range []string{"setup", "api", "retention"} {
+	for _, action := range []string{"setup", "api"} {
 		programs := maps.Clone(registered)
-		if action == "retention" { // it goes on until it is stopped
-			programs["sleep"] = "kill $PPID; exec /bin/sleep 0.05"
-		}
 		out, err := entrypointWith(t, programs, action)
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("%s: %v\n%s", action, err, out)
@@ -478,7 +475,7 @@ func TestShippedEntrypointLooksAfterTheTokens(t *testing.T) {
 			t.Errorf("%s does not go on: %v\n%s", action, err, out)
 		}
 	}
-	if out := shippedEntrypoint(t, "new-token", "owner"); out != fmt.Sprintf(renewed, "management:owner", "owner", " --reset-token") {
+	if out := shippedEntrypoint(t, "rotate", "owner"); !strings.HasPrefix(out, fmt.Sprintf(renewed, "management:owner", "owner", " --reset-token")+"the owner token was replaced") {
 		t.Error(out)
 	}
 	// The database does not know these tokens: only the one nobody outside holds is replaced by itself.
@@ -487,7 +484,7 @@ func TestShippedEntrypointLooksAfterTheTokens(t *testing.T) {
 	if out, err := entrypointWith(t, stale, "setup"); err != nil || strings.Count(out, "new token for") != 1 || !strings.Contains(out, "new token for worker\n") || strings.Count(out, "WARNING: ") != 2 {
 		t.Error(err, out)
 	}
-	if out, err := entrypointWith(t, nil, "new-token", "mcp"); err == nil {
+	if out, err := entrypointWith(t, nil, "rotate", "mcp"); err == nil {
 		t.Error("a token that never ends was replaced", out)
 	}
 }

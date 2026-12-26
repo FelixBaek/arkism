@@ -2,7 +2,7 @@
 // The catalog view (window.ArkismCatalog(ctx)): GitHub skill install as a dialog and as a page, MCP presets, mcp_add watch.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./keep.js"); // errorText: a failed request in plain words
+require("./failure.js"); // the words of a failed request
 const dom = require("./testdata/fake-dom.cjs");
 
 const { document } = dom.install();
@@ -102,7 +102,7 @@ test("install dialog reports each preview outcome", async () => {
     [{ poll: (q) => [{ ...q, status: "failed" }] }, /확인하지 못했어요: $/],
     [{ poll: done({ skills: [] }) }, /SKILL.md를 찾지 못했어요/],
     [{ poll: (q) => [{ ...q, status: "done", detail: "{bad" }] }, /SKILL.md를 찾지 못했어요/],
-    [{ postError: "boom" }, /요청하지 못했어요\. .*\(boom\)/],
+    [{ postError: "boom" }, /요청하지 못했어요 \(알 수 없는 문제가 생겼어요\)/],
     [{ getError: true }, /아직 답이 없어요/],
     [{ poll: (q) => [q] }, /아직 답이 없어요/] // still pending after every try
   ];
@@ -150,7 +150,7 @@ test("install dialog stops quietly when closed while waiting, and reports instal
   assert.match(t.notices.at(-1), /설치 결과를 아직 받지 못했어요/);
   t.host.postError = "net";
   await ok.onclick();
-  assert.match(dlg.querySelector("p.meta").textContent, /요청하지 못했어요\. .*\(net\)/);
+  assert.match(dlg.querySelector("p.meta").textContent, /요청하지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   assert.equal(ok.disabled, false);
   delete t.host.postError; delete t.host.post;
   t.host.poll = (q) => [{ ...q, status: "done" }]; // no detail: nothing listed, dialog already closed

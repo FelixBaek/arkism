@@ -7,6 +7,7 @@ const doc = createDocument();
 globalThis.window = globalThis;
 globalThis.document = doc;
 require("./keep.js");
+require("./failure.js");
 require("./connectors.js");
 
 const all = (root, sel = "button") => [root, ...root.querySelectorAll("*")].filter((n) => n.matches?.(sel));
@@ -258,7 +259,7 @@ test("documents the last run left out: name and reason", async () => {
   const s = setup({ "/v1/connectors?": { items: [{ provider: "notion", available: true, state: "connected", stats: { skipped: 25 }, skipped }], scheduled: true } });
   s.view(); await flush();
   const box = all(doc.body, "details")[0];
-  for (const t of ["건너뛴 문서 25개", "Release plan · 여기서 지운 글이라", "제목 없음 · 키나 토큰처럼", "Odd · 읽지 못했어요. 나중에 다시 읽어요 (not_found)"]) assert.ok(has(box, t), t);
+  for (const t of ["건너뛴 문서 25개", "Release plan · 여기서 지운 글이라", "제목 없음 · 키나 토큰처럼", "Odd · 읽지 못했어요. 나중에 다시 읽어요 (이미 지워졌거나 찾을 수 없어요)"]) assert.ok(has(box, t), t);
   assert.ok(all(box, "[data-no-i18n]").some((n) => n.textContent === "Release plan"), "a title is never translated");
 });
 

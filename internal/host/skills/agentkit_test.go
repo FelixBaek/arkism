@@ -17,6 +17,7 @@ func kitEnv(t *testing.T) string {
 	oldHome, oldState, oldHostState, oldMCP, oldPlugins := agentsHome, agentsState, host.AgentsState, host.McpRoot, host.PluginsRoot
 	oldClaude, oldCodex, oldRun := claudeServers, codexServers, agentRun
 	agentsHome, agentsState, host.AgentsState = home, filepath.Join(home, "state"), filepath.Join(home, "state")
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	host.McpRoot, host.PluginsRoot = filepath.Join(home, "kit", "mcp"), filepath.Join(home, "kit", "plugins")
 	claudeServers = func() map[string]any { return map[string]any{} }
 	codexServers = func() map[string]any { return map[string]any{} }

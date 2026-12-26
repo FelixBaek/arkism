@@ -142,7 +142,7 @@ Once a day is right for the worker token, which only the server uses: start the 
 and the worker again when the file has changed, because `memoryd` reads its token at
 the start. With `--reset-token` the file gets a new token at once, whatever it holds.
 The Docker server does all this by itself: see
-[Tokens end after 90 days](../docs/guides/docker.md#tokens-end-after-90-days).
+[Renew tokens](../docs/guides/docker.md#renew-tokens).
 
 Keep both files until a failed/uncertain cutover is resolved. If a command reports
 failure after a possible commit, retry the exact pair or inspect the new token;
@@ -185,9 +185,10 @@ For the built-in desktop database, startup inspects the managed owner and worker
 tokens. When rotation is due it first saves a pending secret privately, stops
 the local consumers, commits the database change, and records completion. A
 restart can replay either side of a crash. Agent connection files are refreshed
-before consumers resume. The Docker server looks after its own tokens too. Other
-self-hosted principals require operator rotation; the desktop does not possess
-their administrative connection.
+before consumers resume. The [Docker server](../docs/guides/docker.md#renew-tokens)
+renews its worker token by itself and has a `rotate` command for the owner and
+agent tokens. Other self-hosted principals require operator rotation; the desktop
+does not possess their administrative connection.
 
 Backups now use format 2 and preserve pending token state as well as current
 tokens. Format 1 backups remain readable. Older apps reject format 2 rather

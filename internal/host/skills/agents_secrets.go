@@ -105,7 +105,7 @@ func (a addResults) save() error {
 	if err := os.MkdirAll(agentsState, 0o700); err != nil {
 		return err
 	}
-	return writeAtomicMode(addResultsPath(), string(raw), 0o600)
+	return host.ReplacePrivateFile(addResultsPath(), raw)
 }
 
 // withSecrets adds the request's keys to d: headers for an address, environment variables for a program.
@@ -130,11 +130,11 @@ func withSecrets(req map[string]any, d *host.Obj) error {
 	return nil
 }
 
-// hideSecrets keeps a key out of an error an agent's CLI printed; a longer value first, so one that contains
+// hideSecrets keeps keys out of an error an agent's CLI printed; a longer value first, so one that contains
 // another is not left half shown.
-func hideSecrets(req map[string]any, err error) error {
+func hideSecrets(keys map[string]any, err error) error {
 	var values []string
-	for _, v := range orMap(req["_secrets"]) {
+	for _, v := range keys {
 		if s := str(v); s != "" {
 			values = append(values, s)
 			if _, token, ok := strings.Cut(s, " "); ok && token != "" { // "Bearer <token>"
@@ -148,13 +148,38 @@ func hideSecrets(req map[string]any, err error) error {
 	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
 	msg := err.Error()
 	for _, v := range values {
-		msg = strings.ReplaceAll(msg, v, "***")
+		quoted, _ := json.Marshal(v) // as it stands in a definition the CLI printed
+		msg = strings.ReplaceAll(strings.ReplaceAll(msg, v, "***"), strings.Trim(string(quoted), `"`), "***")
+	}
+	for _, v := range values {
+		msg = hideCutTail(msg, v)
 	}
 	return runtimeError{msg}
 }
 
-// codexFile edits ~/.codex/config.toml directly, for a server with keys.
-var codexFile = mcpFileAgent{id: "codex", name: "Codex", home: ".codex", file: ".codex/config.toml"}
+// hideCutTail hides the first part of a key that a message ends with: a long message is cut before it gets here.
+func hideCutTail(msg, key string) string {
+	for n := min(len(key), len(msg)); n > 3; n-- {
+		if strings.HasSuffix(msg, key[:n]) {
+			return msg[:len(msg)-n] + "***"
+		}
+	}
+	return msg
+}
 
 // hasKeys: the definition carries headers or environment variables, so its file is for the owner only.
 func hasKeys(d map[string]any) bool { return truthy(d["headers"]) || truthy(d["env"]) }
+
+// keysOf is what may be a key in a definition that did not come from a request: its headers and variables. A value
+// of a few characters is none, and hiding it would garble the message it stands in.
+func keysOf(d map[string]any) map[string]any {
+	keys := map[string]any{}
+	for _, part := range []string{"headers", "env"} {
+		for k, v := range orMap(d[part]) {
+			if len(str(v)) > 3 {
+				keys[part+" "+k] = v
+			}
+		}
+	}
+	return keys
+}

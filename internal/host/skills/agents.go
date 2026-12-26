@@ -384,7 +384,7 @@ func inventory(previousPlugins []any) (servers, checks, plugins []any, err error
 	}
 	// Each server's tools (asked once a day) and today's calls from the transcripts. Only servers
 	// switched on for some agent are started to ask for their tools; switched-off ones stay off.
-	live := inventoryLive(defs, claude, codex, others)
+	live := inventoryLive(claude, codex, others)
 	tools, err := serverTools(live, 1, nil)
 	if err != nil {
 		return nil, nil, nil, err
@@ -404,19 +404,27 @@ func inventory(previousPlugins []any) (servers, checks, plugins []any, err error
 	return servers, serverChecks(live, calls), inventoryPlugins(previousPlugins), nil
 }
 
-// inventoryLive is the servers switched on for some agent.
-func inventoryLive(defs, claude, codex map[string]any, others map[string]map[string]any) map[string]any {
-	live := map[string]any{}
-	for n, d := range defs {
-		_, inClaude := claude[n]
-		cd, inCodex := codex[n]
-		on := inClaude || inCodex && enabledOf(asMap(cd))
-		for _, a := range mcpFileAgents {
-			od, ok := others[a.id][n]
-			on = on || ok && enabledOf(asMap(od))
-		}
-		if on {
-			live[n] = d
+// inventoryLive is the servers switched on for some agent. The definition of the first agent (Claude Code, Codex, the
+// others) is under the server's name, one that differs from it under otherDefKey: the same name can start another program.
+func inventoryLive(claude, codex map[string]any, others map[string]map[string]any) map[string]any {
+	held := []map[string]any{claude, codex}
+	for i := len(mcpFileAgents) - 1; i >= 0; i-- {
+		held = append(held, others[mcpFileAgents[i].id])
+	}
+	live, seen := map[string]any{}, map[string]bool{}
+	for _, servers := range held {
+		for name, v := range servers {
+			d := asMap(v)
+			key := otherDefKey(name, d)
+			if !enabledOf(d) || seen[key] {
+				continue
+			}
+			seen[key] = true
+			if _, known := live[name]; known {
+				live[key] = v
+			} else {
+				live[name] = v
+			}
 		}
 	}
 	return live
@@ -963,7 +971,7 @@ func switchClaude(name string, enabled bool, stash map[string]any) error {
 		return runtimeError{"이 서버의 설정을 찾지 못했어요"}
 	}
 	if _, err := agentRun(60*time.Second, claudeBin, "mcp", "add-json", name, host.MustDumps(d, host.DumpOpts{}), "-s", "user"); err != nil {
-		return err
+		return hideSecrets(keysOf(d), err)
 	}
 	delete(orMap(stash["claude_code"]), name)
 	return saveStash(stash)
@@ -992,6 +1000,9 @@ func switchCodex(name string, enabled bool, stash map[string]any) error {
 	}
 	if len(d) == 0 {
 		return runtimeError{"이 서버의 설정을 찾지 못했어요"}
+	}
+	if hasKeys(d) || truthy(d["_raw"]) { // as in addServerDef; an entry kept as written goes back as written
+		return codexFile.switchMCP(name, true, stash)
 	}
 	args, err := toCodexArgs(name, d)
 	if err != nil {
@@ -1024,25 +1035,25 @@ func addServer(req map[string]any) error {
 	if err := withSecrets(req, &d); err != nil {
 		return err
 	}
-	return hideSecrets(req, addServerDef(agent, name, d))
+	return hideSecrets(orMap(req["_secrets"]), addServerDef(agent, name, d))
 }
 
 // addServerDef writes one server definition (Claude's shape) with the agent's own CLI or config file.
 func addServerDef(agent, name string, d host.Obj) error {
+	m := map[string]any{}
+	for _, kv := range d {
+		m[kv.Key] = kv.Value
+	}
 	switch agent {
 	case "claude_code":
 		if _, ok := claudeServers()[name]; ok {
 			return runtimeError{"같은 이름의 서버가 이미 있어요"}
 		}
 		_, err := agentRun(60*time.Second, claudeBin, "mcp", "add-json", name, host.MustDumps(d, host.DumpOpts{}), "-s", "user")
-		return err
+		return hideSecrets(keysOf(m), err)
 	case "codex":
 		if _, ok := codexServers()[name]; ok {
 			return runtimeError{"같은 이름의 서버가 이미 있어요"}
-		}
-		m := map[string]any{}
-		for _, kv := range d {
-			m[kv.Key] = kv.Value
 		}
 		if hasKeys(m) { // its CLI has no option for headers and would show a variable in the process list
 			return codexFile.addNew(name, m)
@@ -1056,10 +1067,6 @@ func addServerDef(agent, name string, d host.Obj) error {
 	}
 	for _, a := range mcpFileAgents {
 		if a.id == agent {
-			m := map[string]any{}
-			for _, kv := range d {
-				m[kv.Key] = kv.Value
-			}
 			return a.addNew(name, m)
 		}
 	}
@@ -1114,8 +1121,9 @@ func applyRequest(req, stash map[string]any) error {
 	return sw(name, enabled, stash)
 }
 
-// codexFile is Codex's own config, edited as text like Grok's. A restart uses it instead of the Codex CLI,
-// which does not list a whole entry: what it leaves out (a working folder, time limits) would be lost.
+// codexFile is Codex's own config, edited as text like Grok's. A server with keys is written there, because the
+// Codex CLI takes them as arguments. So does a restart: the CLI does not list a whole entry, and what it leaves
+// out (a working folder, time limits) would be lost.
 var codexFile = mcpFileAgent{id: "codex", name: "Codex", file: "config.toml", root: func(home string) string {
 	return host.Env("CODEX_HOME", filepath.Join(home, ".codex"))
 }}
@@ -1124,21 +1132,34 @@ var codexFile = mcpFileAgent{id: "codex", name: "Codex", file: "config.toml", ro
 // watches the file starts it anew. In between the entry is in the stash: a sync that was stopped halfway
 // finds the request still waiting, and puts the entry back when it runs it again.
 func restartServer(agent, name string, stash map[string]any) error {
-	sw := switches[agent]
 	if agent == "codex" {
-		sw = codexFile.switchMCP
+		return codexFile.restartMCP(name, stash)
 	}
-	if err := sw(name, false, stash); err != nil {
+	for _, a := range mcpFileAgents {
+		if a.id == agent {
+			return a.restartMCP(name, stash)
+		}
+	}
+	if err := switchClaude(name, false, stash); err != nil {
 		return err
 	}
+	return switchBackOn(switchClaude, "claude_code", name, stash)
+}
+
+// switchBackOn is the second half of a restart: it puts back the entry that the first half left in the stash.
+func switchBackOn(sw func(string, bool, map[string]any) error, agent, name string, stash map[string]any) error {
 	if orMap(stash[agent])[name] == nil {
 		return runtimeError{"이 서버의 설정을 찾지 못했어요"}
 	}
 	forgetServer(name)
 	if err := sw(name, true, stash); err != nil {
-		return runtimeError{"설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: " + err.Error()}
+		return stillOff(err)
 	}
 	return nil
+}
+
+func stillOff(err error) error {
+	return runtimeError{"설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: " + err.Error()}
 }
 
 // removeServer forgets a server that is off for every agent: the settings kept to switch it on again, and the entry
@@ -1149,6 +1170,9 @@ func removeServer(name string, stash map[string]any) error {
 	labels := map[string]string{"claude_code": "Claude Code", "codex": "Codex"}
 	for _, a := range mcpFileAgents {
 		labels[a.id] = a.name
+	}
+	if agent := unreadConfig(name, held["codex"]); agent != "" {
+		return runtimeError{labels[agent] + "의 설정을 읽지 못해 지우지 않았어요. 설정 파일을 확인해 주세요"}
 	}
 	var on, off []string
 	for _, agent := range sortedKeys(labels) {
@@ -1171,6 +1195,27 @@ func removeServer(name string, stash map[string]any) error {
 	}
 	forgetServer(name)
 	return saveStash(stash)
+}
+
+// unreadConfig is the agent whose settings could not be read, or "". Such an agent looks as if it had no server at
+// all, so the settings kept for this one may be the only ones left. codex is what its own program listed.
+func unreadConfig(name string, codex map[string]any) string {
+	if _, ok := readJSONMap(claudeJSON); !ok && isFile(claudeJSON) {
+		return "claude_code"
+	}
+	if codexFile.installed() {
+		_, _, defs, err := codexFile.load()
+		_, inFile := defs[name]
+		if _, listed := codex[name]; err != nil || inFile && !listed {
+			return "codex"
+		}
+	}
+	for _, a := range mcpFileAgents {
+		if _, _, _, err := a.load(); err != nil && a.installed() {
+			return a.id
+		}
+	}
+	return ""
 }
 
 func syncAgents() error {
@@ -1260,7 +1305,7 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 		if req["status"] != "pending" {
 			continue
 		}
-		res, err := applyPending(req, stash)
+		res, err := applyPending(req, stash, added)
 		if err != nil {
 			return nil, 0, 0, err
 		}
@@ -1279,7 +1324,7 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 
 // applyPending carries out one request and returns what to report. That is nothing for a sign-in that has started,
 // as it reports for itself. An error means a malformed request.
-func applyPending(req, stash map[string]any) (host.Obj, error) {
+func applyPending(req, stash map[string]any, added addResults) (host.Obj, error) {
 	if req["kind"] == "mcp_login" {
 		if err := startLogin(req); err != nil {
 			return failedRequest(req["id"], err), nil
@@ -1291,7 +1336,7 @@ func applyPending(req, stash map[string]any) (host.Obj, error) {
 			return nil, keyErr(k)
 		}
 	}
-	if res, ok := applyCatalogRequest(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
+	if res, ok := added.apply(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
 		return res, nil
 	}
 	if err := applyRequest(req, stash); err != nil {
