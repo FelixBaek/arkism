@@ -43,6 +43,7 @@ type toolUsage struct {
 	Enforcement   string `json:"enforcement"`
 	finished      bool   // the CLI's closing event was read, so it is the whole answer
 	problem       string // the last line the CLI itself gave as the reason it failed
+	connected     bool   // a tool that the owner connected (MCP) was called; it may send or store something
 }
 
 func supportsToolEvents(cli string) bool {
@@ -63,15 +64,16 @@ func toolEventCommand(argv []string, cli string) ([]string, bool) {
 }
 
 type toolEventReader struct {
-	usage   toolUsage
-	seen    map[string]bool
-	invalid bool
-	answer  string
-	failure bool
+	usage     toolUsage
+	seen      map[string]bool
+	connected map[string]bool // calls of connected tools, but for those that the CLI refused
+	invalid   bool
+	answer    string
+	failure   bool
 }
 
 func readToolEvents(raw, cli string) (string, toolUsage, bool) {
-	r := toolEventReader{usage: toolUsage{Protocol: "crew-tool-calls-v1", Limit: toolCallCap, Enforcement: "post_run"}, seen: map[string]bool{}}
+	r := toolEventReader{usage: toolUsage{Protocol: "crew-tool-calls-v1", Limit: toolCallCap, Enforcement: "post_run"}, seen: map[string]bool{}, connected: map[string]bool{}}
 	for line := range strings.Lines(raw) { // of any length: a line can hold the files a tool read
 		if strings.TrimSpace(line) == "" {
 			continue
@@ -89,6 +91,7 @@ func readToolEvents(raw, cli string) (string, toolUsage, bool) {
 	}
 	r.usage.Complete = r.usage.finished && !r.invalid
 	r.usage.Exceeded = r.usage.ObservedCalls > r.usage.Limit
+	r.usage.connected = len(r.connected) > 0
 	return r.answer, r.usage, r.failure
 }
 
@@ -120,6 +123,9 @@ func (r *toolEventReader) claude(event map[string]any) {
 					continue
 				}
 				r.call(sOr(event["parent_tool_use_id"]) + "/" + id)
+				if strings.HasPrefix(sOr(block["name"]), "mcp__") {
+					r.connected[id] = true
+				}
 			case "text", "thinking", "redacted_thinking":
 				if block["type"] == "text" {
 					r.answer += sOr(block["text"])
@@ -131,6 +137,9 @@ func (r *toolEventReader) claude(event map[string]any) {
 	case "result":
 		r.usage.finished = true
 		r.answer = sOr(event["result"])
+		for _, refused := range list(event["permission_denials"]) {
+			delete(r.connected, sOr(obj(refused)["tool_use_id"]))
+		}
 		if r.failure = event["is_error"] == true || event["subtype"] != "success"; r.failure {
 			r.usage.problem = lastLine(cmp.Or(r.answer, strings.Join(stringList(event["errors"]), "\n"), namedFailure(sOr(event["subtype"]))))
 		}
@@ -189,6 +198,9 @@ func (r *toolEventReader) codex(event map[string]any) {
 		switch item["type"] {
 		case "command_execution", "file_change", "mcp_tool_call", "web_search":
 			r.call(sOr(item["id"]))
+			if item["type"] == "mcp_tool_call" {
+				r.connected[sOr(item["id"])] = true
+			}
 		case "agent_message":
 			if event["type"] == "item.completed" {
 				r.answer = sOr(item["text"])
@@ -228,7 +240,8 @@ func (b *toolChainBudget) exhausted(res map[string]any) bool {
 
 // runnerTerminal says why a failed attempt must not be followed by another one: the calls are used up or cannot be
 // counted, or the step may already have changed something. A step that only reads goes on to its next model after any
-// other failure, also with half an answer or a cut event stream; the calls it was seen to make count (toolChainBudget).
+// other failure, also with half an answer or a cut event stream, unless it had called a tool that the owner connected;
+// the calls it was seen to make count (toolChainBudget).
 func runnerTerminal(spec, res map[string]any, free bool) string {
 	if res["ok"] == true {
 		return ""

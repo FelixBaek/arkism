@@ -40,7 +40,8 @@ import (
 //	           fence, done, cwd (template), timeout (default 20m), retries (0-3), access (read: look only;
 //	           write, the default: edit files inside cwd, which it then needs; full: the CLI's no-limits mode).
 //	           A step that may write is not started again, by retries or on the fallback model, once its tool has
-//	           started: it fails with effect_unknown.
+//	           started: it fails with effect_unknown. So does a read step that was seen to call a tool which its
+//	           owner connected to the CLI (MCP).
 //	           Runs RUNNER run-node --json with {model, effort, instructions, task, cwd, access, timeout_s, once, skills} on stdin and reads {ok, output,
 //	           model, effort, cli, duration_ms, error}; ok=false fails the node. Output {output, model, effort,
 //	           cli, duration_ms}. With two or more port names on its outgoing edges (back edges too) the
@@ -51,20 +52,24 @@ import (
 //	ai_once    One question, one answer: model, effort, prompt (template), persona, instructions,
 //	           timeout (default 5m); routes like ai. Always runs with access read.
 //	subflow    workflow (handle), task (template, default "{{input}}"). Runs that workflow here with input
-//	           {"request": task}, at most three levels deep; output is its summary. A wait inside fails it.
+//	           {"request": task}, at most three levels deep; output is its summary. A wait inside fails it, so the
+//	           step asks before it starts when an expert in there has reached a money limit.
 //	code       lang (sh|go), code. A temp dir, 30 s, only PATH and HOME in the environment (go also
 //	           GOTOOLCHAIN=local), input JSON on stdin, stdout as output (JSON if it parses, else text).
 //	           sh runs "sh main.sh"; go runs "go run main.go" (a full package main). ARKISM_CREW_SANDBOX
 //	           (e.g. "bwrap --ro-bind / / --dev /dev --bind {dir} {dir} --unshare-net") is put in front.
 //	           An output object with a bool "ok" takes port "pass" or "fail"; without an "ok" it takes a "pass" line.
 //	http       method (default GET, POST when body is set), url, headers ("Name: value" lines), body
-//	           (templates; in a JSON body write a text as "{{in.output}}", its quotes and line breaks are
-//	           escaped), key (id or name in provider-keys.json, sent as Authorization: Bearer), timeout.
+//	           (templates; in a JSON body write a text as "{{in.output}}": it arrives as it is, because its
+//	           quotes, line breaks and backslashes are escaped here), key (id or name in provider-keys.json,
+//	           sent as Authorization: Bearer), timeout.
 //	           Response ≤ 1 MB; JSON if it parses, else text; status ≥ 400 fails.
 //	github     args (JSON list or space-separated, each a template), repo_dir. Runs gh with no shell, 2 min.
 //	approval   question (template). Waits until a person decides (POST /v1/crew/runs/{id}/decision);
 //	           port "approve" or "reject"; output {approved, note}. After an approval the next step gets what
-//	           the approval itself got ({{in}}), with {{in.approved}} and {{in.note}}; after a refusal only those two.
+//	           the approval itself got ({{in}}), with {{in.approved}} and {{in.note}} unless that has fields of
+//	           these names; after a refusal only those two. An AI step that gets it without a placeholder of its
+//	           author's (taskText) also gets the note.
 //	condition  expr (see EvalCondition). Port "yes" or "no"; output is the input.
 //	merge      output is an object keyed by source node id.
 //	loop       path (to a list in the input; empty means the input itself), concurrency (1-16, default 1).
@@ -122,7 +127,11 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 	case "ai", "ai_once":
 		return e.runAI(ctx, x, n, input)
 	case "subflow":
-		out, err := e.runSubflow(ctx, c, input)
+		n.Config = c
+		if wait := x.askBudget(ctx, n, aiSpec{}); wait != nil {
+			return result{wait: wait}, nil
+		}
+		out, err := e.runSubflow(x.passMoneyYes(ctx), c, input)
 		return result{out: out}, err
 	case "expert":
 		return e.runExpert(ctx, x, n, input)
@@ -285,8 +294,8 @@ func (x *runExec) fill(tpl string, input any) string {
 	})
 }
 
-// fillBody is fill for an HTTP body. In a body that is JSON, a value between quotes that would break the quoted text is
-// escaped; every other value goes in as it is.
+// fillBody is fill for an HTTP body. In a body that is JSON, a value between quotes is escaped, so that it arrives as it
+// is; every other value goes in unchanged.
 func (x *runExec) fillBody(tpl string, input any) string {
 	var body, empty strings.Builder // empty: the template without the values
 	quoted, end := false, 0
@@ -312,11 +321,8 @@ func (x *runExec) fillBody(tpl string, input any) string {
 	return body.String() + tpl[end:]
 }
 
-// quotable is a text as it can stand between quotes in JSON. One that already can (escaped by hand) stays as it is.
+// quotable is a text as it stands between quotes in JSON.
 func quotable(s string) string {
-	if json.Valid([]byte(`"` + s + `"`)) {
-		return s
-	}
 	b, _ := json.Marshal(s)
 	return string(b[1 : len(b)-1])
 }
@@ -335,14 +341,18 @@ func render(tpl string, input any) string {
 }
 
 // taskText fills a step's goal: written in plain words with no {{input}}, the previous step's result is added after it,
-// so nobody has to place variables by hand.
+// so nobody has to place variables by hand. What a person wrote when approving that result follows it.
 func (x *runExec) taskText(tpl string, input any) string {
-	if strings.TrimSpace(tpl) == "" {
-		return textOf(input)
+	prev, note := textOf(input), ""
+	if a, ok := input.(approvedInput); ok && textOf(a.said["note"]) != "" {
+		note = "\n\nNote from the person who approved it:\n" + textOf(a.said["note"])
+	}
+	if own := strings.TrimSpace(tpl); own == "" || own == "{{input}}" { // the editor's default
+		return prev + note
 	}
 	task := x.fill(tpl, input)
-	if prev := strings.TrimSpace(textOf(input)); prev != "" && !tmplRe.MatchString(tpl) {
-		task += "\n\nInput from the previous step:\n" + prev
+	if prev = strings.TrimSpace(prev); prev != "" && !tmplRe.MatchString(tpl) {
+		task += "\n\nInput from the previous step:\n" + prev + note
 	}
 	return task
 }
@@ -989,7 +999,7 @@ func (e *Engine) runSubflow(ctx context.Context, c map[string]string, input any)
 			return nil, err
 		}
 		if w := got.State.Waiting; w != nil && w.Kind == "budget" {
-			return nil, failf("subflow_waiting", "%s이(가) 예산 확인을 기다리다 멈췄어요: %s", it.Crew.Name, w.Question)
+			return nil, failf("subflow_waiting", "%s이(가) 돈 한도에 닿아 멈췄어요. 다른 워크플로우가 부른 실행은 중간에 물어볼 수 없으니, 한도를 올리거나 이 워크플로우를 따로 실행해 주세요 (%s)", it.Crew.Name, w.Question)
 		}
 		return nil, failf("subflow_waiting", "%s이(가) 기다리는 단계(승인·기다리기·콜백)에서 멈췄어요", it.Crew.Name)
 	}

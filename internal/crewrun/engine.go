@@ -302,7 +302,7 @@ func (x *runExec) advance(ctx context.Context) error {
 	x.item = it
 	x.index(g)
 	x.keepStored()
-	x.loadBudget()
+	x.loadBudget(ctx)
 	// The deadline counts from the first drive; it is stored with the next save.
 	if l := it.Crew.Limits; l != nil && l.MaxMinutes > 0 && x.run.State.Deadline == nil {
 		t := e.now().UTC().Add(time.Duration(l.MaxMinutes) * time.Minute).Truncate(time.Millisecond)
@@ -519,7 +519,7 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 		}
 		r, err := x.e.Store.UpdateRun(ctx, x.run)
 		if err == nil {
-			x.run.Revision, x.run.State.Decisions = r.Revision, r.State.Decisions
+			x.run.Revision, x.run.State.Decisions, x.run.State.Deadline = r.Revision, r.State.Decisions, r.State.Deadline
 			x.run.State.CancelRequested = r.State.CancelRequested
 			x.keepStored()
 			if terminal(x.run.State.Status) && !x.traced {
@@ -544,6 +544,9 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 			}
 			x.run.Revision, x.run.State.Decisions = fresh.Revision, fresh.State.Decisions
 			x.run.State.CancelRequested = fresh.State.CancelRequested
+			if fresh.State.Deadline != nil { // moved on by an answer that came while other steps were at work
+				x.run.State.Deadline = fresh.State.Deadline
+			}
 		case "secret_detected":
 			// The credential may sit in the output or error of any node the
 			// server has not taken yet, or in the summary copied from one.
@@ -719,16 +722,20 @@ func (x *runExec) beside(id string, sources []string) bool {
 
 // approvedInput is an approved value with the person's {approved, note}. As text it is the value; by path both can
 // be read; as JSON (a script's stdin, a stored output) it is one object, with a value that is no object as "output".
+// A field that the value has itself stays the value's.
 type approvedInput struct {
 	value any
 	said  map[string]any
 }
 
 func (a approvedInput) at(key string) any {
-	if v, ok := a.said[key]; ok {
-		return v
+	object, ok := a.value.(map[string]any)
+	if _, own := object[key]; !own {
+		if v, said := a.said[key]; said {
+			return v
+		}
 	}
-	if _, object := a.value.(map[string]any); !object && key == "output" {
+	if !ok && key == "output" {
 		return a.value
 	}
 	return walkPath(a.value, []string{key})
@@ -736,12 +743,12 @@ func (a approvedInput) at(key string) any {
 
 func (a approvedInput) MarshalJSON() ([]byte, error) {
 	m := map[string]any{}
+	maps.Copy(m, a.said)
 	if v, ok := a.value.(map[string]any); ok {
 		maps.Copy(m, v)
 	} else {
 		m["output"] = a.value
 	}
-	maps.Copy(m, a.said)
 	return json.Marshal(m)
 }
 
@@ -788,21 +795,9 @@ func (x *runExec) loop(ctx context.Context) error {
 			}
 			continue
 		}
-		if edges := x.openBacks(); len(edges) > 0 {
-			x.followBacks(edges)
+		ready, settled := x.settleTurn()
+		if settled {
 			// Saved before a step starts again: the server drops an approval's old answer when it sees it pending.
-			err := x.saveLocked(ctx, "")
-			x.mu.Unlock()
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		ready, skip := x.next(st.Only)
-		if len(skip) > 0 {
-			for _, id := range skip {
-				x.state(id).Status = "skipped"
-			}
 			err := x.saveLocked(ctx, "")
 			x.mu.Unlock()
 			if err != nil {
@@ -856,6 +851,20 @@ func (x *runExec) loop(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// settleTurn takes the open back edges, else it skips the steps that cannot run any more; settled is true for both. When
+// neither is left, ready are the steps that can start.
+func (x *runExec) settleTurn() (ready []string, settled bool) {
+	if edges := x.openBacks(); len(edges) > 0 {
+		x.followBacks(edges)
+		return nil, true
+	}
+	ready, skip := x.next(x.run.State.Only)
+	for _, id := range skip {
+		x.state(id).Status = "skipped"
+	}
+	return ready, len(skip) > 0
 }
 
 // concurrent: read nodes may share a turn, except kinds that wait, repeat

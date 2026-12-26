@@ -295,17 +295,13 @@ func TestStepGoesOnBesideAMoneyQuestion(t *testing.T) {
 }
 
 // A run called by @name asks too, for the expert that was called, also when that expert works by a workflow: the call
-// waits with its child. A $ workflow that another one calls cannot wait, so it says why it stopped.
+// waits with its child.
 func TestCalledExpertLimit(t *testing.T) {
 	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Workflow: "inner", Budget: &AgentBudget{MonthlyUSD: 5}}}
 	inner := wf("inner", chain(node("one", "ai", "access", "read"), node("two", "ai", "access", "read")))
-	e, fs := budgetEngine(t, ex, inner, wf("outer", chain(node("sub", "subflow", "workflow", "inner"))))
+	e, fs := budgetEngine(t, ex, inner)
 	fs.meetings.spend["ex"] = 5.2
 	log := fakeAI(t, e)
-	r := runOnce(t, e, "outer", "질문")
-	if msg := r.State.Nodes["sub"].Error; r.State.Status != "failed" || !strings.Contains(msg, "예산 확인") || !strings.Contains(msg, "작가의 월 예산") {
-		t.Fatal(r.State.Status, msg)
-	}
 	e.Store = fs
 	direct := driven(t, e, called(t, fs, ex, chain(node("work", "expert", "expert", "ex"))).ID)
 	if w := direct.State.Waiting; direct.State.Status != "waiting" || w.Kind != "budget" {
@@ -324,6 +320,102 @@ func TestCalledExpertLimit(t *testing.T) {
 	if parent = driven(t, e, parent.ID); parent.State.Status != "succeeded" || len(specs(t, log)) != 3 {
 		t.Fatal(parent.State.Status, parent.State.Summary, len(specs(t, log)))
 	}
+}
+
+// A workflow that a $ step calls cannot wait for an answer. So the step asks for the experts in it before it starts, and
+// a yes of the run holds in there too, however deep.
+func TestYesCoversCalledWorkflows(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Budget: &AgentBudget{MonthlyUSD: 5}}}
+	write := func(id string) Node { return node(id, "expert", "expert", "ex") }
+	helped := node("two", "ai", "collab", "on", "workers", `[{"name":"작성자","expert":"ex"}]`)
+	call := func(name string) Node { return node("sub", "subflow", "workflow", name) }
+	for name, c := range map[string]struct {
+		steps []Node
+		asks  string
+		calls int
+	}{
+		"asked before the call":  {[]Node{write("first"), call("inner")}, "first", 3},
+		"asked for the call":     {[]Node{call("inner")}, "sub", 2},
+		"asked two levels above": {[]Node{call("middle")}, "sub", 2},
+		"asked for a helper":     {[]Node{call("helpers")}, "sub", 5},
+	} {
+		for _, yes := range []bool{true, false} {
+			t.Run(fmt.Sprint(name, " ", yes), func(t *testing.T) {
+				e, fs := budgetEngine(t, ex, wf("inner", chain(write("one"), write("two"))), wf("middle", chain(call("inner"))), wf("helpers", chain(helped)), wf("outer", chain(c.steps...)))
+				fs.meetings.spend["ex"] = 5.2
+				log := fakeAI(t, e)
+				r := runOnce(t, e, "outer", "질문")
+				if w := r.State.Waiting; r.State.Status != "waiting" || w.Kind != "budget" || w.NodeID != c.asks || !strings.Contains(w.Question, "작가의 월 예산") || len(fs.runs) != 1 || len(specs(t, log)) != 0 {
+					t.Fatal(r.State.Status, r.State.Summary, w, len(fs.runs), len(specs(t, log)))
+				}
+				fs.decide(t, r.ID, c.asks, yes)
+				want, calls := "stopped", 0
+				if yes {
+					want, calls = "succeeded", c.calls
+				}
+				if r = driven(t, e, r.ID); r.State.Status != want || len(specs(t, log)) != calls {
+					t.Fatal(r.State.Status, r.State.Summary, len(specs(t, log)))
+				}
+			})
+		}
+	}
+}
+
+// The limit for one run counts in a called workflow for itself. When that one passes it on the way, nobody can be asked
+// and a second start would do its finished steps again, so the run ends and says what to do.
+func TestCalledWorkflowOverItsOwnLimit(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Budget: &AgentBudget{AskOverUSD: 0.000001}}}
+	e, _ := budgetEngine(t, ex, wf("inner", chain(node("one", "expert", "expert", "ex"))), wf("outer", chain(node("sub", "subflow", "workflow", "inner"))))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "outer", "질문")
+	if msg := r.State.Nodes["sub"].Error; r.State.Status != "failed" || !strings.HasPrefix(msg, "subflow_waiting: ") || !strings.Contains(msg, "작가의 확인 기준") || !strings.Contains(msg, "한도를 올리") || len(specs(t, log)) != 0 {
+		t.Fatal(r.State.Status, msg)
+	}
+}
+
+// In an @ run a yes holds for the whole call: for the workflows that the run calls, also when they go on by themselves,
+// and for what comes after a workflow that asked.
+func TestYesHoldsForTheWholeCall(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Budget: &AgentBudget{MonthlyUSD: 5}}}
+	write := func(id string) Node { return node(id, "expert", "expert", "ex", "access", "read") }
+	start := func(t *testing.T, inner *Graph, steps ...Node) (*Engine, *childStoreFake, string, Run) {
+		w := wf("w", chain(steps...))
+		e, fs := budgetEngine(t, ex, wf("inner", inner), w)
+		e.Store, fs.meetings.spend["ex"] = fs, 5.2
+		log := fakeAI(t, e)
+		return e, fs, log, driven(t, e, called(t, fs, w, w.Crew.Graph).ID)
+	}
+	t.Run("down", func(t *testing.T) {
+		e, fs, log, r := start(t, chain(node("gate", "approval"), write("one")), write("first"), node("sub", "subflow", "workflow", "inner"))
+		fs.decide(t, r.ID, "first", true)
+		r = driven(t, e, r.ID)
+		w := r.State.Waiting
+		if r.State.Status != "waiting" || w.DecisionKind != "approval" {
+			t.Fatal(r.State.Status, r.State.Summary, w)
+		}
+		fs.decide(t, w.ChildRunID, "gate", true)
+		if child := driven(t, e, w.ChildRunID); child.State.Status != "succeeded" { // the poller drives it, not its caller
+			t.Fatal(child.State.Status, child.State.Waiting)
+		}
+		if r = driven(t, e, r.ID); r.State.Status != "succeeded" || len(specs(t, log)) != 2 {
+			t.Fatal(r.State.Status, r.State.Summary, len(specs(t, log)))
+		}
+	})
+	t.Run("up", func(t *testing.T) {
+		e, fs, log, r := start(t, chain(write("one")), node("sub", "subflow", "workflow", "inner"), node("gate", "approval"), write("last"))
+		w := r.State.Waiting
+		if r.State.Status != "waiting" || w.DecisionKind != "budget" {
+			t.Fatal(r.State.Status, r.State.Summary, w)
+		}
+		fs.decide(t, w.ChildRunID, "one", true)
+		if r = driven(t, e, r.ID); r.State.Status != "waiting" || r.State.Waiting.NodeID != "gate" {
+			t.Fatal(r.State.Status, r.State.Summary, r.State.Waiting)
+		}
+		fs.decide(t, r.ID, "gate", true)
+		if r = driven(t, e, r.ID); r.State.Status != "succeeded" || len(specs(t, log)) != 2 {
+			t.Fatal(r.State.Status, r.State.Summary, r.State.Waiting, len(specs(t, log)))
+		}
+	})
 }
 
 // A loop keeps its expert's limits as the same steps in a row do: each item's cost counts before the next one starts.

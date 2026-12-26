@@ -217,11 +217,16 @@ const toolFree = "\x00tool_free"
 // mayHaveChanged says a failed attempt may already have changed files or run commands, so no fallback may run
 // the task again: a step that may write (write or full access, the default) failed after its CLI started. A CLI
 // exit, a timeout or a limit hit mid-run proves nothing about tool calls already made. Only a CLI that never
-// started or an account refused before the start (no start time) falls over, as does any read-only step.
+// started or an account refused before the start (no start time) falls over, as does a read-only step that was not
+// seen to call a tool of the owner's own (toolUsage.connected).
 func mayHaveChanged(attempt, res map[string]any) bool {
 	access, _ := nodeAccess(attempt) // an invalid access was refused before the run
+	if access == "read" {
+		calls, _ := res["tool_usage"].(toolUsage)
+		return calls.connected
+	}
 	notStarted := res["error"] == "cli_not_found" || (res["error"] == "quota_exhausted" || res["error"] == "tool_call_count_unsupported" || res["error"] == host.GeminiRefused) && neverStarted(res)
-	return access != "read" && !notStarted
+	return !notStarted
 }
 
 // neverStarted reads the zero duration a run without a start time reports, whatever number type carries it.

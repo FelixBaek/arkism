@@ -11929,7 +11929,7 @@
     "/v1/crew/runs/{id}/progress": {
       "post": {
         "summary": "Replace a run's progress (expected_revision required; write:crew_runs; human, service or agent principals)",
-        "description": "Body {scope, expected_revision, run}. crew_id, crew_revision, trigger and only never change; an approval node waits only as an approval and finishes only on the port and output {approved, note} of its recorded decision (else 400); a succeeded, failed or stopped run never changes; decisions are kept from the stored run whatever is sent, except that a node sent back to pending (a back edge) loses its decision and asks again. nodes[].runs (0..10000) counts a node's starts; loops (<=200 keys of <=200 chars, values 0..10000) counts back edge uses; deadline is when the engine fails the run with time_limit. waiting{node_id, kind approval|wait|callback, resume_at, question, callback_hash (SHA-256 hex of a one-time token)} is present exactly when status is waiting. A person stops a run with status stopped. FLOW requires lease_token and an unexpired matching lease. Input, origin, research mode, pinned definition and cancel_requested are server-controlled. Once cancellation is requested, late success cannot overwrite it. The pinned approval graph governs decisions. Terminal progress and the result-delivery job becoming pending commit atomically.",
+        "description": "Body {scope, expected_revision, run}. crew_id, crew_revision, trigger and only never change; an approval node waits only as an approval and finishes only on the port and output {approved, note} of its recorded decision (else 400); a succeeded, failed or stopped run never changes; decisions are kept from the stored run whatever is sent, except that an approval or notify node sent back to pending (a back edge) loses its decision and asks again. nodes[].runs (0..10000) counts a node's starts; loops (<=200 keys of <=200 chars, values 0..10000) counts back edge uses; deadline is when the engine fails the run with time_limit; an answer moves it on by the time in which the run waited for it (since waiting.asked_at, set by the server). waiting{node_id, kind approval|wait|callback, resume_at, question, asked_at, callback_hash (SHA-256 hex of a one-time token)} is present exactly when status is waiting. A person stops a run with status stopped. FLOW requires lease_token and an unexpired matching lease. Input, origin, research mode, pinned definition and cancel_requested are server-controlled. Once cancellation is requested, late success cannot overwrite it. The pinned approval graph governs decisions. Terminal progress and the result-delivery job becoming pending commit atomically.",
         "parameters": [
           {
             "name": "id",
@@ -73751,6 +73751,10 @@
           },
           "child_revision": {
             "type": "integer"
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false,
@@ -91774,6 +91778,17 @@
           },
           "callback_hash": {
             "type": "string"
+          },
+          "asked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

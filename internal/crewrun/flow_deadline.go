@@ -5,7 +5,21 @@ import "errors"
 var errFlowDeadline = errors.New("flow execution deadline exceeded")
 
 func (e *Engine) flowExpired(state RunState) bool {
-	return state.InvocationMode == "flow" && state.Deadline != nil && !e.now().Before(*state.Deadline)
+	return state.InvocationMode == "flow" && state.Deadline != nil && !waitsForPerson(state) && !e.now().Before(*state.Deadline)
+}
+
+// waitsForPerson tells whether a run, or the workflow or meeting it waits for, has a question that nobody has answered.
+// The clock of the run stands still then: with the answer the server moves the deadline on by the time it took.
+func waitsForPerson(state RunState) bool {
+	w := state.Waiting
+	if state.Status != "waiting" || w == nil {
+		return false
+	}
+	if w.Kind == "child" {
+		return w.DecisionKind != ""
+	}
+	_, answered := state.Decisions[w.NodeID]
+	return !answered && (w.Kind == "approval" || w.Kind == "budget")
 }
 
 func (e *Engine) flowNeedsAttention(run Run) bool {
