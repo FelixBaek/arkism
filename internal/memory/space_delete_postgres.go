@@ -35,7 +35,7 @@ func (p *Postgres) EraseSpace(ctx context.Context, space Scope, only *spaceClear
 		return nil, ErrInvalid
 	}
 	if only != nil {
-		return p.clearSpaceRecords(ctx, space, *only)
+		return p.clearSpaceRecords(ctx, space, only)
 	}
 	if err := p.checkSpaceErasable(ctx, space); err != nil {
 		return nil, err
@@ -108,9 +108,14 @@ func (p *Postgres) checkSpaceErasable(ctx context.Context, space Scope) error {
 
 // clearSpaceRecords deletes the memory rows, the causal links naming a removed
 // memory, and the queued (not running) embedding jobs of removed rows.
-func (p *Postgres) clearSpaceRecords(ctx context.Context, space Scope, c spaceClear) (map[string]int64, error) {
+func (p *Postgres) clearSpaceRecords(ctx context.Context, space Scope, c *spaceClear) (map[string]int64, error) {
 	counts := map[string]int64{}
-	err := p.countDeleted(ctx, counts, `WITH d AS (DELETE FROM memory_records WHERE workspace_id=$1 AND project_id=$2 AND collection=ANY($3) AND ($4='' OR kind=$4) RETURNING collection, id),
+	err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records WHERE workspace_id=$1 AND project_id=$2 AND collection=$3 AND $3=ANY($4) AND ($5='' OR kind=$5) AND status=ANY($6)`,
+		space.WorkspaceID, space.ProjectID, colMemories, c.Collections, c.Kind, memoryInUseStatuses).Scan(&c.inUse)
+	if err != nil {
+		return nil, pgErr(err)
+	}
+	err = p.countDeleted(ctx, counts, `WITH d AS (DELETE FROM memory_records WHERE workspace_id=$1 AND project_id=$2 AND collection=ANY($3) AND ($4='' OR kind=$4) RETURNING collection, id),
  l AS (DELETE FROM memory_records m WHERE m.collection=$5 AND m.workspace_id=$1 AND m.project_id=$2 AND $4<>''
   AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(m.doc->'relations','[]'::jsonb)) x JOIN d ON d.collection=$6 AND d.id=x->>'id') RETURNING collection),
  j AS (DELETE FROM memory_records m WHERE m.collection=$7 AND m.workspace_id=$1 AND m.project_id=$2 AND m.kind='embedding' AND (m.lease_until IS NULL OR m.lease_until <= now())

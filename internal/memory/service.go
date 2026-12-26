@@ -1459,7 +1459,7 @@ func (s *Service) transition(ctx context.Context, token, col, id string, in Chan
 			action = "review:memory_candidates:" + review.Action
 		}
 		activated = activatedMemory(col, result) // replays never reach here
-		if e = recordTransitionDecision(ctx, tx, col, in.Status, r, review, d); e != nil {
+		if e = recordTransitionDecision(ctx, tx, col, in, r, review, d); e != nil {
 			return e
 		}
 		return audit(ctx, tx, r.Scope, d.PrincipalID, action, id)
@@ -2007,6 +2007,11 @@ func (s *Service) Delete(ctx context.Context, token, col, id string, in ChangeIn
 		if col == "memory_candidates" {
 			if e := enqueueMemoryErasure(ctx, tx, col, in.Scope, id, in.ExpectedRevision, d.PrincipalID, nil, "", ""); e != nil {
 				return e
+			}
+			if current.Status == "candidate" || current.Status == "conflicted" { // still waiting: the delete is the answer
+				if e := recordDecision(ctx, tx, in.Scope, d.PrincipalID, "candidate_reject", id, "erased", ""); e != nil {
+					return e
+				}
 			}
 		}
 		if col == "sources" {

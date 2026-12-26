@@ -1229,7 +1229,7 @@ func (s *Service) approveImported(ctx context.Context, token string, scope Scope
 		return
 	}
 	if err == nil {
-		_, err = s.ReviewCandidate(ctx, token, id, CandidateReviewInput{Scope: scope, ExpectedRevision: cand.Revision, Action: "approve"})
+		_, err = s.ReviewCandidate(ctx, token, id, CandidateReviewInput{Scope: scope, ExpectedRevision: cand.Revision, Action: "approve", counted: countedImported})
 	}
 	if err != nil {
 		report.ApprovalFailed++

@@ -118,6 +118,7 @@ window.ArkismPages = (ctx) => {
   // ---------------------------------------------------------------- 설정
   const spaceSettings = window.ArkismSpaceSettings(ctx);
   const connectors = window.ArkismConnectors(ctx);
+  const statistics = globalThis.ArkismStatistics(ctx);
   // 설정 pages (Figma 07 · 설정, 03 · 모델): [title, one-line description]. The tabs themselves are the area tabs in shell.js.
   const SETTINGS_TABS = {
     general: ["화면", "바꾸면 바로 적용돼요."],
@@ -127,10 +128,11 @@ window.ArkismPages = (ctx) => {
     roles: ["역할별 모델", "일마다 쓸 모델을 정해요."],
     space: ["기억 설정", "기억을 뽑고 막고 답하는 방식을 정해요."],
     categories: ["스킬 카테고리", "스킬을 규칙에 따라 묶어요."],
+    stats: ["통계", "저장하고 버리고 고치고 지운 수예요."],
     advanced: ["데이터와 개인정보", "백업, 설정 옮기기, 개인정보 지우기예요."],
     info: ["정보", "앱 버전과 기억을 다루는 규칙이에요."]
   };
-  const SETTINGS_MORE = ["roles", "space", "categories", "advanced", "info"]; // the pages listed on 더 보기 (shell.js)
+  const SETTINGS_MORE = ["roles", "space", "categories", "stats", "advanced", "info"]; // the pages listed on 더 보기 (shell.js)
   const SETTINGS_WAS = { appearance: "general", services: "connect" }; // pages that became part of another
   // The right column and the area-bar buttons of the settings page being drawn (renderSettings fills them in).
   let sideParts = [], headParts = [];
@@ -1588,6 +1590,15 @@ window.ArkismPages = (ctx) => {
     }
     return [list];
   }
+  // The top of a page behind 더 보기, like the memory sub-screens: the way back, then its own name. Back puts the focus on the row that led here.
+  function subHead(tab) {
+    const head = el("div", "set-sub"), back = el("button", "mem-back"), title = el("h2", "", SETTINGS_TABS[tab][0]);
+    back.type = "button"; title.tabIndex = -1;
+    back.append(icon("arrow-left"), "더 보기");
+    back.addEventListener("click", () => { openTab("more"); document.querySelectorAll(".set-more-row")[SETTINGS_MORE.indexOf(tab)]?.focus(); });
+    head.append(back, title);
+    return head;
+  }
   // Figma 07 · 설정 / 03 · 모델: the area tabs pick the page; each page fills the main column, the right column and the area-bar buttons.
   let shownTab = null;
   function renderSettings() {
@@ -1599,11 +1610,10 @@ window.ArkismPages = (ctx) => {
     sideParts = []; headParts = [];
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
     const body = { general: tabGeneral, agents: tabAgents, connect: () => [...tabConnect(), ...connectors.tab(kit)], more: tabMore, roles: agentRoleCards,
-      space: () => [memoryPrefs(), ...spaceSettings.tab(kit, spaces.groups(kit))], categories: tabCategories, advanced: tabAdvanced, info: tabInfo }[tab]();
-    const content = el("div", `pg-content v4-set v4-set-${tab}`);
+      space: () => [memoryPrefs(), ...spaceSettings.tab(kit, spaces.groups(kit))], categories: tabCategories, stats: statistics.tab, advanced: tabAdvanced, info: tabInfo }[tab]();
+    const content = el("div", `pg-content v4-set v4-set-${tab}`), keepFocus = document.activeElement?.closest?.(".set-sub") ? document.activeElement.tagName : "";
     if (SETTINGS_MORE.includes(tab)) {
-      const back = button("더 보기", "mem-back", "arrow-left", () => openTab("more"));
-      content.append(back);
+      content.append(subHead(tab));
     }
     content.append(...body);
     // One column: only the lists that open an item (에이전트 · 카테고리) keep the right side.
@@ -1614,6 +1624,10 @@ window.ArkismPages = (ctx) => {
     $("#table").replaceChildren(content);
     $("#detail").replaceChildren(twoColumns ? side : el("div", "detail-body v4-side"));
     $("#head-actions").replaceChildren(...headParts);
+    // The page a person just opened reads out its name; a redraw behind them only keeps the focus where it was.
+    if (state.arrived === "settings" || keepFocus === "H2") content.querySelector(".set-sub > h2")?.focus({ preventScroll: true });
+    else if (keepFocus) content.querySelector(".set-sub > .mem-back")?.focus({ preventScroll: true });
+    state.arrived = "";
     if (tab === "agents") agentsResizer();
   }
   // 설정 › 에이전트: model names need a wider right column, and its left border drags (or arrow keys) to resize it.
@@ -1863,6 +1877,7 @@ window.ArkismPages = (ctx) => {
   if (saved === "light" || saved === "dark") { window.ArkismLook.set({ theme: saved }); store("arkism.theme", null); }
 
   return {
+    reset: statistics.reset, // on sign-out
     prefs, savePrefs, shownAgents, missingAgent, categoryOf, checkUpdate, logoOf, agentWanted, agentPaths: AGENT_PATHS,
     views: {
       settings: { title: "설정", sub: () => SETTINGS_TABS[state.settingsTab]?.[1] || "", head: () => [], render: renderSettings, keepDetail: true },

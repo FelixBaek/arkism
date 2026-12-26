@@ -28,7 +28,7 @@ window.ArkismUsage = (ctx) => {
   const pct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : "—");
   const agentName = (id) => AGENTS.find(([k]) => k === id)?.[1] || id;
   const logo = (id) => { const a = AGENTS.find(([k]) => k === id); if (a) return agentLogo(a[2], a[1]); const known = id && window.ArkismBrand?.tile(id); if (known) return known; const t = el("span", "agent-tile mono-logo", (id || "?").slice(0, 1).toUpperCase()); t.title = id; return t; };
-  const unsupported = (e) => /HTTP 404|not_found|HTTP 501|not_implemented/.test(e?.message || "");
+  const unsupported = globalThis.ArkismDecisionCounts.unsupported;
   const raw = (n) => { n.dataset.noI18n = ""; return n; };
   // 화면 문구가 데이터와 한 줄에 섞여 raw()로 감쌀 때: 만들 때 번역한다 (한국어 화면이면 그대로).
   const tr = (s) => (window.ArkismI18n ? window.ArkismI18n.translate(s) : s);
@@ -419,24 +419,14 @@ window.ArkismUsage = (ctx) => {
 
   // ------------------------------------------------------------------ 결정 (#466): what people and the AI decided in the range,
   // counted by the server per day (GET /v1/decisions/summary), so the counts outlive the audit log they come from.
-  const DECISION_KINDS = {
-    skill_trashed: "스킬을 휴지통으로", skill_restored: "스킬을 되돌림", skill_rolled_back: "스킬 이전 버전으로 복귀",
-    skill_version_rejected: "스킬 후보 제외", skill_improvement_rejected: "AI 스킬 개선 제외",
-    candidate_approve: "후보 승인", candidate_edit_approve: "고쳐서 승인", candidate_reject: "후보 버림", candidate_expired: "후보 기한 지남",
-    dreaming_accept: "정리 제안 받아들임", dreaming_swap: "정리 제안 반대로", dreaming_dismiss: "정리 제안 둘 다 둠", dreaming_forget_both: "정리 제안 둘 다 잊음",
-    merge_accept: "합치기 제안 받아들임", merge_dismiss: "합치기 제안 넘김", conflict_resolved: "서로 다른 기억 정리",
-    wiki_approve: "위키 초안 승인", wiki_reject: "위키 초안 거절", flow_approved: "흐름 승인", flow_rejected: "흐름 거절", flow_cancelled: "흐름 중단",
-    skill_routed: "스킬 골라 줌", skill_route_loaded: "고른 스킬을 불러옴", role_model_changed: "역할별 모델 바꿈",
-    agent_tool_on: "도구 켜기·설치", agent_tool_off: "도구 끄기·제거", ai_help_accepted: "AI 도움대로 함", ai_help_discarded: "AI 도움과 다르게 함"
-  };
-  const DECISION_REASONS = { "": "이유 없음", automatic: "자동", pick: "라우터가 고른 것", suggested: "후보", other: "다른 후보", rules: "규칙", judge: "판정 모델" };
-  const DEC_DAYS = { today: 1, "7d": 7, "30d": 30, "90d": 90, all: 366 };
+  // The words, the request and the sums are shared with 설정 › 통계 (decision-counts.js).
+  const counted = globalThis.ArkismDecisionCounts;
+  const DEC_DAYS = { today: 1, "7d": 7, "30d": 30, "90d": 90, all: counted.ALL_DAYS };
   const DEC = { key: "", rows: [], state: "idle", error: "" };
   async function loadDecisions(key) {
     try {
-      const doc = await request(`/v1/decisions/summary?${query({ period: "month", days: DEC_DAYS[key] || (key === "month" ? new Date().getDate() : 30) })}`);
+      const doc = await counted.load({ request, query }, "month", DEC_DAYS[key] || (key === "month" ? new Date().getDate() : 30));
       if (DEC.key !== key) return;
-      if (doc?.authority !== "data_only_untrusted" || !Array.isArray(doc.rows)) throw new Error("invalid_response");
       Object.assign(DEC, { rows: doc.rows, state: "ready" });
     } catch (e) {
       if (DEC.key !== key) return;
@@ -450,17 +440,16 @@ window.ArkismUsage = (ctx) => {
       return [el("div", "empty", DEC.state === "unsupported" ? "이 서버는 아직 결정 집계를 지원하지 않아요." : DEC.state === "error" ? `결정 수를 불러오지 못했어요 (${globalThis.ArkismFailure.words(DEC.error)}).` : "불러오는 중…")];
     }
     // One row per decision and reason, summed over the range's months.
-    const sums = new Map();
-    for (const r of DEC.rows) { const k = `${r.kind}\u0000${r.reason_code}`; sums.set(k, { kind: r.kind, reason: r.reason_code, count: (sums.get(k)?.count || 0) + r.count }); }
+    const sums = counted.sums(DEC.rows);
     const list = el("div", "v4u-list");
-    for (const it of [...sums.values()].sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind))) {
+    for (const it of [...sums].sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind))) {
       const row = el("div", "v4u-req"), text = el("div", "v4u-session-text");
-      const reason = DECISION_REASONS[it.reason];
-      text.append(DECISION_KINDS[it.kind] ? el("b", "", DECISION_KINDS[it.kind]) : raw(el("b", "", it.kind)), reason ? el("small", "", reason) : raw(el("small", "", it.reason)));
+      const kind = counted.KINDS[it.kind], reason = counted.REASONS[it.reason];
+      text.append(kind ? el("b", "", kind) : raw(el("b", "", it.kind)), reason ? el("small", "", reason) : raw(el("small", "", it.reason)));
       row.append(text, el("span", "v4u-num", num(it.count)));
       list.append(row);
     }
-    if (!sums.size) list.append(el("p", "v4u-empty", "이 기간에 센 결정이 없어요."));
+    if (!sums.length) list.append(el("p", "v4u-empty", "이 기간에 센 결정이 없어요."));
     return [list];
   }
 

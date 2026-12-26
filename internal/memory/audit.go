@@ -18,6 +18,8 @@ type AuditMetadata struct {
 	// ReasonCode and Reason are set on decision rows (see recordDecision).
 	ReasonCode string `json:"reason_code,omitempty" bson:"reason_code,omitempty"`
 	Reason     string `json:"reason,omitempty" bson:"reason,omitempty"`
+	// Count is how many decisions one row stands for (a cleared space: one per memory); absent means one.
+	Count int64 `json:"count,omitempty" bson:"count,omitempty"`
 	// Request metadata (auditMeta): no query or header value is stored, and no
 	// body unless ARKISM_AUDIT_BODIES is on (RequestBody, redacted and capped).
 	Transport   string `json:"transport,omitempty" bson:"transport,omitempty"` // http | mcp | system

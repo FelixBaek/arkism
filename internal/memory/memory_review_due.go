@@ -60,6 +60,9 @@ func (s *Service) SetMemoryReviewDue(ctx context.Context, token, id string, in M
 		if err = tx.Replace(ctx, colMemories, r, in.ExpectedRevision); err != nil {
 			return err
 		}
+		if err = editDecision(ctx, tx, in.Scope, actor.PrincipalID, id, "review_due"); err != nil {
+			return err
+		}
 		if err = audit(ctx, tx, in.Scope, actor.PrincipalID, "set_review_due:memories", id); err != nil {
 			return err
 		}

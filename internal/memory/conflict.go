@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -16,6 +17,8 @@ type ConflictInput struct {
 	ConflictID       string `json:"conflict_id,omitempty"`
 	ExpectedRevision int64  `json:"expected_revision,omitempty"`
 	Resolution       string `json:"resolution,omitempty"`
+	// within: the resolution is part of a decision that is counted itself (a review, a proposal's answer).
+	within bool
 }
 type ConflictOutput struct {
 	Replacement *Record  `json:"replacement,omitempty"`
@@ -378,8 +381,9 @@ func (c *conflictRun) write(ctx context.Context, tx Tx, rel Record) (ConflictOut
 	if e := c.writeRelation(ctx, tx, rel); e != nil {
 		return ConflictOutput{}, e
 	}
-	if c.in.Action == "resolve" {
-		if e := recordDecision(ctx, tx, c.in.Scope, c.principal, "conflict_resolved", rel.ID, c.in.Resolution, c.in.Reason); e != nil {
+	if c.in.Action == "resolve" && !c.in.within {
+		code := cmp.Or(decidedBy(Decision{Role: c.role}), c.in.Resolution)
+		if e := recordDecision(ctx, tx, c.in.Scope, c.principal, "conflict_resolved", rel.ID, code, c.in.Reason); e != nil {
 			return ConflictOutput{}, e
 		}
 	}

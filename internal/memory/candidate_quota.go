@@ -11,7 +11,9 @@ var candidateQuotaScope = Scope{WorkspaceID: "101-internal", ProjectID: "candida
 
 // personGenerators name a person instead of a model as the author of a captured text: the app's own
 // add and fix form, and the ark:remember command.
-var personGenerators = []string{"user", "user-command"}
+var personGenerators = []string{appGenerator, "user-command"}
+
+const appGenerator = "user"
 
 // aiWritten reports whether the daily limit counts a new candidate. The credential's role decides
 // first: what an agent, a service or a pipeline writes counts whatever its request says. Only a
@@ -26,10 +28,15 @@ func aiWritten(role string, in CreateInput) bool {
 // remembered may use as much again: a day in which the AI noticed a lot must not refuse the user's own
 // words, and an agent that calls everything an order is still stopped.
 func candidateLimit(limit int, r Record) int {
-	if slices.Contains(r.Tags, "event:explicit_remember") && claimBasis(r) == "explicit_user" {
+	if orderedClaim(r) {
 		return min(2*limit, 100000)
 	}
 	return limit
+}
+
+// orderedClaim: the candidate is what the user ordered to be remembered (userOrder), read from its tags.
+func orderedClaim(r Record) bool {
+	return slices.Contains(r.Tags, "event:explicit_remember") && claimBasis(r) == "explicit_user"
 }
 
 func reserveCandidate(ctx context.Context, tx Tx, scope Scope, accepted time.Time, limit int) error {

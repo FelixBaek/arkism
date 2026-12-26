@@ -25,7 +25,7 @@ import { createImageViews } from "./modules/imageViews.mjs";
 import { createDesignViews } from "./modules/designViews.mjs";
 import { createToolViews } from "./modules/toolViews.mjs";
 import { createReviewInbox } from "./modules/reviewInbox.mjs";
-import { CHANGES } from "./modules/changeProposals.mjs";
+import { CHANGES, TIDY_REASON } from "./modules/changeProposals.mjs";
 import { createMemoryDetail } from "./modules/memoryDetail.mjs";
 import { knownProjects } from "./modules/memoryEdits.mjs";
 import { memoryLabels, labelLine, provisionalBlock, rowLabels } from "./modules/memoryLabels.mjs";
@@ -75,6 +75,7 @@ export function startApp() {
     crewCat: "all",
     toolTab: "mcp",
     settingsTab: "general",
+    arrived: "", // the screen go() just opened, until that screen has moved the focus to its name (설정 › 더 보기)
     designTab: "color",
     skillCat: "all",
     imageTab: "image",
@@ -1111,11 +1112,6 @@ export function startApp() {
     return appApi.request(`/v1/maintenance_proposals?${appApi.query({ status: "open" })}`).then((r) => r.items || [], () => []);
   }
   const loadPairs = () => readPairs(appApi.request, appApi.query);
-  const TIDY_REASON = {
-    same_meaning: "두 기억이 같은 말을 해요. 하나만 있어도 에이전트가 똑같이 알아요.",
-    more_specific: "남길 기억이 더 자세해요. 다른 하나의 내용이 거기에 들어 있다고 봤어요.",
-    newer_replaces_older: "새 기억이 예전 기억과 반대예요. 지금 생각은 새 기억이라고 봤어요."
-  };
   const knownRecords = () => new Map([...memoryPaging.maintenanceRecords.values(), ...state.data.memories].map((m) => [m.id, m]));
   function maintenanceShown() {
     const byId = knownRecords();
@@ -1448,7 +1444,7 @@ export function startApp() {
       state.query = "";
       $("#search").value = "";
     }
-    state.view = view;
+    state.view = state.arrived = view;
     if (view === "todo") inbox.open(tab, item);
     state.skillPage = null;
     if (view === "usage") usage.leave();

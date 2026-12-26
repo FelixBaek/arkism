@@ -25,6 +25,8 @@ type CandidateReviewInput struct {
 	inTx func(context.Context, Tx, Record) error
 	// reconcile marks the write-time reconcile's review of the caller's new candidate (capture_reconcile.go).
 	reconcile bool
+	// counted is the reason code the review is counted with (decisions.go); empty lets reviewDecision choose.
+	counted string
 }
 type ReviewDecision struct {
 	ReceiptID string    `json:"receipt_id,omitempty" bson:"receipt_id,omitempty"`

@@ -600,7 +600,7 @@ func (d *dreamer) closeOutdated(ctx context.Context, rows []Record) ([]Record, e
 			if stands = !errors.Is(err, ErrConflict) && !errors.Is(err, ErrNotFound); stands {
 				return err
 			}
-			_, err = closeMaintenanceTx(ctx, tx, d.scope, r, maintenanceStale, "", d.principal)
+			_, err = closeMaintenanceTx(ctx, tx, d.scope, r, maintenanceStale, "", d.principal, roleService)
 			return err
 		})
 		if err != nil && !changed(err) { // decided meanwhile
@@ -824,7 +824,7 @@ var errReplaceRefused = errors.New("dream: replaced memory changed")
 
 // review decides c and, in the same transaction, supersedes olds with the approved memory and logs the change.
 func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, olds []*Record, rows []dreamRow) error {
-	in := CandidateReviewInput{Automated: d.role != roleHuman, reconcile: d.reconcile, Conflict: j.conflict, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
+	in := CandidateReviewInput{Automated: d.role != roleHuman, reconcile: d.reconcile, counted: dreamDecision(d.reconcile, c, j.action), Conflict: j.conflict, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
 	switch j.action {
 	case "reject":
 		in.Reason = "dream: " + j.reason
@@ -941,6 +941,9 @@ func (d *dreamer) expireOne(ctx context.Context, r Record, now time.Time) error 
 		}
 		cur.Status, cur.Revision, cur.UpdatedAt = "expired", r.Revision+1, now
 		if err = tx.Replace(ctx, colMemories, cur, r.Revision); err != nil {
+			return err
+		}
+		if err = recordDecision(ctx, tx, d.scope, d.principal, "memory_expired", r.ID, countedAutomatic, ""); err != nil {
 			return err
 		}
 		if err = audit(ctx, tx, d.scope, d.principal, "dream:expire:memories", r.ID); err != nil {

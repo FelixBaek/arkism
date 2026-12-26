@@ -71,8 +71,14 @@ func TestMemoryTransitionMatrix(t *testing.T) {
 							t.Fatal("allowed transition failed", out, err)
 						}
 						stored, err := f.repo.Get(testCtx, col, scopeA, r.ID)
-						if err != nil || structuredText(stored) != structuredText(out) || len(f.repo.rows("audit_events")) != 2 {
+						if err != nil || structuredText(stored) != structuredText(out) || len(f.repo.rows("audit_events")) != 2+len(countedSoFar(f)) {
 							t.Fatal("state or audit missing", err)
+						}
+						// A person's answer is counted once; "approved" is only the first step of a save.
+						want := map[string]string{"memory_candidates/rejected": "candidate_reject", "memory_candidates/expired": "candidate_expired",
+							"memories/active": "candidate_approve", "memories/rejected": "memory_deleted", "memories/expired": "memory_deleted/expired"}[col+"/"+to]
+						if got := strings.Join(countedSoFar(f), " "); got != want {
+							t.Fatalf("counted %q, want %q", got, want)
 						}
 						if col == "memory_candidates" && to == "approved" {
 							m, err := f.repo.Get(testCtx, "memories", scopeA, r.ID)
