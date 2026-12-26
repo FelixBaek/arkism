@@ -6470,7 +6470,12 @@
  "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요.": "Aplikasi memperbarui daftar ini setiap menit. Jalankan pemeriksaan di Pengaturan › Lainnya › Info › Pemecahan masalah.",
  "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요.": "Dalam 2 jam terakhir tidak ada analisis yang berjalan. Arkism hanya menganalisis saat aplikasi terbuka. Jalankan pemeriksaan di Pengaturan › Lainnya › Info › Pemecahan masalah.",
  "분석하지 못했어요. 계속되면 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요": "Analisis gagal. Jika terus begini, jalankan pemeriksaan di Pengaturan › Lainnya › Info › Pemecahan masalah",
- "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 더 보기 › 역할별 모델에서 다른 회사 모델을 고르세요": "Pekerjaan memori dilanjutkan oleh model yang dipakai sebelumnya. Pilih model perusahaan lain di Pengaturan › Lainnya › Model per peran"
+ "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 더 보기 › 역할별 모델에서 다른 회사 모델을 고르세요": "Pekerjaan memori dilanjutkan oleh model yang dipakai sebelumnya. Pilih model perusahaan lain di Pengaturan › Lainnya › Model per peran",
+ "마지막 통신": "Kontak terakhir",
+ "훅 허용": "Izin hook",
+ "Hermes에서 허용해야 해요": "Perlu izin Anda di Hermes",
+ "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Percakapan di Hermes belum disimpan. Jalankan hermes chat di terminal PC ini, jawab y setiap kali ditanya apakah mengizinkan hook, lalu buka obrolan baru.",
+ "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Buka layar ini di aplikasi Arkism di PC Anda untuk melihat apa yang harus dilakukan di Hermes."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

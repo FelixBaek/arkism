@@ -8148,3 +8148,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요.": "No analysis has run in the last 2 hours. Arkism analyzes only while the app is open. Run a check under Settings › More › About › Troubleshooting.",
   "분석하지 못했어요. 계속되면 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요": "The analysis failed. If this keeps happening, run the check under Settings › More › About › Troubleshooting",
   "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 더 보기 › 역할별 모델에서 다른 회사 모델을 고르세요": "Memory work goes on with the model used before. Pick another company's model in Settings › More › Models by role" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "마지막 통신": "Last contact",
+  "훅 허용": "Hook permission",
+  "Hermes에서 허용해야 해요": "Needs your permission in Hermes",
+  "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Conversations in Hermes are not kept yet. Run hermes chat in a terminal on this PC, answer y each time it asks whether to allow a hook, then open a new chat.",
+  "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Open this screen in the Arkism app on your PC to see what to do in Hermes." });
