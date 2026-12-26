@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"fmt"
 	"maps"
 	"math"
 	"os"
@@ -39,9 +40,14 @@ func validLaneWeights(w map[string]float64) bool {
 func serverLaneWeights() map[string]float64 {
 	out := map[string]float64{}
 	for _, part := range strings.Split(os.Getenv("ARKISM_RECALL_LANE_WEIGHTS"), ",") {
-		lane, raw, _ := strings.Cut(strings.TrimSpace(part), "=")
+		if part = strings.TrimSpace(part); part == "" {
+			continue
+		}
+		lane, raw, _ := strings.Cut(part, "=")
 		if v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil && validLaneWeights(map[string]float64{strings.TrimSpace(lane): v}) {
 			out[strings.TrimSpace(lane)] = v
+		} else {
+			WarnSetting("ARKISM_RECALL_LANE_WEIGHTS", fmt.Sprintf("a list such as graph=2,temporal=4 with weights from %v to %v; the entries that are not are left out", laneWeightMin, laneWeightMax))
 		}
 	}
 	if len(out) == 0 {

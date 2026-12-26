@@ -1,10 +1,13 @@
+# For a server installed by hand; the Docker server does this by itself. How to install it: guide/server.md.
 [Unit]
-Description=Delete Arkism audit events older than MEMORY_AUDIT_RETENTION_DAYS (default 30)
-After=docker.service network-online.target
-Requires=docker.service
+Description=Delete Arkism access records older than MEMORY_AUDIT_RETENTION_DAYS (default 30)
+After=network-online.target postgresql.service
+Wants=network-online.target
 
 [Service]
-EnvironmentFile=-/srv/arkism/config/arkism.env
 Type=oneshot
-ExecStart=/srv/arkism/tools/audit_retention.sh execute
-TimeoutStartSec=20min
+# The settings of the server, if they are here, for the days to keep. The second file holds the connection of
+# the arkism_init role, the only one that may delete these records.
+EnvironmentFile=-/srv/arkism/config/arkism.env
+EnvironmentFile=/srv/arkism/config/arkism-init.env
+ExecStart=/srv/arkism/bin/memoryd --audit-expiry execute

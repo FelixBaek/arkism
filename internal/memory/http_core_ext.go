@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -167,6 +168,9 @@ func ParseMCPTools(raw string) ([]string, error) {
 			return nil, fmt.Errorf("ARKISM_MCP_TOOLS: %q is not a tool name: %w", name, ErrInvalid)
 		}
 		out = append(out, name)
+	}
+	if unknown := unknownMCPTools(out); len(unknown) > 0 {
+		slog.Warn("ARKISM_MCP_TOOLS names tools that do not exist", "tools", unknown)
 	}
 	return out, nil
 }

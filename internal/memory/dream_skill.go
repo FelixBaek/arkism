@@ -11,7 +11,6 @@ package memory
 import (
 	"context"
 	"errors"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -213,7 +212,7 @@ func (d *dreamer) draftRefusal(ctx context.Context, v Record, baseVersion string
 	}) {
 		return "skill_awaits_trial" // the trial path promotes it once it passes
 	}
-	if os.Getenv("MEMORY_DREAM_SKILLS") == "review" {
+	if !settingAuto("MEMORY_DREAM_SKILLS", "review") {
 		return "skill_awaits_review" // the deployment has a person approve every drafted skill
 	}
 	return ""

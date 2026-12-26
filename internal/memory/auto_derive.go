@@ -64,19 +64,16 @@ type autoDeriveSettings struct {
 // Invalid values keep the default.
 func serverAutoDerive() *SpaceAutoDerive {
 	on := os.Getenv("MEMORY_AUTO_DERIVE") == "on"
-	out := &SpaceAutoDerive{Enabled: &on, Threshold: autoDeriveDefaultThreshold, Interval: autoDeriveDefaultInterval.String()}
-	if n, err := strconv.Atoi(os.Getenv("MEMORY_AUTO_DERIVE_THRESHOLD")); err == nil && n >= 1 && n <= 1000 {
-		out.Threshold = n
-	}
-	if _, ok := autoDeriveInterval(os.Getenv("MEMORY_AUTO_DERIVE_INTERVAL")); ok {
-		out.Interval = os.Getenv("MEMORY_AUTO_DERIVE_INTERVAL")
-	}
-	return out
+	return &SpaceAutoDerive{Enabled: &on,
+		Threshold: SettingIn("MEMORY_AUTO_DERIVE_THRESHOLD", 1, 1000, autoDeriveDefaultThreshold, strconv.Atoi),
+		Interval:  SettingIn("MEMORY_AUTO_DERIVE_INTERVAL", autoDeriveIntervalMin, autoDeriveIntervalMax, autoDeriveDefaultInterval, time.ParseDuration).String()}
 }
+
+const autoDeriveIntervalMin, autoDeriveIntervalMax = time.Minute, 720 * time.Hour
 
 func autoDeriveInterval(raw string) (time.Duration, bool) {
 	d, err := time.ParseDuration(raw)
-	return d, err == nil && d >= time.Minute && d <= 720*time.Hour
+	return d, err == nil && d >= autoDeriveIntervalMin && d <= autoDeriveIntervalMax
 }
 
 // autoDeriveSettingsFor is the scope's resolved auto_derive setting (space, then

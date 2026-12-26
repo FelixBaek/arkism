@@ -19,8 +19,8 @@
     ["에이전트가 쓸 도구", /^mcp_tools$/], ["활동 기록", /^audit$/], ["이름 정리", /^(entity|entities)_/], ["질문에 답하는 방식", /^(reflect_|recall_budget$)/],
     ["기억 찾기", /^(lanes|rerank|recall_)/], ["자동 정리 제안", /^(auto_derive|consolidation|decision_models|mental_model)/], ["그 밖의 설정", /./]];
   const settingAreas = (keys) => { const has = new Set(keys.map((k) => AREAS.findIndex(([, re]) => re.test(k)))); return AREAS.filter((_, i) => has.has(i)).map(([name]) => name); };
-  // The first alias is the one shown first (대표). The server appends an added alias, so making one the first takes
-  // the ones in front of it out and back in, after it.
+  // The first alias is the one shown first (대표). The server moves an alias that is added again to the end, so
+  // making one the first adds the ones in front of it again. Never out and back in: an old one may be refused by now.
   function primaryMoves(aliases, pick) {
     const at = aliases.indexOf(pick);
     return at > 0 ? aliases.slice(0, at) : [];
@@ -226,7 +226,7 @@
       if (!ALIAS.test(alias)) { show("별칭은 영어 소문자나 숫자로 시작하고, 영어 소문자·숫자·- _ . 만 쓸 수 있어요.", true); return; }
       void aliasRun(() => aliasCall(alias, true), "별칭을 추가했어요.");
     };
-    const makePrimary = (aliases, a) => aliasRun(async () => { for (const x of primaryMoves(aliases, a)) { await aliasCall(x, false); await aliasCall(x, true); } }, "대표 별칭을 바꿨어요.");
+    const makePrimary = (aliases, a) => aliasRun(async () => { for (const x of primaryMoves(aliases, a)) await aliasCall(x, true); }, "대표 별칭을 바꿨어요.");
     const dropAlias = async (a) => { if (await ask(`별칭 ‘${a}’를 뺄까요?\n@${a}로 부르던 곳은 이 공간을 찾지 못해요.`, "빼기")) void aliasRun(() => aliasCall(a, false), "별칭을 뺐어요."); };
     function nameGroup(kit) {
       const g = kit.group("이름과 별칭");

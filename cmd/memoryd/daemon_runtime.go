@@ -93,7 +93,7 @@ func serveDaemonWorker(ctx context.Context, svc *memory.Service, cfg daemonOptio
 // privacyNoAgentRuntime: the worker finishes a deletion itself unless the deployment says an
 // external agent runtime records that step (MEMORY_PRIVACY_NO_AGENT_RUNTIME=false). Waiting by
 // default left a deleted source's text in the database on every server installed by hand.
-func privacyNoAgentRuntime() bool { return os.Getenv("MEMORY_PRIVACY_NO_AGENT_RUNTIME") != "false" }
+func privacyNoAgentRuntime() bool { return envSwitch("MEMORY_PRIVACY_NO_AGENT_RUNTIME", true) }
 
 func (w *daemonWorkerStep) run(ctx context.Context) {
 	op, cancel := context.WithTimeout(ctx, 90*time.Second)
