@@ -6476,7 +6476,29 @@
  "Hermes에서 허용해야 해요": "Braucht deine Erlaubnis in Hermes",
  "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Unterhaltungen in Hermes werden noch nicht behalten. Führe hermes chat in einem Terminal auf diesem PC aus, antworte jedes Mal mit y, wenn nach der Erlaubnis für einen Hook gefragt wird, und öffne dann einen neuen Chat.",
  "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Öffne diese Ansicht in der Arkism-App auf deinem PC, um zu sehen, was in Hermes zu tun ist.",
- "허용 필요": "Erlaubnis nötig"
+ "허용 필요": "Erlaubnis nötig",
+ "연결 요청": "Verbindungsanfragen",
+ "직접 시작한 연결인지 번호를 확인하고 답해 주세요": "Prüfe an der Nummer, ob du die Verbindung selbst gestartet hast, und antworte dann",
+ "연결을 시작한 컴퓨터의 프로그램이에요.": "Ein Programm auf dem Computer, der die Verbindung gestartet hat.",
+ "공간": "Bereich",
+ "확인 번호": "Nummer zum Vergleichen",
+ "답을 받는 곳": "Antwort geht an",
+ "거절하기": "Ablehnen",
+ "허용하기": "Erlauben",
+ "연결 화면의 번호와 같을 때만 허용하세요. 직접 시작한 연결이 아니면 거절하세요.": "Erlaube sie nur, wenn die Nummer mit der auf der Verbindungsseite übereinstimmt. Wenn du diese Verbindung nicht gestartet hast, lehne sie ab.",
+ "이미 끝났거나 시간이 지난 요청이에요.": "Diese Anfrage ist bereits beendet oder abgelaufen.",
+ "연결 요청은 이 공간의 주인만 답할 수 있어요.": "Nur der Besitzer dieses Bereichs kann Verbindungsanfragen beantworten.",
+ "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Verbindung erlaubt. Die Verbindungsseite schließt gleich von selbst ab.",
+ "연결을 거절했어요.": "Verbindung abgelehnt.",
+ "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "Diese App trennen?\nSie kann ab sofort keine Erinnerungen mehr lesen oder speichern. Um sie wieder zu nutzen, musst du sie neu verbinden.",
+ "연결을 끊지 못했어요.": "Die Verbindung konnte nicht getrennt werden.",
+ "연결 화면에 나온 번호를 입력해야 허용돼요. 다른 사람이 시작한 연결일 수 있으니, 모르는 요청은 그대로 두세요.": "Gib zum Erlauben die Nummer ein, die auf der Verbindungsseite steht. Vielleicht hat jemand anderes die Verbindung gestartet; lass unbekannte Anfragen einfach stehen.",
+ "연결 화면에 나온 번호를 입력해 주세요.": "Gib die Nummer ein, die auf der Verbindungsseite steht.",
+ "번호가 달라요. 연결 화면의 번호를 다시 확인해 주세요.": "Die Nummer stimmt nicht. Prüfe die Nummer auf der Verbindungsseite noch einmal.",
+ "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "Die wartende Verbindungsanfrage ist beendet. Falls die App noch nicht verbunden ist, starte dort noch einmal.",
+ "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Viele unbekannte Anfragen? Lehne alle ab und verbinde dich dann neu.",
+ "모두 거절하기": "Alle ablehnen",
+ "연결 요청을 모두 거절했어요.": "Alle Verbindungsanfragen abgelehnt."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7774,7 +7796,9 @@
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} Kandidaten wurden aufgeräumt, die übrigen nicht ({1}).",
  "자동 {0}건": "automatisch {0}",
  "통계를 불러오지 못했어요 ({0}).": "Statistik konnte nicht geladen werden ({0}).",
- "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Änderungen, Löschungen, Wiederherstellungen und Skill-Freigaben werden seit dem {0} gezählt."
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Änderungen, Löschungen, Wiederherstellungen und Skill-Freigaben werden seit dem {0} gezählt.",
+ "연결 요청 {0}개": "Verbindungsanfragen: {0}",
+ "답을 보내지 못했어요 ({0}).": "Die Antwort konnte nicht gesendet werden ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

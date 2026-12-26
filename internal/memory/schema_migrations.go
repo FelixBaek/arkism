@@ -100,6 +100,9 @@ var schemaSpaceGrantsSQL string
 //go:embed migrations/0027_decision_counting.sql
 var schemaDecisionCountingSQL string
 
+//go:embed migrations/0028_oauth_shared_approval.sql
+var schemaOAuthSharedApprovalSQL string
+
 type schemaMigration struct {
 	version int
 	name    string
@@ -107,7 +110,7 @@ type schemaMigration struct {
 }
 
 func schemaMigrations() []schemaMigration {
-	return []schemaMigration{{1, "baseline", schemaBaselineSQL}, {2, "memory_context_search", schemaMemoryContextSearchSQL}, {3, "principal_token_lifecycle", schemaPrincipalTokenLifecycleSQL}, {4, "memory_graph_vector_index", schemaMemoryGraphVectorIndexSQL}, {5, "decision_daily_counts", schemaDecisionDailyCountsSQL}, {6, "named_entities", schemaNamedEntitiesSQL}, {7, "conversation_neighbors", schemaConversationNeighborsSQL}, {8, "search_tokens_nfc", schemaSearchTokensNFCSQL}, {9, "maintenance_gate", schemaMaintenanceGateSQL}, {10, "job_queue_indexes", schemaJobQueueIndexesSQL}, {11, "dream_expiry_indexes", schemaDreamExpiryIndexesSQL}, {12, "classifier_candidate_read_audit", schemaClassifierCandidateReadAuditSQL}, {13, "retrieval_traces", schemaRetrievalTracesSQL}, {14, "task_leases", schemaTaskLeasesSQL}, {15, "relation_validity", schemaRelationValiditySQL}, {16, "namespace_keys", schemaNamespaceKeysSQL}, {17, "offline_sync", schemaOfflineSyncSQL}, {18, "oauth_grants", schemaOAuthGrantsSQL}, {19, "api_keys", schemaAppTokensSQL}, {20, "user_scope_isolation", schemaUserScopeIsolationSQL}, {21, "audit_retention_order", schemaAuditRetentionOrderSQL}, {22, "saved_from_backfill", schemaSavedFromBackfillSQL}, {23, "oauth_client_eviction", schemaOAuthClientEvictionSQL}, {24, "oauth_skill_actions", schemaOAuthSkillActionsSQL}, {25, "blob_reference_count", schemaBlobReferenceCountSQL}, {26, "space_grants", schemaSpaceGrantsSQL}, {27, decisionCountingMigration, schemaDecisionCountingSQL}}
+	return []schemaMigration{{1, "baseline", schemaBaselineSQL}, {2, "memory_context_search", schemaMemoryContextSearchSQL}, {3, "principal_token_lifecycle", schemaPrincipalTokenLifecycleSQL}, {4, "memory_graph_vector_index", schemaMemoryGraphVectorIndexSQL}, {5, "decision_daily_counts", schemaDecisionDailyCountsSQL}, {6, "named_entities", schemaNamedEntitiesSQL}, {7, "conversation_neighbors", schemaConversationNeighborsSQL}, {8, "search_tokens_nfc", schemaSearchTokensNFCSQL}, {9, "maintenance_gate", schemaMaintenanceGateSQL}, {10, "job_queue_indexes", schemaJobQueueIndexesSQL}, {11, "dream_expiry_indexes", schemaDreamExpiryIndexesSQL}, {12, "classifier_candidate_read_audit", schemaClassifierCandidateReadAuditSQL}, {13, "retrieval_traces", schemaRetrievalTracesSQL}, {14, "task_leases", schemaTaskLeasesSQL}, {15, "relation_validity", schemaRelationValiditySQL}, {16, "namespace_keys", schemaNamespaceKeysSQL}, {17, "offline_sync", schemaOfflineSyncSQL}, {18, "oauth_grants", schemaOAuthGrantsSQL}, {19, "api_keys", schemaAppTokensSQL}, {20, "user_scope_isolation", schemaUserScopeIsolationSQL}, {21, "audit_retention_order", schemaAuditRetentionOrderSQL}, {22, "saved_from_backfill", schemaSavedFromBackfillSQL}, {23, "oauth_client_eviction", schemaOAuthClientEvictionSQL}, {24, "oauth_skill_actions", schemaOAuthSkillActionsSQL}, {25, "blob_reference_count", schemaBlobReferenceCountSQL}, {26, "space_grants", schemaSpaceGrantsSQL}, {27, decisionCountingMigration, schemaDecisionCountingSQL}, {28, "oauth_shared_approval", schemaOAuthSharedApprovalSQL}}
 }
 
 func (m schemaMigration) checksum() string {

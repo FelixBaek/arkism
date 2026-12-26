@@ -689,3 +689,34 @@ test("cold palette finds and opens a skill beyond every loaded page", async () =
     assert.ok(palRows().some(r => text(r).includes(skill.id) && text(r).includes("보안 주의")));
   } finally {offVersion(); off(); if(pal()?.open)pal().close();}
 });
+
+test("검토 names an assistant that waits to be connected, and its row opens the request in 설정 › 연결", async () => {
+  const asks = [{ id: "r1", number: "482 913", client_name: "Chat app", redirect_host: "chat.example", redirect_uri: "https://chat.example/cb", access: "write", expires_at: new Date(Date.now() + 600000).toISOString() }], sent = [];
+  const off = [route("GET", "/v1/oauth/requests", () => ok({ items: asks })), route("POST", "/v1/oauth/requests/r1/decide", (a) => { sent.push(JSON.parse(a.body)); asks.length = 0; return ok({}); })];
+  const again = async () => { const saved = new app.window.Event("storage"); saved.key = "arkism.popout-saved"; app.window.dispatchEvent(saved); await app.settle(1500); };
+  await home();
+  await again();
+  const row = app.$('.todo-item[data-id="todo:connect"]');
+  assert.match(text(row), /연결 요청 1개/);
+  const count = () => text(app.$('.nav-item[data-menu="home"]')), before = count();
+  row.click(); await app.settle(50);
+  assert.equal(text(app.$(".cr-number")), "482 913");
+  await app.settle(1000);
+  await press("거절하기", app.$(".cr-card"), 50);
+  assert.deepEqual([sent.length, sent[0].decision], [1, "deny"]);
+  assert.ok(!app.$(".cr-card"));
+  assert.notEqual(count(), before, "the count goes down without a reload");
+  await home();
+  await again();
+  assert.ok(!app.$('.todo-item[data-id="todo:connect"]'));
+  // one that ends between 검토 and the settings: the page says so and the count follows
+  asks.push({ id: "r2", number: "111 222", client_name: "Chat app", redirect_host: "chat.example", redirect_uri: "https://chat.example/cb", access: "read", expires_at: new Date(Date.now() + 600000).toISOString() });
+  await home();
+  await again();
+  const waiting = count();
+  asks.length = 0;
+  app.$('.todo-item[data-id="todo:connect"]').click(); await app.settle(50);
+  assert.ok([...app.document.querySelectorAll(".pg-hint")].some((n) => !n.hidden && /기다리던 연결 요청이 끝났어요/.test(text(n))));
+  assert.notEqual(count(), waiting);
+  off.forEach((f) => f());
+});

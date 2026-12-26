@@ -6476,7 +6476,29 @@
  "Hermes에서 허용해야 해요": "Perlu izin Anda di Hermes",
  "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Percakapan di Hermes belum disimpan. Jalankan hermes chat di terminal PC ini, jawab y setiap kali ditanya apakah mengizinkan hook, lalu buka obrolan baru.",
  "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Buka layar ini di aplikasi Arkism di PC Anda untuk melihat apa yang harus dilakukan di Hermes.",
- "허용 필요": "Perlu izin"
+ "허용 필요": "Perlu izin",
+ "연결 요청": "Permintaan koneksi",
+ "직접 시작한 연결인지 번호를 확인하고 답해 주세요": "Periksa nomornya untuk memastikan Anda yang memulainya, lalu jawab",
+ "연결을 시작한 컴퓨터의 프로그램이에요.": "Program di komputer yang memulai koneksi ini.",
+ "공간": "Ruang",
+ "확인 번호": "Nomor untuk dicocokkan",
+ "답을 받는 곳": "Jawaban dikirim ke",
+ "거절하기": "Tolak",
+ "허용하기": "Izinkan",
+ "연결 화면의 번호와 같을 때만 허용하세요. 직접 시작한 연결이 아니면 거절하세요.": "Izinkan hanya jika nomornya sama dengan yang ada di halaman koneksi. Jika bukan Anda yang memulai koneksi ini, tolak.",
+ "이미 끝났거나 시간이 지난 요청이에요.": "Permintaan ini sudah selesai atau kedaluwarsa.",
+ "연결 요청은 이 공간의 주인만 답할 수 있어요.": "Hanya pemilik ruang ini yang dapat menjawab permintaan koneksi.",
+ "연결을 허용했어요. 연결 화면이 곧 이어서 끝내요.": "Koneksi diizinkan. Halaman koneksi akan selesai sendiri sebentar lagi.",
+ "연결을 거절했어요.": "Koneksi ditolak.",
+ "이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.": "Putuskan aplikasi ini?\nAplikasi ini langsung tidak bisa membaca atau menyimpan ingatan. Untuk memakainya lagi, hubungkan ulang.",
+ "연결을 끊지 못했어요.": "Tidak dapat memutuskan koneksi.",
+ "연결 화면에 나온 번호를 입력해야 허용돼요. 다른 사람이 시작한 연결일 수 있으니, 모르는 요청은 그대로 두세요.": "Untuk mengizinkan, ketik nomor yang tampil di halaman koneksi. Mungkin orang lain yang memulainya, jadi biarkan saja permintaan yang tidak Anda kenal.",
+ "연결 화면에 나온 번호를 입력해 주세요.": "Ketik nomor yang tampil di halaman koneksi.",
+ "번호가 달라요. 연결 화면의 번호를 다시 확인해 주세요.": "Nomornya tidak cocok. Periksa lagi nomor di halaman koneksi.",
+ "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "Permintaan koneksi yang menunggu sudah berakhir. Jika aplikasinya belum terhubung, mulai lagi dari aplikasi itu.",
+ "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Banyak permintaan yang tidak Anda kenal? Tolak semuanya, lalu hubungkan lagi.",
+ "모두 거절하기": "Tolak semua",
+ "연결 요청을 모두 거절했어요.": "Semua permintaan koneksi ditolak."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7774,7 +7796,9 @@
  "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} kandidat dibersihkan; sisanya tidak dapat dibersihkan ({1}).",
  "자동 {0}건": "otomatis {0}",
  "통계를 불러오지 못했어요 ({0}).": "Tidak dapat memuat statistik ({0}).",
- "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Pengeditan, penghapusan, pemulihan, dan persetujuan skill dihitung sejak {0}."
+ "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Pengeditan, penghapusan, pemulihan, dan persetujuan skill dihitung sejak {0}.",
+ "연결 요청 {0}개": "Permintaan koneksi: {0}",
+ "답을 보내지 못했어요 ({0}).": "Tidak dapat mengirim jawaban ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

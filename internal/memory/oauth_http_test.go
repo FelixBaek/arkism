@@ -45,11 +45,15 @@ func TestNewOAuthServerPublicURL(t *testing.T) {
 }
 
 func TestOAuthRegistrationRules(t *testing.T) {
-	good := oauthRegistration{RedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:33418/callback", "http://localhost/cb", "http://[::1]:9/cb"}, ClientName: "Claude"}
+	good := oauthRegistration{RedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:33418/callback", "http://localhost/cb", "http://[::1]:9/cb",
+		"https://xn--laude-0ye.example:8443/cb?x=%EA%B0%80", "https://192.0.2.7/cb"}, ClientName: "Claude"}
 	if code, _ := good.validate(); code != "" {
 		t.Fatal(code)
 	}
-	for _, uri := range []string{"http://claude.ai/cb", "https://claude.ai/cb#frag", "javascript:alert(1)", "myapp://cb", "https://user@claude.ai/cb", "/relative", "https://"} {
+	for _, uri := range []string{"http://claude.ai/cb", "https://claude.ai/cb#frag", "javascript:alert(1)", "myapp://cb", "https://user@claude.ai/cb", "/relative", "https://", "https://:443/cb",
+		// hosts that look like another one, raw or percent-encoded, and an address that reads backwards
+		"https://\u0441laude.ai/api/mcp/auth_callback", "https://%D1%81laude.ai/cb", "https://claude.ai\u2215api\u2215mcp.evil.example/cb",
+		"https://claude.ai%E2%88%95api.evil.example/cb", "https://\u202eia.edualc.example/cb", "https://evil.example/\u202eia.edualc", "https://claude.ai\\.evil.example/cb", "https://claude_ai/cb"} {
 		in := oauthRegistration{RedirectURIs: []string{uri}}
 		if code, problem := in.validate(); code != "invalid_redirect_uri" || !strings.Contains(problem, "redirect_uris") {
 			t.Fatal("accepted", uri, problem)
@@ -314,6 +318,24 @@ func TestPostgresOAuthLimitsCountByAddress(t *testing.T) {
 	a.RemoteAddr, b.RemoteAddr = "[2001:db8:1:2::1]:1", "[2001:db8:1:2:ffff::9]:1"
 	if oauthClientAddress(a) != oauthClientAddress(b) {
 		t.Fatal("one IPv6 network counts as many clients")
+	}
+}
+
+func TestOAuthClientBehindAProxyIsNotItsProxy(t *testing.T) {
+	for _, tc := range []struct{ peer, hops, want string }{
+		{"127.0.0.1:1", "203.0.113.7", "203.0.113.7"},
+		{"127.0.0.1:1", "198.51.100.1, 203.0.113.7, 172.18.0.1", "203.0.113.7"}, // the proxy on the host, seen from the container network's gateway
+		{"127.0.0.1:1", "203.0.113.7, 172.18.0.1, 127.0.0.1", "203.0.113.7"},
+		{"127.0.0.1:1", "192.168.0.9, 172.18.0.1", "172.18.0.1"},
+		{"127.0.0.1:1", "", "127.0.0.1"},
+		{"198.51.100.2:1", "203.0.113.7", "198.51.100.2"}, // straight from the internet: the header is its own word
+	} {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.RemoteAddr = tc.peer
+		r.Header.Set("X-Forwarded-For", tc.hops)
+		if got := oauthClientAddress(r); got != tc.want {
+			t.Errorf("peer %s, hops %q: counted as %s, want %s", tc.peer, tc.hops, got, tc.want)
+		}
 	}
 }
 
