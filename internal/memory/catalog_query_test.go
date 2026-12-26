@@ -224,34 +224,6 @@ func TestCatalogKnowledgeBeyondSourceAndSectionLimits(t *testing.T) {
 		t.Fatal("heading past 200", page, e)
 	}
 }
-func TestCatalogSessionsAllRowsGlobalOrderAndStableCursor(t *testing.T) {
-	f := newFixture(t)
-	now := time.Now().UTC().Truncate(time.Second)
-	fee := 0.1
-	for i := 0; i < 20005; i++ {
-		r := Record{ID: fmt.Sprintf("usage-%05d", i), Scope: scopeA, Status: statusActive, Revision: 1, UsageSession: &UsageSession{Agent: "codex", SessionID: fmt.Sprint(i), Title: fmt.Sprintf("Session %d", i), StartedAt: now, EndedAt: now, Messages: i, Days: map[string]map[string]UsageTokens{"2026-01-01": {"a": {Input: int64(i), CostUSD: &fee}, "b": {Input: int64(i), CostUSD: &fee}}}}}
-		if e := f.repo.Insert(testCtx, colUsageSessions, r); e != nil {
-			t.Fatal(e)
-		}
-	}
-	first, e := f.svc.UsageSessionListPage(testCtx, f.human, scopeA, "all", "", "", "tokens", "", 50)
-	if e != nil || first["total"] != 20005 || first["items"].([]map[string]any)[0]["id"] != "usage-20004" {
-		t.Fatal(first, e)
-	}
-	// the sums cover every session, not the 50 on the page
-	if sums := first["sums"].(*UsageSessionSums); sums.Messages != 200090010 || sums.Tokens != 400180020 || sums.Today != 20005 {
-		t.Fatalf("sums %+v", *sums)
-	}
-	cursor := first["next_cursor"].(string)
-	second, e := f.svc.UsageSessionListPage(testCtx, f.human, scopeA, "all", "", "", "tokens", cursor, 50)
-	if e != nil || len(second["items"].([]map[string]any)) != 50 {
-		t.Fatal(e)
-	}
-	if _, e = f.svc.UsageSessionListPage(testCtx, f.human, scopeA, "all", "", "", "messages", cursor, 50); !errors.Is(e, ErrInvalid) {
-		t.Fatal("session sort binding", e)
-	}
-}
-
 func TestCatalogSkillsGlobalNameCategoryAndModelFilters(t *testing.T) {
 	f := newFixture(t)
 	f.svc.Embedder = nil

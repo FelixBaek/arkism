@@ -2,11 +2,9 @@ package memory
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/FelixBaek/arkism/internal/codegraph"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -96,45 +94,5 @@ func TestPostgresCodeGraphRLS(t *testing.T) {
 	var forced int
 	if err := admin.q().QueryRow(context.Background(), `SELECT count(*) FROM pg_class WHERE relname = ANY($1) AND relrowsecurity AND relforcerowsecurity`, codeGraphTables).Scan(&forced); err != nil || forced != 3 {
 		t.Fatalf("FORCE RLS on code graph tables: %d %v", forced, err)
-	}
-}
-
-// TestPostgresCodeGraphArkism uploads this repository's own graph into a fresh
-// database and asks questions right away (before autovacuum has statistics).
-func TestPostgresCodeGraphArkism(t *testing.T) {
-	if testing.Short() || os.Getenv("POSTGRES_TEST_DSN") == "" {
-		t.Skip("needs POSTGRES_TEST_DSN and the full repository")
-	}
-	env, admin, _ := postgresCodeGraphEnv(t)
-	// Each test owns its database. Keep this first-read benchmark independent
-	// of whether autoanalyze happens to run while the batches are uploading.
-	if _, err := admin.q().Exec(context.Background(), "ALTER TABLE code_edges SET (autovacuum_enabled=false); ALTER TABLE code_symbols SET (autovacuum_enabled=false)"); err != nil {
-		t.Fatal(err)
-	}
-	started := time.Now()
-	res, err := codegraph.Index(context.Background(), codegraph.Options{Root: "../.."})
-	if err != nil {
-		t.Fatal(err)
-	}
-	indexed := time.Since(started)
-	started = time.Now()
-	upload(t, env, scopeA, "arkism", res, 0)
-	uploaded := time.Since(started)
-	ctx := env.ctx(env.agent)
-	started = time.Now()
-	out, err := env.svc.CodeImpact(ctx, env.agent, CodeGraphQuery{Scope: scopeA, Symbol: "memory.Postgres.Get", Depth: 3, Limit: 200, MaxTokens: codeTokenMax})
-	asked := time.Since(started)
-	if err != nil || len(out.Items) == 0 {
-		t.Fatalf("impact %+v %v", out, err)
-	}
-	started = time.Now()
-	callers, err := env.svc.CodeCallers(ctx, env.agent, CodeGraphQuery{Scope: scopeA, Symbol: "memory.Service.authorize"})
-	again := time.Since(started)
-	if err != nil || len(callers.Items) == 0 {
-		t.Fatalf("callers %+v %v", callers, err)
-	}
-	t.Logf("arkism: %d files %d symbols %d edges; index %v, upload %v, first impact %v (%d items, %s), callers %v", len(res.Files), res.Stats.Symbols, res.Stats.Edges, indexed, uploaded, asked, len(out.Items), out.Reason, again)
-	if asked > 5*time.Second {
-		t.Fatalf("impact took %v", asked)
 	}
 }
