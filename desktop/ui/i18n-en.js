@@ -8142,3 +8142,10 @@ Object.assign(window.ArkismI18nEN.strings, {
   "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Before that, “Approved in review” and “Discarded” also hold what was saved or discarded automatically, and what you asked to remember or wrote yourself." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Edits, deletions, restores and skill approvals are counted from {0}." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "자동으로 저장한 것": "Saved automatically",
+  "자동으로 버린 것": "Discarded automatically",
+  "잘 지켜지지 않았어요.": "It was often not followed.",
+  "새로운 내용이에요.": "It is new.",
+  "있던 기억에 내용을 더해요.": "It adds to a memory you already have.",
+  "한쪽만 맞아요": "Only one is right" });

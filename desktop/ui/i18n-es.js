@@ -6466,7 +6466,13 @@
  "검토에서 저장한 것": "Guardados al revisar",
  "휴지통에서 되돌린 것": "Recuperadas de la papelera",
  "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Las ediciones, eliminaciones, restauraciones y aprobaciones de skills se cuentan desde que se actualiza el servidor.",
- "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Antes, «Guardados al revisar» y «Descartados» incluyen también lo guardado o descartado automáticamente y lo que pediste recordar o escribiste tú."
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Antes, «Guardados al revisar» y «Descartados» incluyen también lo guardado o descartado automáticamente y lo que pediste recordar o escribiste tú.",
+ "자동으로 저장한 것": "Guardados automáticamente",
+ "자동으로 버린 것": "Descartados automáticamente",
+ "잘 지켜지지 않았어요.": "A menudo no se cumplió.",
+ "새로운 내용이에요.": "Es algo nuevo.",
+ "있던 기억에 내용을 더해요.": "Añade algo a un recuerdo que ya tienes.",
+ "한쪽만 맞아요": "Solo uno es correcto"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

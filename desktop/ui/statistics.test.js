@@ -1,6 +1,8 @@
 // 설정 › 통계 (statistics.js) and the counts it shares with 사용량 › 결정 (decision-counts.js), drawn into a DOM stand-in.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
 const fake = require("./testdata/fake-dom.cjs");
 const { document } = fake.install();
 const dom = fake.helpers(document), { flush } = fake, text = (n) => n.textContent;
@@ -35,11 +37,11 @@ function mk(answer) {
 
 test("each kind lands in one row, what happened by itself apart, and one act is not shown twice", async () => {
   const v = mk(reply([r("candidate_approve", "", 5), r("candidate_approve", "", 2, "2026-10-11"), r("candidate_approve", "automatic", 31), r("candidate_approve", "ordered", 4), r("candidate_approve", "by_hand", 3),
-    r("candidate_approve", "proposal", 9), r("candidate_reject", "proposal", 9), r("merge_accept", "same_meaning", 2), r("dreaming_accept", "automatic", 6), r("candidate_edit_approve", "", 1),
+    r("candidate_approve", "proposal", 9), r("candidate_reject", "proposal", 9), r("merge_accept", "same_meaning", 2), r("dreaming_accept", "automatic", 6), r("candidate_edit_approve", "", 1), r("candidate_edit_approve", "automatic", 2), r("candidate_reject", "automatic", 8),
     r("memory_edited", "text", 3), r("memory_edited", "tags", 1), r("memory_deleted", "wrong", 1234), r("dreaming_undone", "approve", 1), r("memory_restored", "", 1), r("dreaming_undone", "promote_skill", 1),
     r("memory_archived", "automatic", 2), r("memory_expired", "automatic", 6), r("candidate_expired", "", 1), r("dreaming_forget_both", "stale", 1), r("skill_trashed", "", 1), r("skill_restored", "", 1), r("skill_routed", "rules", 50), r("some_new_kind", "", 8)]));
   v.draw(); await settle();
-  assert.deepEqual(v.rows(), ["검토에서 저장한 것|7|자동 31건", "고쳐서 저장한 것|1|", "바로 저장한 것|4|", "직접 적은 것|3|", "버린 것|0|", "수정한 것|4|", "지운 것|1,234|", "되돌린 것|2|", "기한이 지난 것|7|", "보관한 것|2|",
+  assert.deepEqual(v.rows(), ["검토에서 저장한 것|7|", "자동으로 저장한 것|33|", "고쳐서 저장한 것|1|", "바로 저장한 것|4|", "직접 적은 것|3|", "버린 것|0|", "자동으로 버린 것|8|", "수정한 것|4|", "지운 것|1,234|", "되돌린 것|2|", "기한이 지난 것|7|", "보관한 것|2|",
     "받아들인 것|2|자동 6건", "지우기로 한 것|1|", "휴지통에 넣은 것|1|", "휴지통에서 되돌린 것|2|"]);
   assert.deepEqual(v.root.querySelectorAll("h2").map(text), ["기억", "정리 제안", "스킬"]);
   assert.match(text(v.root), /자동은 Arkism이 스스로 한 일이에요/);
@@ -57,6 +59,20 @@ test("every kind the page names in a group has words on 사용량 too", () => {
     "approve", "edit_approve", "reject", "supersede", "expire", "archive", "resolve", "merge", "insight", "relate", "promote_skill", "demote_skill", "instant"]) {
     assert.match(counts.REASONS[code] || code, /[가-힣]/, code);
   }
+});
+
+// The codes come from the server's own lists, so a new one without words fails here.
+test("why a suggestion was made and how a pair was settled have words, and both orders of a pair are one", () => {
+  const go = (file) => fs.readFileSync(path.join(__dirname, "../../internal/memory", file), "utf8");
+  const names = (file, from, each) => { const at = go(file).split(from)[1]; assert.ok(at, `${file}: ${from}`); return [...at.split(/\n\}|\}\n/)[0].matchAll(each)].map((m) => m[1]); };
+  const codes = { merge: names("merge_proposals.go", "mergeReasonCodes = []string{", /"(\w+)"/g), tidy: names("maintenance.go", "maintenanceReasons = []string{", /"(\w+)"/g), doubt: names("maintenance.go", "invalidationReasons  = []string{", /"(\w+)"/g),
+    change: names("maintenance_change.go", "var changeActions = map[string]changeSpec{", /^\t"(\w+)":/gm), pair: names("conflict.go", "var resolutionWinner = map[string]int{", /"(\w+)":/g), signal: ["low_pass_rate"] };
+  assert.deepEqual(Object.values(codes).map((list) => list.length > 0), [true, true, true, true, true, true]);
+  for (const [from, list] of Object.entries(codes)) for (const code of list) {
+    const [{ reason }] = counts.sums([r("conflict_resolved", code, 1)]);
+    assert.match(counts.REASONS[reason] || code, /[가-힣]/, `${from}: ${code}`);
+  }
+  assert.deepEqual(counts.sums([r("conflict_resolved", "first_supersedes_second", 2), r("conflict_resolved", "second_supersedes_first", 3)]).map((x) => x.count), [5]);
 });
 
 test("the period is picked without losing the buttons, and 전체 falls back to a year on an older server", async () => {
@@ -93,10 +109,16 @@ test("a period that began before deletes were counted says since when", async ()
 });
 
 test("when nothing is told apart as automatic, no note explains 자동", async () => {
-  const v = mk(reply([r("memory_expired", "automatic", 6), r("candidate_expired", "automatic", 24)]));
+  const v = mk(reply([r("memory_expired", "automatic", 6), r("candidate_expired", "automatic", 24), r("candidate_approve", "", 3), r("candidate_approve", "automatic", 5), r("candidate_reject", "automatic", 2)]));
   v.draw(); await settle();
   assert.ok(v.rows().includes("기한이 지난 것|30|"), v.rows().join());
-  assert.doesNotMatch(text(v.root), /자동/);
+  assert.deepEqual(v.rows().slice(0, 4), ["검토에서 저장한 것|3|", "자동으로 저장한 것|5|", "버린 것|0|", "자동으로 버린 것|2|"]);
+  assert.doesNotMatch(text(v.root), /자동은|자동 \d/);
+  assert.equal(v.root.querySelectorAll(".st-bar .auto").length, 0);
+  v.answer = reply([r("dreaming_accept", "same_meaning", 2), r("dreaming_accept", "automatic", 6)]); // a row that holds both
+  await v.pick("7일");
+  assert.ok(v.rows().includes("받아들인 것|2|자동 6건")); assert.match(text(v.root), /자동은 Arkism이 스스로 한 일이에요/);
+  assert.ok(!v.rows().some((n) => /^자동으로/.test(n)), "a row of nothing stays away");
 });
 
 test("a refusal replaces the numbers, and signing out forgets them", async () => {

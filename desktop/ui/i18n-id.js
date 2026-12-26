@@ -6466,7 +6466,13 @@
  "검토에서 저장한 것": "Disimpan saat ditinjau",
  "휴지통에서 되돌린 것": "Dipulihkan dari Sampah",
  "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Pengeditan, penghapusan, pemulihan, dan persetujuan skill dihitung setelah server diperbarui.",
- "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Sebelumnya, “Disimpan saat ditinjau” dan “Dibuang” juga memuat yang disimpan atau dibuang otomatis, serta yang Anda minta diingat atau tulis sendiri."
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Sebelumnya, “Disimpan saat ditinjau” dan “Dibuang” juga memuat yang disimpan atau dibuang otomatis, serta yang Anda minta diingat atau tulis sendiri.",
+ "자동으로 저장한 것": "Disimpan otomatis",
+ "자동으로 버린 것": "Dibuang otomatis",
+ "잘 지켜지지 않았어요.": "Sering tidak dipatuhi.",
+ "새로운 내용이에요.": "Ini hal baru.",
+ "있던 기억에 내용을 더해요.": "Menambah memori yang sudah ada.",
+ "한쪽만 맞아요": "Hanya satu yang benar"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

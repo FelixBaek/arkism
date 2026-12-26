@@ -183,7 +183,7 @@ test("결정 tab sums the server's decision counts per kind and reason over the 
   for (let i = 0; i < 4; i++) await flush();
   assert.ok(v.calls.some((c) => c === "/v1/decisions/summary?period=month&days=30"), v.calls.join(" "));
   const rowsText = v.table.querySelectorAll(".v4u-req").map((r) => text(r));
-  assert.deepEqual(rowsText, ["스킬을 휴지통으로이유 없음5", "합치기 제안 넘김same_meaning4", "후보 버림사실과 다름3", "new_kindx1", "고른 스킬을 불러옴라우터가 고른 것1"]);
+  assert.deepEqual(rowsText, ["스킬을 휴지통으로이유 없음5", "합치기 제안 넘김두 기억이 같은 말을 해요. 하나만 있어도 에이전트가 똑같이 알아요.4", "후보 버림사실과 다름3", "new_kindx1", "고른 스킬을 불러옴라우터가 고른 것1"]);
   assert.doesNotMatch(text(v.table), /^결정/); // no title repeating the tab name
   assert.match(v.u.views.usage.sub(), /종류·이유별로/);
   click(v.nodes["#controls"], "7일");

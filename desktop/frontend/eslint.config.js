@@ -17,7 +17,7 @@ module.exports = [
   { files: ["ui/**/*.{js,mjs}"], rules: { "promise/catch-or-return": ["error", { allowThen: true }], "promise/always-return": "off", "promise/param-names": "off" } },
   // Classic <script> files share one page; their CommonJS guard lets node tests load them too.
   { files: ["ui/**/*.js"], languageOptions: { sourceType: "script", globals: { ...app, module: "readonly" } } },
-  { files: ["ui/**/*.mjs", "ui/app.js", "ui/crew.js"], languageOptions: { sourceType: "module", globals: app } },
+  { files: ["ui/**/*.mjs", "ui/app.js", "ui/crew.js", "ui/decision-counts.js"], languageOptions: { sourceType: "module", globals: app } },
   { files: ["ui/**/*.test.js", "ui/testdata/**/*.{js,cjs}", "ui/i18n-extract.js", "tests/*.cjs", "frontend/*.{js,cjs}"], languageOptions: { sourceType: "commonjs", globals: globals.node } },
   { files: ["ui/testdata/preview/*.mjs"], languageOptions: { globals: globals.node } },
   // page.evaluate callbacks run inside the browser page.

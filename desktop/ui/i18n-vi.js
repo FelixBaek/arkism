@@ -6466,7 +6466,13 @@
  "검토에서 저장한 것": "Lưu khi xem xét",
  "휴지통에서 되돌린 것": "Khôi phục từ thùng rác",
  "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Việc sửa, xóa, khôi phục và duyệt kỹ năng được đếm sau khi máy chủ được cập nhật.",
- "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Trước đó, “Lưu khi xem xét” và “Đã bỏ” gồm cả phần tự động lưu hoặc bỏ, và phần bạn bảo ghi nhớ hoặc tự viết."
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Trước đó, “Lưu khi xem xét” và “Đã bỏ” gồm cả phần tự động lưu hoặc bỏ, và phần bạn bảo ghi nhớ hoặc tự viết.",
+ "자동으로 저장한 것": "Tự động lưu",
+ "자동으로 버린 것": "Tự động bỏ",
+ "잘 지켜지지 않았어요.": "Thường không được làm theo.",
+ "새로운 내용이에요.": "Đây là nội dung mới.",
+ "있던 기억에 내용을 더해요.": "Bổ sung cho một ký ức đã có.",
+ "한쪽만 맞아요": "Chỉ một bên đúng"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

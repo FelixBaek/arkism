@@ -6466,7 +6466,13 @@
  "검토에서 저장한 것": "Enregistrés après vérification",
  "휴지통에서 되돌린 것": "Restaurées depuis la corbeille",
  "수정, 지움, 되돌림, 스킬 승인은 서버를 업데이트한 뒤부터 세요.": "Les modifications, suppressions, restaurations et approbations de compétences sont comptées une fois le serveur mis à jour.",
- "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Avant, « Enregistrés après vérification » et « Écartés » contiennent aussi ce qui a été enregistré ou écarté automatiquement, et ce que vous avez demandé de retenir ou écrit vous-même."
+ "그 전에는 자동으로 저장하거나 버린 것, 말하거나 직접 적어 저장한 것도 ‘검토에서 저장한 것’과 ‘버린 것’에 함께 들어 있어요.": "Avant, « Enregistrés après vérification » et « Écartés » contiennent aussi ce qui a été enregistré ou écarté automatiquement, et ce que vous avez demandé de retenir ou écrit vous-même.",
+ "자동으로 저장한 것": "Enregistrés automatiquement",
+ "자동으로 버린 것": "Écartés automatiquement",
+ "잘 지켜지지 않았어요.": "Souvent, elle n’a pas été suivie.",
+ "새로운 내용이에요.": "C’est nouveau.",
+ "있던 기억에 내용을 더해요.": "Complète un souvenir déjà présent.",
+ "한쪽만 맞아요": "Un seul est juste"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
