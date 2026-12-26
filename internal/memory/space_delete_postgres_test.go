@@ -8,6 +8,19 @@ import (
 	"time"
 )
 
+// finishWithLease ends a job the way an older server left an upload: done, with its lease still running.
+func finishWithLease(t *testing.T, p *Postgres, job Record) {
+	t.Helper()
+	job, err := p.Get(testCtx, colJobs, job.Scope, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Status, job.Revision = JobStatusDone, job.Revision+1
+	if err := p.Replace(testCtx, colJobs, job, job.Revision-1); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Deleting a space empties every table of it (records of every sub-scope,
 // graph, traces), gives back its share of a stored file another space still
 // uses, and leaves the other space alone.
@@ -50,9 +63,7 @@ func TestPostgresSpaceDeleteRemovesEveryRow(t *testing.T) {
 	if _, err := p.Get(testCtx, colMemories, scopeA, mem.ID); err != nil {
 		t.Fatalf("a refused delete removed a memory: %v", err)
 	}
-	if _, err := p.q().Exec(testCtx, `UPDATE memory_records SET lease_until=NULL WHERE collection=$1 AND id=$2`, colJobs, lease.ID); err != nil {
-		t.Fatal(err)
-	}
+	finishWithLease(t, p, lease)
 
 	report, err := f.svc.DeleteSpace(testCtx, f.human, scopeA, scopeA.ProjectID)
 	if err != nil || report.Attachments < 1 || report.Deleted[colMemories] < 1 || report.Deleted[colWikiPages] < 1 || report.Deleted["entities"] < 2 || report.Deleted["relations"] < 1 {
@@ -73,6 +84,27 @@ func TestPostgresSpaceDeleteRemovesEveryRow(t *testing.T) {
 	}
 	if err = p.q().QueryRow(testCtx, `SELECT count(*) FROM entities WHERE project_id=$1 AND external_id='c'`, scopeB.ProjectID).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("the other space lost its graph: %d %v", left, err)
+	}
+}
+
+// A space can go as soon as its last upload was read, or failed to be read.
+func TestPostgresSpaceDeleteRightAfterAnUpload(t *testing.T) {
+	f, _ := wikiFixture(t, extractAnswer(extractRuleClaim))
+	p := isolatedPostgres(t)
+	f.svc.Repo = p
+	read := extractUpload(t, f, "선택 상태에는 주황 강조선을 쓰지 않는다.")
+	unread, err := f.svc.ExtractFileMemories(testCtx, f.human, FileMemoriesInput{Scope: scopeA, Filename: "notes.txt", ContentBase64: "7J2Y6rKs"})
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("upload without a model = %+v %v", unread, err)
+	}
+	for id, status := range map[string]string{read.JobID: JobStatusDone, unread.JobID: JobStatusFailed} {
+		job, err := p.Get(testCtx, colJobs, scopeA, id)
+		if err != nil || job.Status != status || job.LeaseToken != "" || !job.LeaseUntil.IsZero() {
+			t.Fatalf("job = %s, lease %q until %s, %v; want %s without a lease", job.Status, job.LeaseToken, job.LeaseUntil, err, status)
+		}
+	}
+	if report, err := f.svc.DeleteSpace(testCtx, f.human, scopeA, scopeA.ProjectID); err != nil || report.Deleted[colJobs] < 2 {
+		t.Fatalf("delete %+v %v", report, err)
 	}
 }
 

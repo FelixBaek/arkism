@@ -174,9 +174,7 @@ func TestPostgresSpaceRenameOnTheMaintenanceConnection(t *testing.T) {
 	if report, err := command.MoveSpace(testCtx, e.project, renamed, true); !errors.Is(err, ErrConflict) || errors.Is(err, ErrHandleTaken) || report.Executed {
 		t.Fatalf("rename with a running job = %+v %v", report, err)
 	}
-	if _, err := e.admin.q().Exec(testCtx, `DELETE FROM memory_records WHERE id=$1`, job.ID); err != nil {
-		t.Fatal(err)
-	}
+	finishWithLease(t, e.admin, job)
 	report, err := command.MoveSpace(testCtx, e.project, renamed, true)
 	if err != nil || !report.Executed || report.Records[colMemories] != 1 {
 		t.Fatalf("rename = %+v %v", report, err)

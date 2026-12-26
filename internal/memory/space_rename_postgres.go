@@ -183,7 +183,7 @@ func (p *Postgres) checkOnlineRename(ctx context.Context, space Scope, records m
 	return nil
 }
 
-// checkSpaceRename refuses a name in use and a source with a leased job.
+// checkSpaceRename refuses a name in use and a source with a running job.
 func (p *Postgres) checkSpaceRename(ctx context.Context, from, to Scope) error {
 	free, err := p.spaceNameFree(ctx, from, to, true)
 	if err != nil {
@@ -192,13 +192,13 @@ func (p *Postgres) checkSpaceRename(ctx context.Context, from, to Scope) error {
 	if !free {
 		return ErrHandleTaken
 	}
-	var leased bool
-	err = p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND lease_until > now())`,
-		colJobs, from.WorkspaceID, from.ProjectID).Scan(&leased)
+	var busy bool
+	err = p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND status=$4 AND lease_until > now())`,
+		colJobs, from.WorkspaceID, from.ProjectID, JobStatusRunning).Scan(&busy)
 	if err != nil {
 		return pgErr(err)
 	}
-	if leased {
+	if busy {
 		return ErrConflict
 	}
 	return nil
