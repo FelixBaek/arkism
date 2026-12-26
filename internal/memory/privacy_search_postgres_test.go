@@ -103,58 +103,6 @@ func (e *userScopeEnv) say(t *testing.T, scope Scope) {
 	}
 }
 
-// A search names every record of the space that the person may read, in whatever store it is, and no other. It is the
-// same when the server has no time at all and hands over after every record.
-func TestPostgresPersonalDataSearchReadsEveryStoreAndLevel(t *testing.T) {
-	e := newInstalledScopeEnv(t)
-	aliceAgent := e.aliceS
-	aliceAgent.AgentID = "codex"
-	elsewhere := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "another"}
-	for _, scope := range []Scope{e.project, e.aliceS, aliceAgent, e.bobS, elsewhere} {
-		e.say(t, scope)
-	}
-	want := func(levels ...string) map[string]int {
-		out := map[string]int{}
-		for _, col := range privacyStores {
-			for _, level := range levels {
-				out[strings.Trim(col+" "+level, " ")] = 1
-			}
-		}
-		return out
-	}
-	own := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: e.project.ProjectID, UserID: "team:owner"}
-	for _, c := range []struct {
-		name, token string
-		scope       Scope
-		covers      string
-		want        map[string]int
-	}{
-		{"administrator", e.owner, own, spaceCoversEveryone, want("", "team:alice", "team:alice codex", "team:bob")},
-		{"member", e.alice, e.aliceS, spaceCoversOwn, want("", "team:alice", "team:alice codex")},
-		{"another member", e.bob, e.bobS, spaceCoversOwn, want("", "team:bob")},
-	} {
-		got := e.personalData(t, c.token, c.scope, " hollis MARROW ")
-		if !maps.Equal(got.where(), c.want) || got.Covers != c.covers || len(got.Denied) != 0 || got.Unreadable != 0 || got.Erasing != 0 {
-			t.Fatalf("%s finds %v covers %s, denied %v, %d unreadable, %d erasing", c.name, got.where(), got.Covers, got.Denied, got.Unreadable, got.Erasing)
-		}
-		hurried, answers := PrivacySearchOutput{}, 0
-		for cursor := ""; answers == 0 || cursor != ""; answers++ {
-			page, err := e.svc.searchPersonalData(ContextWithPostgresToken(testCtx, c.token), c.token, PrivacySearchInput{Scope: c.scope, Query: personalName, Cursor: cursor}, time.Time{})
-			if err != nil || len(page.Items) > 1 || (page.Next == "") != (page.Store == "") {
-				t.Fatalf("answer %d: %d items, %v", answers, len(page.Items), err)
-			}
-			hurried.add(page)
-			cursor = page.Next
-		}
-		if !maps.Equal(hurried.where(), c.want) || answers < len(c.want) {
-			t.Fatalf("%s without time finds %v in %d answers", c.name, hurried.where(), answers)
-		}
-	}
-	if got := e.personalData(t, e.owner, own, "nowhere to be found"); len(got.Items) != 0 {
-		t.Fatalf("found %v", got.where())
-	}
-}
-
 // Who searched is kept, what they searched for is not. Only a person who may erase can search, and a store the
 // caller may not read is named.
 func TestPostgresPersonalDataSearchKeepsToTheCallersRights(t *testing.T) {

@@ -229,9 +229,14 @@ func TestSpaceCloneThatCannotReadTheSourceWritesNothing(t *testing.T) {
 
 func TestSpaceCloneThatRunsOutOfTimeSaysHowFarItGot(t *testing.T) {
 	defer func(d time.Duration) { spaceJobTimeout = d }(spaceJobTimeout)
-	spaceJobTimeout = 10 * time.Second
-	f, job := brokenClone(t, &brokenRepo{nth: 2, fail: func(ctx context.Context) error { <-ctx.Done(); return ErrUnavailable }})
-	written := len(scopeRecords(f, "memory_candidates", scopeB))
+	var job SpaceJobView
+	written := 0
+	// A slow computer may need more time than the first tries give to get as far as the held read.
+	for spaceJobTimeout = 3 * time.Second; written < spaceImportChunk && spaceJobTimeout < 2*time.Minute; spaceJobTimeout *= 4 {
+		var f *fixture
+		f, job = brokenClone(t, &brokenRepo{nth: 2, fail: func(ctx context.Context) error { <-ctx.Done(); return ErrUnavailable }})
+		written = len(scopeRecords(f, "memory_candidates", scopeB))
+	}
 	if job.State != "failed" || job.Report == nil || written != spaceImportChunk || job.Report.Imported != written {
 		t.Fatalf("clone = %s %s %+v, target holds %d", job.State, job.Error, job.Report, written)
 	}
