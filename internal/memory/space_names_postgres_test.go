@@ -250,7 +250,7 @@ func TestPostgresSpaceRenameKeepsWhatIsBoundToTheName(t *testing.T) {
 // boundSpace is a space with one of each thing that is bound to its name.
 type boundSpace struct {
 	conversation, raw, hook string
-	session                 UsageSession
+	deleted, counted        UsageSession
 	doc                     SpaceBundleDocument
 	kept, erased, unsourced Record
 }
@@ -265,8 +265,8 @@ func newBoundSpace(t *testing.T, e *userScopeEnv) boundSpace {
 		}
 	}
 	b := boundSpace{conversation: ContentHash("conversation"), raw: `{"role":"user","content":"keep the quokka log"}` + "\n",
-		session: UsageSession{Agent: "codex", Device: "test", SessionID: "deleted", StartedAt: now.Add(-time.Hour), EndedAt: now},
-		doc:     SpaceBundleDocument{ID: "doc-1", Ref: "file:rules.txt", Label: "rules.txt", Chunks: []SpaceDocumentChunk{{Locator: "p1", Text: "The quokka rules, page one."}}}}
+		deleted: usageReport("deleted", 1), counted: usageReport("counted", 1),
+		doc: SpaceBundleDocument{ID: "doc-1", Ref: "file:rules.txt", Label: "rules.txt", Chunks: []SpaceDocumentChunk{{Locator: "p1", Text: "The quokka rules, page one."}}}}
 	chunk, err := e.svc.UploadSessionArchiveChunk(ctx, e.owner, b.chunk(own))
 	must(err)
 	_, err = e.svc.CommitSessionArchive(ctx, e.owner, SessionArchiveCommitInput{Scope: own, ID: b.conversation, SessionID: "kept", Device: "test", Origin: "codex", Format: "jsonl", ObservedAt: now, SHA256: ContentHash(b.raw), Chunks: []string{chunk.ID}})
@@ -277,9 +277,9 @@ func newBoundSpace(t *testing.T, e *userScopeEnv) boundSpace {
 	grant, err := e.svc.sealGrant(e.project, "testdocs", connectorGrant{Access: "acc-1"})
 	must(err)
 	must(e.admin.Insert(testCtx, colConnectors, Record{ID: connectorID("testdocs"), Scope: e.project, Kind: connectorKind, Status: statusActive, Revision: 1, Connector: &Connector{Provider: "testdocs", Owner: "team:owner", SealedToken: grant}}))
-	_, err = e.svc.RecordUsageSessions(ctx, e.owner, UsageSessionsInput{Scope: own, Items: []UsageSession{b.session}})
+	_, err = e.svc.RecordUsageSessions(ctx, e.owner, UsageSessionsInput{Scope: own, Items: []UsageSession{b.deleted, b.counted}})
 	must(err)
-	_, err = e.svc.DeleteSessions(ctx, e.owner, SessionDeleteInput{Scope: own, IDs: []string{usageSessionID(b.session)}})
+	_, err = e.svc.DeleteSessions(ctx, e.owner, SessionDeleteInput{Scope: own, IDs: []string{usageSessionID(own, b.deleted)}})
 	must(err)
 	_, err = e.svc.restoreSpaceDocument(ctx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, b.doc, "")
 	must(err)
@@ -322,8 +322,8 @@ func (b boundSpace) check(t *testing.T, e *userScopeEnv, space Scope, worker str
 	if g, err := e.svc.openGrant(space, "testdocs", connector.Connector.SealedToken); err != nil || g.Access != "acc-1" {
 		t.Fatalf("connector sign-in: %v", err)
 	}
-	if saved, err := e.svc.RecordUsageSessions(ctx, e.owner, UsageSessionsInput{Scope: own, Items: []UsageSession{b.session}}); err != nil || saved["saved"] != 0 {
-		t.Fatalf("a deleted session came back: %v %v", saved, err)
+	if saved, err := e.svc.RecordUsageSessions(ctx, e.owner, UsageSessionsInput{Scope: own, Items: []UsageSession{b.deleted, b.counted}}); err != nil || saved["saved"] != 1 || len(e.levelRows(t, colUsageSessions, space)[own]) != 1 {
+		t.Fatalf("a deleted session came back, or another is counted twice: %v %v", saved, err)
 	}
 	if got, err := e.svc.restoreSpaceDocument(ctx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, b.doc, ""); err != nil || got != docRestoreMerged {
 		t.Fatalf("the same document again = %s %v", got, err)

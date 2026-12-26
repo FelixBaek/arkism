@@ -123,7 +123,7 @@ func (m *spaceRenamer) scopeHashID(id string) string {
 // renamePayloads are the collections whose rows are read in full to plan a rename: their ids come from more than the
 // scope, or they are in sealedForScope.
 var renamePayloads = map[string]bool{colWikiPages: true, colWikiLinks: true, colArtifacts: true, colJobs: true, colMemoryRelations: true, colSkillTrials: true,
-	colSessionArchiveChunks: true, colWebhooks: true, colConnectors: true}
+	colSessionArchiveChunks: true, colWebhooks: true, colConnectors: true, colUsageSessions: true}
 
 // renameOrder puts a collection after those whose ids its own are hashed from.
 func renameOrder(collections []string) []string {
@@ -183,12 +183,8 @@ func (m *spaceRenamer) plan(col string, r Record) {
 // id gives the ids of other rows that such a hash takes.
 func derivedIDs(col string, r Record, s Scope, id func(string) string) []string {
 	switch {
-	case col == colWikiPages && r.Wiki != nil && r.Wiki.Page != nil:
-		return []string{wikiPageID(s, r.Wiki.Page.Slug)}
-	case col == colWikiPages && r.Wiki != nil && r.Wiki.Folder != nil:
-		return []string{wikiFolderID(s, r.Wiki.Folder.Path)}
-	case col == colWikiLinks && r.Wiki != nil && r.Wiki.Link != nil:
-		return []string{wikiLinkID(s, id(r.Wiki.Link.FromID), id(r.Wiki.Link.ToID))}
+	case (col == colWikiPages || col == colWikiLinks) && r.Wiki != nil:
+		return derivedWikiIDs(r, s, id)
 	case col == colArtifacts && r.Target != nil && r.Artifact != nil:
 		return []string{artifactID(s, r.Target.ID, r.Artifact.Digest)}
 	case col == colMemoryRelations && isCausal(r):
@@ -197,8 +193,22 @@ func derivedIDs(col string, r Record, s Scope, id func(string) string) []string 
 		return []string{sessionArchiveChunkID(s, r.SessionArchive.ParentID, r.ContentHash)}
 	case col == colSkillTrials:
 		return []string{skillCanaryPointerID(s, r.SkillID)}
+	case col == colUsageSessions && r.UsageSession != nil:
+		return []string{usageSessionID(s, *r.UsageSession)}
 	case col == colJobs:
 		return derivedJobIDs(r, s, id)
+	}
+	return nil
+}
+
+func derivedWikiIDs(r Record, s Scope, id func(string) string) []string {
+	switch w := r.Wiki; {
+	case w.Page != nil:
+		return []string{wikiPageID(s, w.Page.Slug)}
+	case w.Folder != nil:
+		return []string{wikiFolderID(s, w.Folder.Path)}
+	case w.Link != nil:
+		return []string{wikiLinkID(s, id(w.Link.FromID), id(w.Link.ToID))}
 	}
 	return nil
 }

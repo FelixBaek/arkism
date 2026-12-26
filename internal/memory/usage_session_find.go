@@ -121,7 +121,7 @@ func (s *Service) usageRowForArchive(ctx context.Context, scope Scope, archiveID
 		return nil
 	}
 	a := h.SessionArchive
-	r, err := s.Repo.Get(ctx, colUsageSessions, scope, usageSessionID(UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID}))
+	r, err := s.usageSessionRow(ctx, scope, UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID})
 	if err != nil || r.UsageSession == nil || r.PrivacyQuarantined || r.ContentErased {
 		return nil
 	}

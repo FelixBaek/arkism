@@ -15213,7 +15213,7 @@
           "Management"
         ],
         "x-go-contract": true},
-      "post": {"summary": "The host collector reports count-only usage rows per agent session (write:routing_calls)", "description": "Body {scope, items[≤200]{agent, device, session_id, title?, project?, started_at, ended_at, messages, active_seconds, days{date:{model:{input, output, cache_read, cache_write, requests, cost_usd?}}}, hours[168]?, tools{}, skills{}}}. Upserts by device+agent+session_id. No prompt or output.", "responses": {"200": {"description": "{saved}"}, "400": {"description": "invalid_request"},
+      "post": {"summary": "The host collector reports count-only usage rows per agent session (write:routing_calls)", "description": "Body {scope, items[≤200]{agent, device, session_id, title?, project?, started_at, ended_at, messages, active_seconds, days{date:{model:{input, output, cache_read, cache_write, requests, cost_usd?}}}, hours[168]?, tools{}, skills{}}}. Upserts by device+agent+session_id in the given scope; another scope counts the same session on its own. When a session changed at the same time, the others are saved and the answer is 409: send the batch again. No prompt or output.", "responses": {"200": {"description": "{saved}"}, "400": {"description": "invalid_request"}, "409": {"description": "revision_conflict"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
