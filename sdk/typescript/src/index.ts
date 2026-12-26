@@ -942,7 +942,7 @@ export interface ClientOptions {
   fetch?: typeof fetch;
   /** Retry on 429 and 503 (on by default, see RetryOptions). */
   retry?: RetryOptions;
-  /** Longest wait for one whole answer (default 60000 ms, longer than the server works on any call; 0 waits without a limit). Then the call fails with ArkismError status 0. */
+  /** Longest wait for one whole answer, sending the request included; then the call fails with ArkismError status 0. By default longer than the server may take: 60000 ms, 610000 ms to rename, import or download a space, and for a body over 240 KB 15 s and 1 s for every 16 KB more. 0 waits without a limit. */
   timeoutMs?: number;
 }
 
@@ -1027,6 +1027,16 @@ function cleanToken(token?: string): string | undefined {
   return text;
 }
 
+const SPACE_ROUTES = /^\/v1\/spaces\/(exports\/[^\/]+\/download|[^\/]+\/[^\/]+\/(rename|import))$/;
+
+/** Longer than the server may take for a call: its work, and the time a large body may need to arrive. */
+function longestWaitMs(path: string, body?: string | FormData): number {
+  let bytes = typeof body === "string" ? new Blob([body]).size : 0;
+  if (typeof body === "object") body.forEach((part) => { bytes += typeof part === "string" ? new Blob([part]).size : part.size; });
+  const upload = bytes > 245760 ? 15 + Math.ceil(bytes / 16384) : 0;
+  return ((SPACE_ROUTES.test(path) ? 610 : 60) + upload) * 1000;
+}
+
 type Query = { [key: string]: string | number | boolean | undefined | null | Array<string | number | boolean> };
 
 /** A multipart body with the parts in the declared order (the server may require it); a part marked json is sent as JSON text. */
@@ -1065,17 +1075,18 @@ export class ArkismClient {
     const form = typeof FormData !== "undefined" && body instanceof FormData; // fetch sets the boundary
     if (body !== undefined && !form) headers["Content-Type"] = "application/json";
     const init = { method, headers, body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body) };
+    const ms = this.opts.timeoutMs ?? longestWaitMs(path, init.body);
     const retry = this.opts.retry ?? {};
     const retries = Math.max(0, retry.retries ?? 2);
     const maxDelay = Math.max(0, retry.maxDelayMs ?? 30000);
     const sleep = retry.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-    let res = await this.send(url, init);
+    let res = await this.send(url, init, ms);
     // GET, PUT, DELETE and the like repeat safely, and so do reads sent as POST; other POST and PATCH only when Retry-After says the request was turned away.
     const safe = retry.retryUnsafe || !["POST", "PATCH"].includes(method.toUpperCase()) || READ_ONLY_POSTS.includes(path);
     for (let attempt = 0; attempt < retries && (res.status === 429 || res.status === 503) && (safe || res.headers.has("Retry-After")); attempt++) {
       const wait = retryAfterMs(res.headers.get("Retry-After")) ?? (retry.baseDelayMs ?? 500) * 2 ** attempt;
       await sleep(Math.min(wait, maxDelay));
-      res = await this.send(url, init);
+      res = await this.send(url, init, ms);
     }
     const text = res.text;
     let parsed: unknown = text;
@@ -1098,8 +1109,7 @@ export class ArkismClient {
   }
 
   /** One HTTP exchange, body included; no answer becomes ArkismError status 0. */
-  private async send(url: URL, init: RequestInit): Promise<{ status: number; headers: Headers; text: string }> {
-    const ms = this.opts.timeoutMs ?? 60000;
+  private async send(url: URL, init: RequestInit, ms: number): Promise<{ status: number; headers: Headers; text: string }> {
     const signal = ms > 0 ? AbortSignal.timeout(ms) : undefined;
     try {
       const res = await (this.opts.fetch ?? fetch)(url, { ...init, signal });

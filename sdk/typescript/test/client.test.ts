@@ -97,7 +97,18 @@ test("waits longer than the server works unless told otherwise", async (t) => {
     await client.reflect(scope, "why?");
     await client.request("GET", "/v1/ping");
   }
-  assert.deepEqual(waits, [60000, 60000, 5000, 5000]); // the server works up to 45 s on any call; 0 sets no limit
+  assert.deepEqual(waits.splice(0), [60000, 60000, 5000, 5000]); // the server works up to 45 s on a call; 0 sets no limit
+  const client = new ArkismClient({ baseUrl: "http://x", fetch: async () => new Response("{}") });
+  const form = new FormData();
+  form.append("metadata", "{}");
+  form.append("file", new Blob(["가".repeat(1 << 20)])); // 3 MB
+  await client.request("POST", "/v1/files/memories", undefined, { data: "가".repeat(1 << 20) });
+  await client.request("POST", "/v1/files/memories/batch", undefined, form);
+  await client.request("POST", "/v1/spaces/w/p/rename", undefined, {});
+  await client.request("POST", "/v1/spaces/w/p/import", undefined, {});
+  await client.request("GET", "/v1/spaces/exports/j1/download");
+  // A whole space has 10 minutes, and a body may come at 16 KB a second: 3 MB takes 192 s.
+  assert.deepEqual(waits, [268000, 268000, 610000, 610000, 610000]);
 });
 
 test("retryAfterMs reads seconds and HTTP dates", () => {

@@ -32,9 +32,22 @@ class GenerateSDKTest(unittest.TestCase):
         work = int(re.search(r"func Handler\(.*handler\(s, (\d+)\*time\.Second\)", handler)[1])
         write = int(re.search(r"WriteTimeout:\s*(\d+) \* time\.Second", daemon)[1])
         self.assertEqual(generate_sdk.SERVER_TIMEOUT_S, max(work, write))
-        ts, py = generate_sdk.render(json.loads(generate_sdk.SPEC.read_text(encoding="utf-8")))
-        self.assertIn(f"timeoutMs ?? {generate_sdk.CLIENT_TIMEOUT_S}000;", ts)
-        self.assertIn(f"timeout={generate_sdk.CLIENT_TIMEOUT_S}, ", py)
+        upload = (generate_sdk.ROOT / "internal/memory/http_upload.go").read_text(encoding="utf-8")
+        self.assertEqual(generate_sdk.UPLOAD_IDLE_S, int(re.search(r"uploadIdle = (\d+) \* time\.Second", upload)[1]))
+        self.assertEqual(generate_sdk.UPLOAD_RATE, int(re.search(r"uploadRate = (\d+) << 10", upload)[1]) << 10)
+        spaces = (generate_sdk.ROOT / "internal/memory/spaces.go").read_text(encoding="utf-8")
+        self.assertEqual(generate_sdk.SPACE_TIMEOUT_S, 60 * int(re.search(r"spaceJobTimeout\s+= (\d+) \* time\.Minute", spaces)[1]))
+        transfers = (generate_sdk.ROOT / "internal/memory/http_core_spaces.go").read_text(encoding="utf-8")
+        cases = re.search(r"func longSpaceTransfer\(.*?\n}\n", transfers, re.S)[0]
+        routes = set(re.findall(r'"(?:GET|POST) (/v1/[^"]+)"', cases))
+        self.assertEqual(len(routes), 3)
+        spec = json.loads(generate_sdk.SPEC.read_text(encoding="utf-8"))
+        self.assertEqual(routes, {p for p in spec["paths"] if re.match(generate_sdk.SPACE_ROUTES, p)})
+        ts, py = generate_sdk.render(spec)
+        work, space = generate_sdk.SERVER_TIMEOUT_S + 10, generate_sdk.SPACE_TIMEOUT_S + 10
+        self.assertIn(f"((SPACE_ROUTES.test(path) ? {space} : {work}) + upload) * 1000;", ts)
+        self.assertIn(f"return ({space} if _SPACE_ROUTES.match(path) else {work}) + upload", py)
+        self.assertNotRegex(ts + py, r"@[A-Z_]+@")
 
     def test_composed_schemas_preserve_known_siblings(self):
         t = generate_sdk.ts_type
