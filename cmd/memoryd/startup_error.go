@@ -108,6 +108,9 @@ func failureReason(err error) string {
 	// Windows reports a taken port with a number that is not syscall.EADDRINUSE; the failed call says enough.
 	var listen *net.OpError
 	if errors.As(err, &listen) && listen.Op == "listen" {
+		if errors.Is(err, syscall.Errno(10013)) { // Hyper-V, WSL and Docker reserve ranges of ports
+			return "Windows does not allow this port: it is reserved, or another program holds it"
+		}
 		return "it is in use by another program or is not an address of this computer"
 	}
 	return ""

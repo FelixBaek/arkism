@@ -116,6 +116,7 @@ func TestDaemonFailureSaysWhyANetworkStepFailed(t *testing.T) {
 		want string
 	}{
 		{taken, "in use"}, {onWindows("listen", 10048), "in use"}, {onWindows("listen", 10049), "not an address of this computer"},
+		{onWindows("listen", 10013), "it is reserved, or another program holds it"},
 		{refused, "nothing accepts connections there"}, {onWindows("dial", 10061), "nothing accepts connections there"},
 	} {
 		if got := daemonFailureMessage(during("the listen address", c.err, "-listen")); !strings.Contains(got, c.want) || strings.Contains(got, address) {
