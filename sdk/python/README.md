@@ -21,7 +21,7 @@ client = ArkismClient("http://127.0.0.1:8091", token=os.environ.get("ARKISM_TOKE
 scope = {"workspace_id": "default", "project_id": "default"}  # the space of a new install
 
 lines = client.recall_text(scope, "what did we decide about the cache?")
-client.remember(scope, "The cache keeps entries for one hour.")
+client.remember(scope, "The cache keeps entries for one hour.")  # a candidate; pass user_request=True only when the user told you to remember it
 ```
 
 Recall stays empty right after `remember`: a new memory is a candidate, and it is only used

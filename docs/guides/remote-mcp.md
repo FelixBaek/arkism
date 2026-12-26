@@ -141,7 +141,7 @@ client without one (`token_endpoint_auth_method` `none`); PKCE protects its sign
 Nothing is connected without your answer. Each approval is its own grant, limited to one space:
 
 - **Read only**: recall and search memories, digests, the wiki, documents, skills and work checkpoints.
-- **Read and write**: adds remembering (what you tell the assistant to remember is saved at once; what it notices itself becomes a candidate that the AI review activates or holds for you), proposals (directives,
+- **Read and write**: adds remembering (what you tell the assistant to remember is saved at once, except what looks like a password or key and standing rules, which wait for you; what it notices itself becomes a candidate that the AI review activates or holds for you), proposals (directives,
   mental models, edits, invalidations, changes), saving work checkpoints and recording skill use.
 
 Workflows, extension tools, code tools and tools that act on this machine are never offered. Uploading

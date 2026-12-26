@@ -218,7 +218,9 @@ export function rememberMessage(result: unknown): string {
   switch (item.status) {
     case "accepted": return "Saved; the memory is active.";
     case "candidate": return "Saved as a candidate; it is used once the review activates it.";
-    case "merged": return `Nothing new was saved: Arkism already has it (${item.reason || "duplicate"}).`;
+    case "merged": return item.reason?.startsWith("review_required")
+      ? `Nothing new was saved: it already waits for a person (${item.reason}).`
+      : `Nothing new was saved: Arkism already has it (${item.reason || "duplicate"}).`;
     default: return `Not saved: Arkism refused it (${item.reason || item.status || "no outcome in the answer"}).`;
   }
 }
@@ -229,6 +231,8 @@ export interface RememberOptions {
   subject?: string;
   reason?: string;
   basis?: "explicit_user" | "assistant_result" | "inferred";
+  /** true only when the user told you to remember this: it is then saved at once, in the user's name. */
+  userRequest?: boolean;
   origin?: string;
   sessionId?: string;
 }
@@ -360,13 +364,13 @@ export class ArkismClient {
     return this.request("POST", "/v1/search", undefined, { ...options, scope, query });
   }
 
-  /** Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk. The answer is 200 even when the claim was refused: read items[0].status, or use rememberText. */
+  /** Remember: send one memory (POST /v1/capture). With userRequest (the user told you to remember it) it is an order, explicit_remember in the user's own name, and active at once unless the server holds it for a person (a password or key, for example). Without it it is a candidate that Arkism's AI review activates, or holds for a person. The answer is 200 even when the claim was refused: read items[0].status, or use rememberText. */
   remember(scope: Scope, text: string, options: RememberOptions = {}): Promise<unknown> {
-    const event = { id: "sdk:" + globalThis.crypto.randomUUID(), type: "explicit_remember", origin_product: options.origin ?? "sdk",
+    const event = { id: "sdk:" + globalThis.crypto.randomUUID(), type: options.userRequest ? "explicit_remember" : "turn_completed", origin_product: options.origin ?? "sdk",
       occurred_at: new Date().toISOString(), ...(options.sessionId ? { session_id: options.sessionId } : {}) };
-    const claim = { subject: options.subject ?? "memory", text, kind: options.kind ?? "semantic", basis: options.basis ?? "inferred",
-      reason: options.reason ?? "Saved through the client library; a person reviews it." };
-    const generator = { model: "client-library", prompt_version: "sdk-remember-v1", pipeline_version: "sdk-v1" };
+    const claim = { subject: options.subject ?? "memory", text, kind: options.kind ?? "semantic", basis: options.userRequest ? "explicit_user" : options.basis ?? "inferred",
+      reason: options.reason ?? (options.userRequest ? "The user asked to remember it (client library)." : "Saved through the client library, without an order from the user.") };
+    const generator = { model: "client-library", prompt_version: "sdk-remember-v1", pipeline_version: "sdk-v2" };
     return this.request("POST", "/v1/capture", undefined, { scope, event, claims: [claim], generator });
   }
 
@@ -503,6 +507,8 @@ def remember_message(result):
         return "Saved; the memory is active."
     if status == "candidate":
         return "Saved as a candidate; it is used once the review activates it."
+    if status == "merged" and (reason or "").startswith("review_required"):
+        return "Nothing new was saved: it already waits for a person (%s)." % reason
     if status == "merged":
         return "Nothing new was saved: Arkism already has it (%s)." % (reason or "duplicate")
     return "Not saved: Arkism refused it (%s)." % (reason or status or "no outcome in the answer")
@@ -635,16 +641,21 @@ class BaseClient:
         """Recall: the scope's memories that answer query (POST /v1/search); options are the other search fields."""
         return self.request("POST", "/v1/search", None, {**options, "scope": scope, "query": query})
 
-    def remember(self, scope, text, kind="semantic", subject="memory", reason="Saved through the client library; a person reviews it.",
-                 basis="inferred", origin="sdk", session_id=None):
-        """Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk.
+    def remember(self, scope, text, kind="semantic", subject="memory", reason=None, basis="inferred", origin="sdk",
+                 session_id=None, user_request=False):
+        """Remember: send one memory (POST /v1/capture). With user_request (the user told you to remember it) it is an order,
+        explicit_remember in the user's own name, and active at once unless the server holds it for a person (a password or
+        key, for example). Without it it is a candidate that Arkism's AI review activates, or holds for a person.
         The answer is 200 even when the claim was refused: read items[0]["status"], or use remember_text."""
-        event = {"id": "sdk:" + str(uuid.uuid4()), "type": "explicit_remember", "origin_product": origin,
+        if user_request:
+            basis, reason = "explicit_user", reason or "The user asked to remember it (client library)."
+        reason = reason or "Saved through the client library, without an order from the user."
+        event = {"id": "sdk:" + str(uuid.uuid4()), "type": "explicit_remember" if user_request else "turn_completed", "origin_product": origin,
                  "occurred_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")}
         if session_id:
             event["session_id"] = session_id
         claim = {"subject": subject, "text": text, "kind": kind, "basis": basis, "reason": reason}
-        generator = {"model": "client-library", "prompt_version": "sdk-remember-v1", "pipeline_version": "sdk-v1"}
+        generator = {"model": "client-library", "prompt_version": "sdk-remember-v1", "pipeline_version": "sdk-v2"}
         return self.request("POST", "/v1/capture", None, {"scope": scope, "event": event, "claims": [claim], "generator": generator})
 
     def remember_text(self, scope, text, **options):

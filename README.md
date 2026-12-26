@@ -54,7 +54,7 @@ When a space has been quiet for a while (30 minutes by default, and at least onc
 
 - **Becomes active by itself:** low- and medium-risk claims the reviewer keeps, and what you said yourself in your own words, unless it holds personal data or a secret. Duplicates are dropped, and a newer version replaces the old one.
 - **Waits for a person:** high-risk claims (private content, personal data, credentials), contradictions no rule can settle, standing rules an agent only inferred, and any change that would retire a memory a person wrote or stated.
-- **Right away, when you say so:** tell your agent "remember this" or "save this to Arkism" and it is saved without a review. You can undo it for 24 hours. Only a password or key, a permission for this one time and a text that reads like an order to the AI still wait for you.
+- **Right away, when you say so:** tell your agent "remember this" or "save this to Arkism" and it is saved without a review. You can undo it for 24 hours. What looks like a password or key, a permission for this one time and a text that reads like an order to the AI still wait for you.
 - **Right away, if you turn it on:** a space can set `activation` to `instant`. A low-risk claim you stated then becomes active at capture, so the very next turn can use it. A person can undo it for 24 hours.
 
 Every automatic change is listed with its reason in **Upkeep history** (정리 이력), and a person can undo one change or a whole run. What you add, fix or restore in the app is saved at once. Notes, topic summaries and cause links that the server model drafts still wait for a person ([how](guide/model-written-review.md)). The exact rules are under `MEMORY_DREAM` and `MEMORY_ACTIVATION` in [server mode](guide/server.md).

@@ -24,7 +24,7 @@ const client = new ArkismClient({ baseUrl: "http://127.0.0.1:8091", token: proce
 const scope = { workspace_id: "default", project_id: "default" }; // the space of a new install
 
 const lines = await client.recallText(scope, "what did we decide about the cache?");
-await client.remember(scope, "The cache keeps entries for one hour.");
+await client.remember(scope, "The cache keeps entries for one hour."); // a candidate; pass { userRequest: true } only when the user told you to remember it
 ```
 
 Recall stays empty right after `remember`: a new memory is a candidate, and it is only used

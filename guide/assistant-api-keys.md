@@ -58,9 +58,11 @@ Remember a fact. Secrets and private spans are refused (`422 secret_detected`).
 When the user told your app to remember something ("remember this", "don't forget"), send
 `"user_request": true`. The fact is active at once: the answer is `"status": "accepted"` with a
 `memory_id`, and the owner can undo it for 24 hours. Personal details are kept too, because the user
-asked for it. Three things still wait for the owner, and `reason` says which: a password or key
-(`review_required:credential`), a permission for this one time (`review_required:one_time_permission`)
-and a text that reads like an order to the AI (`review_required:instruction_like`). Never set it for
+asked for it. Three things still wait for the owner, and `reason` says which: what looks like a
+password or key, or cannot be told apart from one (`review_required:credential`), a permission for
+this one time (`review_required:one_time_permission`) and a text that reads like an order to the AI
+(`review_required:instruction_like`). Read `status` before you tell the user that it is saved. A fact
+sent twice answers `"status": "merged"`, with a `memory_id` when it is already active. Never set it for
 something your app decided to save. Without it a fact waits for the owner's review, like any other
 capture. A server with `MEMORY_DREAM=manual` leaves every fact to the owner.
 
