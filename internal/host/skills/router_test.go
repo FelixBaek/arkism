@@ -49,11 +49,16 @@ func swapRouter(t *testing.T) {
 	})
 }
 
-// fakeRequest answers with replies in order (one reply answers every call) and records the calls.
+// fakeRequest answers with replies in order (one reply answers every call) and records the calls. It is a
+// server from before memories named their conversations: that question it refuses, unrecorded
+// (router_conversation_test.go asks it).
 func fakeRequest(t *testing.T, replies ...string) *[]reqCall {
 	t.Helper()
 	calls := &[]reqCall{}
 	routerRequest = func(path string, payload any) (map[string]any, error) {
+		if path == "/v1/memories/conversations" {
+			return nil, routerRefusal(404)
+		}
 		*calls = append(*calls, reqCall{path, payload})
 		if len(replies) == 0 {
 			t.Fatalf("unexpected request %s", path)
@@ -482,7 +487,7 @@ func TestRememberIsACandidateAndReportsRejection(t *testing.T) {
 		t.Fatal("an unknown reconcile mode was sent")
 	}
 	for _, text := range []any{"", "    ", strings.Repeat("a", 4001), strings.Repeat("가", 4001), json123()} {
-		if _, err := remember(text, "decision", nil, nil, "", "", false); err == nil {
+		if _, err := remember(text, "decision", nil, nil, nil, "", "", false); err == nil {
 			t.Fatal(text)
 		}
 	}

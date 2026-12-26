@@ -1478,8 +1478,9 @@ func memoryPathTexts(m map[string]any) []string {
 // correction of that memory, which a person's approval alone retires. labels carries the
 // optional tags, metadata and entities onto the candidate; the server validates them. basis is
 // where the memory came from (rememberBases); a correction is always inferred. ordered: the user told the
-// agent to remember it, which the server saves at once (userOrder in internal/memory).
-func remember(text, kind any, supersedes, labels map[string]any, reconcile, basis string, ordered bool) (host.Obj, error) {
+// agent to remember it, which the server saves at once (userOrder in internal/memory). conversation is
+// what the agent calls the chat it is from (rememberConversation).
+func remember(text, kind any, supersedes, labels, conversation map[string]any, reconcile, basis string, ordered bool) (host.Obj, error) {
 	t, ok := text.(string)
 	kinds := []string{"user", "decision", "procedural", "lesson"}
 	if supersedes != nil { // a correction may keep a kind no agent can remember directly
@@ -1499,21 +1500,25 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 	if supersedes != nil {
 		claim["supersedes"] = supersedes
 	}
-	event := "turn_completed"
+	kindOfEvent := "turn_completed"
 	if ordered {
-		event = "explicit_remember"
+		kindOfEvent = "explicit_remember"
 	}
+	event := map[string]any{"id": "mcp:" + randHex(16), "type": kindOfEvent, "origin_product": origin, "occurred_at": isoMillis(time.Now())}
+	maps.Copy(event, conversation)
 	body := map[string]any{
 		"scope":     host.Scope(),
 		"generator": map[string]any{"model": "external-agent", "prompt_version": "memory-mcp-v1", "pipeline_version": "memory-mcp-v1"},
-		"event": map[string]any{"id": "mcp:" + randHex(16), "type": event, "origin_product": origin,
-			"occurred_at": isoMillis(time.Now())},
-		"claims": []any{claim},
+		"event":     event,
+		"claims":    []any{claim},
 	}
 	if reconcile != "" { // unset leaves the server default (MEMORY_RECONCILE)
 		body["reconcile"] = reconcile
 	}
 	result, err := routerRequest("/v1/capture", body)
+	if dropConversationNames(event, err) {
+		result, err = routerRequest("/v1/capture", body)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1966,7 +1971,7 @@ func callToolMemory(n string, args map[string]any) (any, error) {
 	case "search_knowledge":
 		return searchKnowledge(args)
 	case "recall":
-		return recallTool(args)
+		return recallWithConversations(args)
 	case "reflect":
 		return reflectAnswer(args)
 	case "browse_memory":
@@ -1978,7 +1983,7 @@ func callToolMemory(n string, args map[string]any) (any, error) {
 	case "recall_at":
 		return recallAt(args["as_of"], arg(args, "valid_at", ""), arg(args, "query", ""), arg(args, "kind", ""), arg(args, "limit", 20), arg(args, "cursor", ""))
 	case "trace_memory_sources":
-		return traceMemorySources(arg(args, "memory_id", ""))
+		return traceWithConversation(arg(args, "memory_id", ""))
 	case "read_session_message":
 		return routerRequest("/v1/session-archives/message", map[string]any{"scope": host.Scope(), "ref": args["ref"], "text_offset": arg(args, "text_offset", 0)})
 	case "record_memory_usage":
@@ -1989,6 +1994,24 @@ func callToolMemory(n string, args map[string]any) (any, error) {
 		return getProfile(args)
 	}
 	return nil, errors.New("unknown tool")
+}
+
+// rememberLabels are the optional labels of a memory as the server takes them.
+func rememberLabels(args map[string]any) map[string]any {
+	labels := map[string]any{}
+	for _, k := range []string{"tags", "metadata", "entities", "keywords"} {
+		if v, ok := args[k]; ok && v != nil {
+			labels[k] = v
+		}
+	}
+	if names, ok := labels["entities"].([]any); ok { // the server takes {name} entities
+		stated := make([]any, len(names))
+		for i, n := range names {
+			stated[i] = map[string]any{"name": n}
+		}
+		labels["entities"] = stated
+	}
+	return labels
 }
 
 // callToolRemember submits a memory and marks the answer as an error when it was rejected.
@@ -2011,24 +2034,15 @@ func callToolRemember(n string, args map[string]any) (host.Obj, error) {
 			return nil, err
 		}
 	}
-	labels := map[string]any{}
-	for _, k := range []string{"tags", "metadata", "entities", "keywords"} {
-		if v, ok := args[k]; ok && v != nil {
-			labels[k] = v
-		}
-	}
-	if names, ok := labels["entities"].([]any); ok { // the server takes {name} entities
-		stated := make([]any, len(names))
-		for i, n := range names {
-			stated[i] = map[string]any{"name": n}
-		}
-		labels["entities"] = stated
-	}
 	reconcile, ok := arg(args, "reconcile", "").(string)
 	if !ok || reconcile != "" && reconcile != "async" && reconcile != "sync" {
 		return nil, errors.New("reconcile must be async or sync")
 	}
-	v, err := remember(arg(args, "text", ""), kind, supersedes, labels, reconcile, basis, ordered)
+	conversation, err := rememberConversation(args)
+	if err != nil {
+		return nil, err
+	}
+	v, err := remember(arg(args, "text", ""), kind, supersedes, rememberLabels(args), conversation, reconcile, basis, ordered)
 	if err != nil {
 		return nil, err
 	}
