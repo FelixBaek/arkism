@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,9 +20,16 @@ type relayServer struct {
 	t     *testing.T
 	seen  chan string // "method" or "method:name" of what arrived on the current connection
 	out   *io.PipeWriter
+	mu    sync.Mutex // over tools and hold: a ping may arrive while the test changes them
 	tools string
 	hold  string                   // a method that gets no answer
 	busy  map[string]chan struct{} // what is answered, like all that follows it, only once its channel is closed
+}
+
+func (s *relayServer) set(change func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change()
 }
 
 func (s *relayServer) link(code int) *mcpLink {
@@ -44,17 +52,19 @@ func (s *relayServer) link(code int) *mcpLink {
 			} else if err := json.Unmarshal(lines.Bytes(), &m); err != nil {
 				s.t.Error(err)
 			}
+			var tools, hold string
+			s.set(func() { tools, hold = s.tools, s.hold })
 			result := `{"ok":true}`
 			switch m.Method {
 			case "initialize":
 				result = `{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":true}}}`
 			case "tools/list":
-				result = s.tools
+				result = tools
 			}
 			if m.ID != nil {
 				answer = `{"jsonrpc":"2.0","id":` + string(m.ID) + `,"result":` + result + "}"
 			}
-			if m.Method == s.hold {
+			if m.Method == hold {
 				answer = ""
 			}
 			what := strings.TrimSuffix(m.Method+":"+m.Params.Name, ":")
@@ -182,10 +192,10 @@ func TestMCPRelayGoesOnAfterTheConnectionEnds(t *testing.T) {
 	s.saw("initialize", "notifications/initialized", "tools/list", "tools/call:recall")
 
 	// A call the server took but never answered may have run: it is reported, not repeated.
-	s.hold = "tools/call"
+	s.set(func() { s.hold = "tools/call" })
 	a.say(relayCall("3", "remember"))
 	s.saw("tools/call:remember")
-	s.hold, s.tools = "", `{"tools":[{"name":"recall"},{"name":"remember"}]}`
+	s.set(func() { s.hold, s.tools = "", `{"tools":[{"name":"recall"},{"name":"remember"}]}` })
 	s.out.Close()
 	a.hear(`"id":3`, `"isError":true`, mcpLostAnswer)
 	s.saw("initialize", "notifications/initialized", "tools/list")
@@ -415,7 +425,7 @@ func TestMCPRelayKeepsItsToolsWhileTheServerStarts(t *testing.T) {
 	a.hear(`"id":1`, `"recall"`)
 	before, _ := os.ReadFile(memory)
 
-	s.tools = `{"tools":[]}`
+	s.set(func() { s.tools = `{"tools":[]}` })
 	s.out.Close()
 	a.say(relayCall("2", "recall"))
 	a.hear(`"id":2`, `"ok":true`) // and no list_changed before it
@@ -508,7 +518,7 @@ func TestMCPRelayFinishesWhatTheAppLeft(t *testing.T) {
 		t.Fatal("exit code", code)
 	}
 
-	s.hold = "tools/call"
+	s.set(func() { s.hold = "tools/call" })
 	a = startRelay(t, filepath.Join(t.TempDir(), "mcp.json"), dial)
 	a.say(relayCall("3", "remember"))
 	a.in.Close()
@@ -584,13 +594,13 @@ func TestMCPRelayWaitsBehindACancelledCall(t *testing.T) {
 	s.saw("notifications/cancelled", "tools/call:recall")
 	for method, call := range map[string]string{"tools/call:remember": relayCall("4", "remember"), "tools/list": relayList} {
 		// A cancelled call that is lost is neither answered nor sent again.
-		s.hold, _, _ = strings.Cut(method, ":")
+		s.set(func() { s.hold, _, _ = strings.Cut(method, ":") })
 		a.say(call)
 		s.saw(method)
 		a.say(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":4}}`)
 		a.say(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`)
 		s.saw("notifications/cancelled", "notifications/cancelled")
-		s.hold = ""
+		s.set(func() { s.hold = "" })
 		s.out.Close()
 		time.Sleep(50 * time.Millisecond)
 		a.say(relayCall("5", "recall"))
@@ -626,7 +636,7 @@ func TestMCPRelayAnswersBatchesAndBrokenLines(t *testing.T) {
 	a.hear(`[{"jsonrpc":"2.0","id":10,"result":{}}]`)
 	s.saw("batch")
 
-	s.hold = "batch"
+	s.set(func() { s.hold = "batch" })
 	a.say(batch)
 	s.saw("batch")
 	s.out.Close()
