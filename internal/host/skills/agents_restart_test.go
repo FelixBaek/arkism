@@ -53,6 +53,10 @@ func restartKeepsTheFile(t *testing.T, agent, file, text string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A second name keeps the old file: without it the disk may give its number to the new one.
+	if err := os.Link(p, filepath.Join(t.TempDir(), "before")); err != nil {
+		t.Fatal(err)
+	}
 	if err := mcpRestart(agent, "wake", loadStash()); err != nil {
 		t.Fatal(err)
 	}
