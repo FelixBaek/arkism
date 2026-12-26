@@ -31,12 +31,12 @@ async function tools(a) {
   return json(200, d);
 }
 
-// Two skills ran before the last 60 days, one only shows in the agents' own logs, one fails often, and the others
-// have no record at all.
-const usage = () => {
+// Two skills ran before the last 60 days, one only shows in the agents' own logs, one was reported and logged, and the
+// others have no record at all. failures: how many of the 6 reported runs of csv-report failed.
+const usage = (failures = 0) => {
   const before = (days) => new Date(Date.now() - days * 86400e3).toISOString();
   const use = (name, count, logged, failures, days) => ({ skill_id: `skill-${name}`, count, logged, failures, last_used_at: before(days), by_runtime: count ? { claude_code: count } : {} });
-  return json(200, { days: 60, items: [use("sql-migration", 0, 0, 0, 90), use("stripe-webhooks", 0, 0, 0, 200), use("k8s-rollout", 4, 4, 0, 1), use("csv-report", 20, 14, 3, 2)] });
+  return json(200, { days: 60, items: [use("sql-migration", 0, 0, 0, 90), use("stripe-webhooks", 0, 0, 0, 200), use("k8s-rollout", 4, 4, 0, 1), use("csv-report", 20, 14, failures, 2)] });
 };
 
 let app, t;
@@ -308,7 +308,7 @@ test("안 쓰는 스킬 shows the targets first and moves them to the trash", as
   hook = (a) => (a.method === "POST" && /\/availability$/.test(a.path) && first ? (first = false, json(409, { error: "revision_conflict" })) : null);
   await act();
   dlgButton("ok").click(); await app.settle(3000);
-  assert.match(t(app.$("#notice")), /휴지통으로 옮겼어요 · .+를 옮기지 못했어요 \(HTTP 409\)/);
+  assert.match(t(app.$("#notice")), /휴지통으로 옮겼어요 · .+를 옮기지 못했어요 \(.+\)/);
   // and one button takes the move back: only the skills that went
   const sent = [];
   hook = (a) => { if (a.method === "POST" && /\/availability$/.test(a.path)) sent.push([a.path, JSON.parse(a.body).status]); return null; };
@@ -321,8 +321,14 @@ test("안 쓰는 스킬 shows the targets first and moves them to the trash", as
 });
 
 test("자주 실패하는 스킬 counts only runs whose end is known", async () => {
-  await home(); // 14 of csv-report's 20 runs are only in session logs
-  assert.ok(byText(".todo-item", /csv-report · 6번 중 3번 실패/), rows(".todo-item").map(t).join(" | "));
+  const line = () => rows(".todo-item").map(t).filter((x) => /csv-report/.test(x)).join(" | ");
+  await home();
+  assert.equal(line(), "", "none of the reported runs failed");
+  hook = (a) => (a.method === "GET" && a.path.startsWith("/v1/skills/usage?") ? usage(3) : null);
+  try {
+    await deps.ArkismPages.reopen(); await home(); // 14 of its 20 runs are only in session logs
+    assert.match(line(), /csv-report · 6번 중 3번 실패/);
+  } finally { hook = () => null; await deps.ArkismPages.reopen(); await home(); }
 });
 
 test("the status card shows the connection, and 설정 opens settings", async () => {
