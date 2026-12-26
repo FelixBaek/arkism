@@ -169,7 +169,8 @@ other sites on the same domain.
    }
    ```
 
-   Turn off any caching for this host.
+   Turn off any caching for this host. When assistants also sign in to the remote MCP on this host, its
+   paths go to the MCP router instead: [the locations to add](../docs/guides/remote-mcp.md#1-give-the-router-a-public-https-address).
 4. Start `memoryd` with the proxy's address as `memoryd` sees it:
 
    ```sh

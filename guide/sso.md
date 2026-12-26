@@ -147,11 +147,10 @@ without it only a log line remains. No token or ID token is ever stored.
 
 ## Owner sign-in for the MCP OAuth consent page
 
-The OAuth authorization server for the remote MCP endpoint (in progress)
-asks the owner to paste the owner token on its consent page. Once both are
-merged, that page can call the same `Start` and `Finish` of the sign-in
-(`internal/memory/oidc_login.go`) and require `role == owner` instead. This is
-not wired yet.
+The consent page of the [remote MCP](../docs/guides/remote-mcp.md) does not sign
+anyone in. It waits until the owner allows the request in the app, where the
+owner may be signed in through SSO. Signing in with SSO on the page itself is not
+built.
 
 ## Not supported
 

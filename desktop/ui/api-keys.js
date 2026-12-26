@@ -8,13 +8,14 @@ window.ArkismApiKeys = (() => {
   "use strict";
   const ACCESS = { read: "읽기만", write: "읽고 쓰기" };
   const STATUS = { active: "사용 중", expired: "만료됨", revoked: "폐기됨" };
+  const status = (k) => (k.kind === "oauth" && k.status === "revoked" ? "끊김" : STATUS[k.status] || k.status);
   const day = (iso) => (iso ? new Intl.DateTimeFormat(globalThis.ArkismI18n?.locale() || "ko-KR", { year: "numeric", month: "short", day: "numeric" }).format(new Date(iso)) : "");
 
   // An OAuth grant in the shape of a key row.
   const fromGrant = (g) => ({ id: g.id, kind: "oauth", name: g.client_name || g.client_id, access: g.access,
     status: g.revoked_at ? "revoked" : "active", last_used_at: g.refreshed_at || g.created_at || "" });
 
-  // One row per key or OAuth app: name, access, status, a key's first characters, dates, and 폐기 while active.
+  // One row per key or OAuth app: name, access, status, a key's first characters, dates, and 폐기 or 연결 끊기 while active.
   function rows(items, deps, onRevoke) {
     const { el, button } = deps;
     if (!items.length) return [el("p", "pg-hint", "아직 만든 키가 없어요.")];
@@ -24,7 +25,7 @@ window.ArkismApiKeys = (() => {
       const name = el("span", "ak-name", k.name);
       name.setAttribute("data-no-i18n", "");
       head.append(name, el("span", "ak-chip", k.kind === "oauth" ? "OAuth" : "API 키"), el("span", "ak-chip", ACCESS[k.access] || k.access),
-        el("span", `ak-chip${k.status === "active" ? "" : " off"}`, STATUS[k.status] || k.status));
+        el("span", `ak-chip${k.status === "active" ? "" : " off"}`, status(k)));
       const meta = el("div", "ak-meta");
       if (k.hint) { const hint = el("code", "ak-hint", `${k.hint}…`); hint.setAttribute("data-no-i18n", ""); meta.append(hint); }
       if (k.user_id) meta.append(el("span", "ak-when", `사용자 ${k.user_id}`));
@@ -32,7 +33,7 @@ window.ArkismApiKeys = (() => {
       if (k.status === "active" && k.expires_at) meta.append(el("span", "ak-when", `만료 ${day(k.expires_at)}`));
       meta.append(el("span", "ak-when", k.last_used_at ? `마지막 사용 ${day(k.last_used_at)}` : "아직 안 씀"));
       row.append(head, meta);
-      if (k.status === "active") row.append(button("폐기", "ghost small", null, () => onRevoke(k)));
+      if (k.status === "active") row.append(button(k.kind === "oauth" ? "연결 끊기" : "폐기", "ghost small", null, () => onRevoke(k)));
       return row;
     });
   }
@@ -171,7 +172,7 @@ window.ArkismApiKeys = (() => {
     try { await from.ownerDocument.defaultView.navigator.clipboard.writeText(text); return true; } catch (_) { return false; }
   };
 
-  // The settings group. ctx: { el, button, group, request, query, scope(), notice }.
+  // The settings group; reload reads its list again. ctx: { el, button, group, request, query, scope(), notice }.
   function section(ctx) {
     const { el, button, group, request, query, notice } = ctx;
     const g = group("연결된 앱 · API 키");
@@ -181,20 +182,23 @@ window.ArkismApiKeys = (() => {
       try {
         const [keys, grants] = await Promise.all([request(`/v1/api-keys?${query()}`),
           request(`/v1/oauth/grants?${query()}`).catch(() => ({ items: [] }))]); // OAuth off answers 404
-        list.replaceChildren(...rows([...(keys.items || []), ...(grants.items || []).map(fromGrant)], deps, revoke));
+        const all = [...(keys.items || []), ...(grants.items || []).map(fromGrant)], live = (k) => (k.status === "active" ? 0 : 1);
+        list.replaceChildren(...rows(all.sort((a, b) => live(a) - live(b)), deps, revoke)); // what still works comes first
       } catch (e) {
         list.replaceChildren(el("p", "pg-hint warn", e?.status === 403 ? "API 키는 이 공간의 주인만 관리할 수 있어요." : "키 목록을 불러오지 못했어요."));
       }
     }
     async function revoke(k) {
-      if (!(await window.ask("이 키를 폐기할까요?\n이 키를 쓰는 앱은 바로 연결이 끊겨요. 되돌릴 수 없어요.", "폐기"))) return;
+      const app = k.kind === "oauth";
+      if (!(await (app ? window.ask("이 앱의 연결을 끊을까요?\n이 앱은 바로 기억을 읽거나 쓸 수 없어요. 다시 쓰려면 새로 연결해야 해요.", "연결 끊기")
+        : window.ask("이 키를 폐기할까요?\n이 키를 쓰는 앱은 바로 연결이 끊겨요. 되돌릴 수 없어요.", "폐기")))) return;
       try {
-        if (k.kind === "oauth") {
+        if (app) {
           const s = ctx.scope();
           await request(`/v1/oauth/grants/${encodeURIComponent(k.id)}/revoke`, { method: "POST", body: JSON.stringify({ scope: { workspace_id: s.workspace_id, project_id: s.project_id } }) });
         } else await request(`/v1/api-keys/${encodeURIComponent(k.id)}?${query()}`, { method: "DELETE" });
-        notice("키를 폐기했어요.");
-      } catch (_) { notice("키를 폐기하지 못했어요."); }
+        notice(app ? "연결을 끊었어요." : "키를 폐기했어요.");
+      } catch (_) { notice(app ? "연결을 끊지 못했어요." : "키를 폐기하지 못했어요."); }
       await load();
     }
     async function create() {
@@ -207,7 +211,7 @@ window.ArkismApiKeys = (() => {
     acts.append(button("키 만들기", "primary", null, create));
     g.append(list, acts);
     void load();
-    return g;
+    return Object.assign(g, { reload: load });
   }
 
   return { rows, body, section, fromGrant };

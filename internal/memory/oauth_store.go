@@ -85,6 +85,7 @@ type OAuthStore interface {
 	RegisterOAuthClient(ctx context.Context, c OAuthClient, maxClients int) error
 	OAuthClientByID(ctx context.Context, id string) (OAuthClient, error)
 	IssueOAuthCode(ctx context.Context, c OAuthCode) (string, error)
+	OAuthSharedApproval(ctx context.Context) (bool, error)
 	RedeemOAuthCode(ctx context.Context, r OAuthRedemption) (OAuthGrant, error)
 	RefreshOAuthToken(ctx context.Context, r OAuthRefresh) (OAuthGrant, error)
 	RevokeOAuthToken(ctx context.Context, digest [32]byte, clientID string) (OAuthGrant, bool, error)
@@ -131,6 +132,13 @@ func (p *Postgres) IssueOAuthCode(ctx context.Context, c OAuthCode) (string, err
 	err := p.q().QueryRow(ctx, `SELECT arkism.oauth_issue_code($1,$2,$3,$4,$5,$6,$7,$8,$9)`, c.CodeSHA256[:], c.ClientID, c.RedirectURI,
 		c.CodeChallenge, c.Resource, c.Scope.WorkspaceID, c.Scope.ProjectID, c.Access, seconds(c.TTL)).Scan(&owner)
 	return owner, oauthPgErr(err)
+}
+
+// OAuthSharedApproval runs under a person's token: may anybody else on this server allow a connection?
+func (p *Postgres) OAuthSharedApproval(ctx context.Context) (bool, error) {
+	shared := true
+	err := p.q().QueryRow(ctx, `SELECT arkism.oauth_shared_approval()`).Scan(&shared)
+	return shared, oauthPgErr(err)
 }
 
 func scanOAuthGrant(row pgx.Row, extra ...any) (OAuthGrant, error) {

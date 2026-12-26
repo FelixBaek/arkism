@@ -70,6 +70,8 @@ var httpRoutePolicies = map[string]routePolicy{
 	"GET /v1/oauth/session":                                {},
 	"GET /v1/oauth/grants":                                 {action: "manage:oauth_grants", scope: routeQuery, roles: []string{roleHuman}},
 	"POST /v1/oauth/grants/{id}/revoke":                    {action: "manage:oauth_grants", scope: routeJSON, limit: 4 << 10, roles: []string{roleHuman}},
+	"GET /v1/oauth/requests":                               {action: "manage:oauth_grants", scope: routeQuery, roles: []string{roleHuman}},
+	"POST /v1/oauth/requests/{id}/decide":                  {action: "manage:oauth_grants", scope: routeJSON, limit: 4 << 10, roles: []string{roleHuman}},
 	"GET /v1/capabilities":                                 {action: "read:sources", scope: routeQuery},
 	"GET /v1/code_graph/files":                             {action: "read:code_graph", scope: routeQuery},
 	"GET /v1/code_graph/repos":                             {action: "read:code_graph", scope: routeQuery},

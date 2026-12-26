@@ -13,9 +13,11 @@ package memory
 //     or earlier, oldest first, when the cap is reached.
 //   - Authorization code with PKCE (S256 only). The code, and every token, is
 //     bound to the client, the redirect URI and the resource (RFC 8707).
-//   - The owner approves on the consent page by pasting the owner token once.
-//     The page shows the client's name and redirect host, and the owner picks
-//     the space and read or read-write. Nothing is approved automatically.
+//   - The consent page shows the client's name and redirect host and a short
+//     number, and waits for the owner's answer in the app (oauth_requests.go).
+//     Without the app the owner can still paste the owner token there, once.
+//     Either way the owner picks read or read-write; nothing is approved
+//     automatically.
 //   - An approval becomes its own principal (migration 0018). The access token
 //     lives one hour; the refresh token rotates on every use, and reuse of an
 //     old one revokes the grant.
@@ -49,7 +51,7 @@ const (
 	oauthMaxClients  = 500
 	oauthScopeRead   = "arkism:read"
 	oauthScopeWrite  = "arkism:write"
-	oauthCSRFCookie  = "arkism_oauth_csrf"
+	oauthCSRFCookie  = "arkism_oauth_csrf" // see oauthCookie
 	oauthFormMax     = 16 << 10
 	oauthRedirectMax = 2048
 )
@@ -57,6 +59,7 @@ const (
 var (
 	oauthVerifier  = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 	oauthChallenge = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	oauthHostName  = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
 	oauthClientID  = regexp.MustCompile(`^[A-Za-z0-9_-]{22,64}$`)
 )
 
@@ -70,6 +73,9 @@ type OAuthServer struct {
 	register   *oauthLimit
 	consent    *oauthLimit
 	token      *oauthLimit
+	open       *oauthLimit
+	poll       *oauthLimit
+	waiting    oauthWaitingRoom
 	now        func() time.Time
 }
 
@@ -93,7 +99,10 @@ func (l *oauthLimit) allow(r *http.Request, now time.Time) bool {
 
 // oauthClientAddress is the address a request is counted against. Public mode already knows the client.
 // Without it the MCP endpoint forwards these requests from loopback and names the peer in
-// X-Forwarded-For; the right-most hop that is not loopback counts. An IPv6 client counts by its /64.
+// X-Forwarded-For. The right-most hop that is not this machine or a private network counts: a proxy on
+// the host reaches a container from the container network's gateway, and counting that would make one
+// client of the whole internet. A client on the private network counts by its own address when no hop
+// is public. An IPv6 client counts by its /64.
 func oauthClientAddress(r *http.Request) string {
 	addr := remoteAddr(r)
 	if c := publicClientFrom(r.Context()); c != nil {
@@ -105,8 +114,13 @@ func oauthClientAddress(r *http.Request) string {
 			if err != nil {
 				break
 			}
-			if !a.Unmap().IsLoopback() {
-				addr = a.Unmap()
+			if a = a.Unmap(); a.IsLoopback() {
+				continue
+			}
+			if addr.IsLoopback() || !a.IsPrivate() {
+				addr = a
+			}
+			if !a.IsPrivate() {
 				break
 			}
 		}
@@ -131,7 +145,8 @@ func NewOAuthServer(publicURL, auditToken string) (*OAuthServer, error) {
 	issuer := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
 	s := &OAuthServer{Issuer: issuer, Resource: issuer + "/mcp", AuditToken: auditToken,
 		register: newOAuthLimit(10, time.Minute), consent: newOAuthLimit(10, 6*time.Second),
-		token: newOAuthLimit(60, time.Second), now: time.Now}
+		token: newOAuthLimit(60, time.Second), open: newOAuthLimit(10, 30*time.Second), poll: newOAuthLimit(60, time.Second),
+		waiting: oauthWaitingRoom{items: map[string]*oauthWaiting{}}, now: time.Now}
 	if _, err := rand.Read(s.key[:]); err != nil {
 		return nil, ErrUnavailable
 	}
@@ -159,13 +174,16 @@ func (o *OAuthServer) Metadata() map[string]any {
 }
 
 // oauthRedirectURI accepts an absolute https URI, or http on a loopback host
-// (a local client), without fragment or user info.
+// (a local client), without fragment or user info. The host is what the owner goes by when allowing a
+// connection, so the whole URI is plain ASCII and the host a plain name or an IP address: a letter that
+// only looks like another, or like the slash that ends the host, is refused. An international name is
+// registered in its xn-- form.
 func oauthRedirectURI(raw string) bool {
-	if raw == "" || len(raw) > oauthRedirectMax {
+	if raw == "" || len(raw) > oauthRedirectMax || strings.IndexFunc(raw, func(r rune) bool { return r <= ' ' || r > '~' }) >= 0 {
 		return false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || strings.ContainsAny(raw, " \t\r\n") {
+	if err != nil || u.User != nil || u.Fragment != "" || !oauthHostName.MatchString(u.Hostname()) && net.ParseIP(u.Hostname()) == nil {
 		return false
 	}
 	switch u.Scheme {
@@ -278,6 +296,8 @@ func oauthRoutes(mux routeRegistrar, s *Service) {
 	mux.HandleFunc("GET /v1/oauth/session", s.oauthOn(s.oauthSession))
 	mux.HandleFunc("GET /v1/oauth/grants", s.oauthOn(s.oauthListGrants))
 	mux.HandleFunc("POST /v1/oauth/grants/{id}/revoke", s.oauthOwnerRevoke)
+	mux.HandleFunc("GET /v1/oauth/requests", s.oauthOn(s.oauthListRequests))
+	mux.HandleFunc("POST /v1/oauth/requests/{id}/decide", s.oauthDecideRequest)
 }
 
 type oauthRegistration struct {
@@ -294,7 +314,7 @@ type oauthRegistration struct {
 // what it registered), so it is given no secret and PKCE guards its codes as for any other client.
 func (in *oauthRegistration) validate() (code, problem string) {
 	if len(in.RedirectURIs) == 0 || len(in.RedirectURIs) > 8 || slices.ContainsFunc(in.RedirectURIs, func(u string) bool { return !oauthRedirectURI(u) }) {
-		return "invalid_redirect_uri", "redirect_uris needs 1 to 8 addresses, each https, or http on a loopback host, without a fragment"
+		return "invalid_redirect_uri", "redirect_uris needs 1 to 8 addresses, each https, or http on a loopback host, in plain ASCII (an international host as xn--) and without a fragment"
 	}
 	in.ClientName = strings.TrimSpace(in.ClientName)
 	if in.ClientName == "" {
@@ -360,6 +380,7 @@ type oauthRequest struct {
 	Resource    string `json:"a"`
 	Access      string `json:"x"` // the most the client asked for
 	Nonce       string `json:"n"` // matches the CSRF cookie
+	Waiting     string `json:"w"` // the request the app can answer (oauth_requests.go), "" when there is none
 	Expires     int64  `json:"e"`
 }
 
@@ -404,6 +425,11 @@ func oauthCallback(redirect string, values url.Values) string {
 	return u.String()
 }
 
+// redirectCode sends an approved code back to the client.
+func (o *OAuthServer) redirectCode(w http.ResponseWriter, r *http.Request, req oauthRequest, code string) {
+	http.Redirect(w, r, oauthCallback(req.RedirectURI, url.Values{"code": {code}, "state": {req.State}, "iss": {o.Issuer}}), http.StatusSeeOther)
+}
+
 // parseAuthorize validates the client and redirect URI first: until both are
 // known good, an error is shown on the page and never redirected (no open redirect).
 func (o *OAuthServer) parseAuthorize(ctx context.Context, q url.Values, store OAuthStore, t consentText) (oauthRequest, OAuthClient, string, string) {
@@ -415,7 +441,7 @@ func (o *OAuthServer) parseAuthorize(ctx context.Context, q url.Values, store OA
 	if err != nil {
 		return req, client, "", t.UnknownClient
 	}
-	if !slices.Contains(client.RedirectURIs, req.RedirectURI) {
+	if !slices.Contains(client.RedirectURIs, req.RedirectURI) || !oauthRedirectURI(req.RedirectURI) { // the rules may be newer than the client
 		return req, client, "", t.BadRedirect
 	}
 	return req, client, o.checkAuthorize(&req, q), ""
@@ -448,6 +474,10 @@ func (o *OAuthServer) checkAuthorize(req *oauthRequest, q url.Values) string {
 }
 
 func (s *Service) oauthAuthorizePage(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
+	if id := r.URL.Query().Get("request"); id != "" {
+		s.oauthWaitPage(w, r, o, store, id)
+		return
+	}
 	t := consentLanguage(r)
 	req, client, code, problem := o.parseAuthorize(r.Context(), r.URL.Query(), store, t)
 	if problem != "" {
@@ -458,13 +488,29 @@ func (s *Service) oauthAuthorizePage(w http.ResponseWriter, r *http.Request, o *
 		o.redirectError(w, r, req.RedirectURI, req.State, code)
 		return
 	}
-	space := func(name string) string {
-		if v := r.URL.Query().Get(name); scopeName(v) {
-			return v
+	named := Scope{WorkspaceID: r.URL.Query().Get("workspace_id"), ProjectID: r.URL.Query().Get("project_id")}
+	if named != (Scope{}) {
+		if named = oauthDefaultSpace(named); containsSecret(structuredText(named)) {
+			named = Scope{}
 		}
-		return "default"
 	}
-	o.consentForm(w, http.StatusOK, t, client, req, consentInput{scope: Scope{WorkspaceID: space("workspace_id"), ProjectID: space("project_id")}}, "")
+	// Each address has its allowance, without a ceiling for all of them: the room is bounded itself, and a
+	// ceiling is what a few addresses could use up to keep everybody else's requests out of the app.
+	if address, now := oauthClientAddress(r), o.now(); o.open.each.allow(address, now) {
+		req.Waiting = o.waiting.open(client, req, named, address, now)
+	}
+	o.consentForm(w, http.StatusOK, t, client, req, consentInput{scope: oauthDefaultSpace(named)}, "")
+}
+
+// oauthDefaultSpace is the space an address named, with default for a part it left out or got wrong.
+func oauthDefaultSpace(s Scope) Scope {
+	if !scopeName(s.WorkspaceID) {
+		s.WorkspaceID = "default"
+	}
+	if !scopeName(s.ProjectID) {
+		s.ProjectID = "default"
+	}
+	return s
 }
 
 // consentForm answers with the approval form under a fresh single-use nonce, filled with what in
@@ -476,9 +522,16 @@ func (o *OAuthServer) consentForm(w http.ResponseWriter, status int, t consentTe
 		return
 	}
 	req.Nonce, req.Expires = nonce, o.now().Add(oauthConsentTTL).Unix()
-	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: nonce, Path: "/oauth/authorize", MaxAge: int(oauthConsentTTL / time.Second),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}) // browsers keep Secure cookies on loopback http too
+	waiting, ok := o.waiting.bind(req.Waiting, nonce, o.now())
+	if !ok {
+		req.Waiting = ""
+	}
+	http.SetCookie(w, oauthCookie(req.Waiting, nonce, int(oauthConsentTTL/time.Second)))
 	view := newConsentView(t, client, req, o.sign(req))
+	view.Waiting = waiting
+	if view.Nonce, err = oauthRandom(); err != nil {
+		view.Waiting = OAuthConnectRequest{} // no script, so no waiting: the token form still works
+	}
 	view.Problem, view.Access = problem, in.access
 	if !containsSecret(structuredText(in.scope)) { // a token pasted into the wrong field is not shown
 		view.Workspace, view.Project = in.scope.WorkspaceID, in.scope.ProjectID
@@ -501,7 +554,7 @@ func (o *OAuthServer) readConsent(r *http.Request, t consentText) (consentInput,
 		return in, t.Unreadable
 	}
 	req, ok := o.verify(r.PostForm.Get("request"))
-	cookie, err := r.Cookie(oauthCSRFCookie)
+	cookie, err := r.Cookie(oauthCookie(req.Waiting, "", 0).Name)
 	if !ok || err != nil || req.Nonce == "" || !hmac.Equal([]byte(cookie.Value), []byte(req.Nonce)) {
 		return in, t.Expired
 	}
@@ -524,7 +577,8 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 		return
 	}
 	if !in.approve {
-		o.spendConsent(w)
+		o.waiting.drop(in.req.Waiting)
+		o.spendConsent(w, in.req.Waiting)
 		o.redirectError(w, r, in.req.RedirectURI, in.req.State, "access_denied")
 		return
 	}
@@ -532,8 +586,9 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 	if o.consent.allow(r, o.now()) {
 		var err error
 		if code, err = s.issueOAuthCode(r.Context(), store, in); err == nil {
-			o.spendConsent(w)
-			http.Redirect(w, r, oauthCallback(in.req.RedirectURI, url.Values{"code": {code}, "state": {in.req.State}, "iss": {o.Issuer}}), http.StatusSeeOther)
+			o.waiting.drop(in.req.Waiting)
+			o.spendConsent(w, in.req.Waiting)
+			o.redirectCode(w, r, in.req, code)
 			return
 		}
 		status, problem = consentProblem(err, in, t)
@@ -542,17 +597,28 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 	}
 	client, err := store.OAuthClientByID(r.Context(), in.req.ClientID)
 	if err != nil {
-		o.spendConsent(w)
+		o.spendConsent(w, in.req.Waiting)
 		oauthPage(w, status, consentView{Text: t, Problem: problem})
 		return
 	}
 	o.consentForm(w, status, t, client, in.req, in, problem)
 }
 
+// oauthCookie holds the nonce of one page. A page that waits for the app has a cookie of its own, named
+// after its request, so two pages open in one browser do not end each other. Browsers keep Secure cookies
+// on loopback http too.
+func oauthCookie(waiting, nonce string, maxAge int) *http.Cookie {
+	name := oauthCSRFCookie
+	if waiting != "" {
+		name += "_" + waiting
+	}
+	return &http.Cookie{Name: name, Value: nonce, Path: "/oauth/authorize", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}
+}
+
 // spendConsent drops the page's nonce: it is single use, so a second submit of the same page starts
 // over. A form shown again carries a new one.
-func (o *OAuthServer) spendConsent(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: "", Path: "/oauth/authorize", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+func (o *OAuthServer) spendConsent(w http.ResponseWriter, waiting string) {
+	http.SetCookie(w, oauthCookie(waiting, "", -1))
 }
 
 func consentProblem(err error, in consentInput, t consentText) (int, string) {

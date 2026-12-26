@@ -448,7 +448,7 @@ class ArkismClient(BaseClient):
         return self.request("GET", "/oauth/authorize", query, None)
 
     def post_oauth_authorize(self):
-        """POST /oauth/authorize — Approve or deny on the consent page with the owner token"""
+        """POST /oauth/authorize — Approve with the owner token, or cancel, on the consent page"""
         return self.request("POST", "/oauth/authorize", None, None)
 
     def post_oauth_token(self):
@@ -470,6 +470,14 @@ class ArkismClient(BaseClient):
     def post_v1_oauth_grants_id_revoke(self, id, body=None):
         """POST /v1/oauth/grants/{id}/revoke — Revoke one OAuth grant (owner only)"""
         return self.request("POST", f"/v1/oauth/grants/{urllib.parse.quote(id, safe='')}/revoke", None, body)
+
+    def get_v1_oauth_requests(self, query=None):
+        """GET /v1/oauth/requests — List the assistants waiting for the owner's answer (owner only)"""
+        return self.request("GET", "/v1/oauth/requests", query, None)
+
+    def post_v1_oauth_requests_id_decide(self, id, body=None):
+        """POST /v1/oauth/requests/{id}/decide — Allow or refuse a waiting assistant (owner only)"""
+        return self.request("POST", f"/v1/oauth/requests/{urllib.parse.quote(id, safe='')}/decide", None, body)
 
     def get_livez(self):
         """GET /livez — Process liveness only"""

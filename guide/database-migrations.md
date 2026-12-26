@@ -99,6 +99,10 @@ function: no table is read, locked or rewritten, whatever its size. The day it w
 from which `GET /v1/decisions/summary` holds every change to a saved memory and every skill approval
 (`detailed_since`); the counts of earlier days stay as they are.
 
+Version twenty-eight (`0028_oauth_shared_approval`) adds one function. It tells a signed-in person whether
+somebody else on the server may allow connections too, so that the app then asks for the number of the
+connection page. No row is read or changed by the migration.
+
 ## Upgrade
 
 1. Keep a tested backup and its matching binary. Stop the API, worker, timers and
