@@ -677,6 +677,17 @@ test("the requests in the add window: the app's words are translated, a server's
   for (const r of rows) assert.deepEqual(r.querySelectorAll("[data-no-i18n]").map((n) => n.textContent), ["로그인"]);
 });
 
+test("a new server is asked for only at the agents in use", async () => {
+  const s = await views();
+  s.deps.shownAgents = () => [AGENTS[0], AGENTS[3]]; // Codex and Gemini are not installed; nothing can be added to Kiro
+  s.v.openAddServer();
+  const dlg = dialogs(s).at(-1);
+  assert.deepEqual(dlg.querySelectorAll(".mcp-agent .switch").map((x) => x.getAttribute("aria-label")), ["Claude Code"]);
+  dlg.querySelectorAll("input").find((i) => i.placeholder.startsWith("https")).value = "https://mcp.example.com/mcp";
+  await dlg.querySelector("form").fire("submit", { submitter: { value: "ok" }, preventDefault() {} });
+  assert.deepEqual(s.calls.filter((c) => c[1]).map((c) => c[1].agent), ["claude_code"]);
+});
+
 test("an address without a word of its own still gives a name an agent takes", async () => {
   const s = await views();
   s.state.data.tools.requests = [];

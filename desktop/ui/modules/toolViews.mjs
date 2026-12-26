@@ -201,12 +201,11 @@ export function createToolViews(deps) {
     const sync = () => { cmdF.hidden = how.value !== "stdio"; urlF.hidden = keyHeaderF.hidden = how.value !== "http"; keyEnvF.hidden = how.value !== "stdio"; howBtns.forEach((b) => b.classList.toggle("active", b.dataset.how === how.value)); };
     how.addEventListener("change", sync);
     sync();
-    // Every agent on the server the app can add one to starts picked; 자세히 narrows it. Until the host reports them, all do.
-    const known = deps.state.data.tools?.agents || [];
-    const here = known.filter((a) => a.found).map((a) => a.id);
-    const picked = new Set(deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k) && (!known.length || here.includes(k))).map(([k]) => k));
+    // Every agent in use that the app can add a server to starts picked; 자세히 narrows it. One that is not installed could only fail.
+    const able = deps.shownAgents().filter(([k]) => SWITCHABLE.mcp.includes(k));
+    const picked = new Set(able.map(([k]) => k));
     const agents = deps.el("div", "mcp-agents");
-    for (const [k, n, spec] of deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k))) {
+    for (const [k, n, spec] of able) {
       const r = deps.el("div", "mcp-agent");
       const tt = deps.el("div", "");
       tt.append(deps.el("span", "", n));
