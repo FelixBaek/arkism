@@ -33,6 +33,8 @@ import "./models.js";
 import "./reviews.js";
 import "./model-budget.js";
 import "./skill-decisions.js";
+import "./decision-counts.js";
+import "./statistics.js";
 import "./usage.js";
 import "./gallery-delete.js";
 import "./knowledge.js";

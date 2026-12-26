@@ -175,8 +175,11 @@ type DecisionSummary struct {
 	From      string `json:"from"`
 	// DetailedSince is the first day (YYYY-MM-DD, UTC) on which changes to saved memories were counted and
 	// automatic saves told apart; absent while there is none. Earlier days hold neither.
-	DetailedSince string               `json:"detailed_since,omitempty"`
-	Rows          []DecisionSummaryRow `json:"rows"`
+	DetailedSince string `json:"detailed_since,omitempty"`
+	// FirstDay is the first day (YYYY-MM-DD, UTC) in the range that holds a count; absent while there is none.
+	// The first day of a week or month row can come before it.
+	FirstDay string               `json:"first_day,omitempty"`
+	Rows     []DecisionSummaryRow `json:"rows"`
 }
 
 // periodStart is the first day of the day, ISO week (Monday) or month that holds d.
@@ -231,6 +234,9 @@ func (s *Service) DecisionSummary(ctx context.Context, token string, scope Scope
 	}
 	at := map[[3]string]int{}
 	for _, c := range counts {
+		if day := c.Day.Format(time.DateOnly); out.FirstDay == "" || day < out.FirstDay {
+			out.FirstDay = day
+		}
 		key := [3]string{periodStart(c.Day, out.Period).Format(time.DateOnly), strings.TrimPrefix(c.Kind, decisionKindPrefix), c.ReasonCode}
 		if i, seen := at[key]; seen {
 			out.Rows[i].Count += c.Count

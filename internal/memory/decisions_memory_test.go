@@ -258,11 +258,14 @@ func TestClearingASpaceCountsEachMemory(t *testing.T) {
 
 func TestDecisionSummarySaysSinceWhenItIsDetailed(t *testing.T) {
 	f := newFixture(t)
+	if sum, err := f.svc.DecisionSummary(testCtx, f.human, scopeA, "month", 7); err != nil || sum.FirstDay != "" {
+		t.Fatalf("nothing counted yet: %+v %v", sum, err)
+	}
 	fail(t, f.repo.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
 		return recordDecision(ctx, tx, scopeA, "human-1", "candidate_approve", "c0", "", "")
 	}))
 	sum, err := f.svc.DecisionSummary(testCtx, f.human, scopeA, "month", decisionSummaryMax)
-	if err != nil || len(sum.Rows) != 1 || sum.DetailedSince != "" {
+	if err != nil || len(sum.Rows) != 1 || sum.DetailedSince != "" || sum.FirstDay != time.Now().UTC().Format(time.DateOnly) {
 		t.Fatalf("before the first detailed count: %+v %v", sum, err)
 	}
 	m := f.activeMemory("the standup is at ten")

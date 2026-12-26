@@ -7,6 +7,7 @@ const { install, byText, text, flush } = require("./testdata/router-dom.js");
 
 const dom = install();
 window.ArkismModelBudget = { mount() {} };
+require("./decision-counts.js");
 require("./usage.js");
 
 const at = "2026-10-02T10:00:00Z";

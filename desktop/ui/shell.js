@@ -8,7 +8,7 @@ window.ArkismShell = (ctx) => {
   const count = (id) => () => { const c = $(`#count-${id}`), n = c?.textContent || ""; return n.trim() === "0" && !c.hasAttribute("data-show-zero") ? "" : n; };
   const noZero = (n) => () => (n() === "0" ? "" : n()); // 홈 · 기억: an empty count shows no number
 
-  const SETTINGS_MORE = [["roles", "역할별 모델"], ["space", "기억 설정"], ["categories", "스킬 카테고리"], ["advanced", "데이터와 개인정보"], ["info", "정보"]];
+  const SETTINGS_MORE = [["roles", "역할별 모델"], ["space", "기억 설정"], ["categories", "스킬 카테고리"], ["stats", "통계"], ["advanced", "데이터와 개인정보"], ["info", "정보"]];
   // [key, label, open(), isActive(), count?]
   const MENUS = {
     home: { label: "검토", tabs: [ // 검토: everything that waits for a person, on one page
