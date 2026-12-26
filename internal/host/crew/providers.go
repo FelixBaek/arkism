@@ -121,6 +121,7 @@ var freshModels atomic.Bool
 
 // refreshModels asks every provider for its current models now; the lists land in the caches the next report reads.
 func refreshModels() error {
+	_ = os.Remove(stateFile(agyUsageFile)) // the button reads the limits again too
 	freshModels.Store(true)
 	defer freshModels.Store(false)
 	_, err := inventory("", nil, true)
@@ -589,10 +590,10 @@ func cliLogin(row host.CLI, home string, isDefault bool) host.Obj {
 	account := host.Obj{{Key: "id", Value: row.Name}, {Key: "label", Value: row.Name + " CLI 로그인"},
 		{Key: "cli", Value: row.Name}, {Key: "status", Value: status}, {Key: "default", Value: isDefault}}
 	if refused, _ := host.AgyRefused(); refused && row.Name == "agy" {
-		account = append(account, host.KV{Key: "blocked", Value: "region"})
+		return append(account, host.KV{Key: "blocked", Value: "region"})
 	}
-	if row.Name == "gemini" && status == "connected" {
-		q := readGeminiQuota(home, host.AgentsState, time.Now())
+	if read := quotaReaders[row.Name]; read != nil && status == "connected" {
+		q := read(home, time.Now())
 		quotas := make([]any, len(q.Quotas))
 		for i, x := range q.Quotas {
 			quotas[i] = x

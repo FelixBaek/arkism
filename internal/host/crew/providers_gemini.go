@@ -20,12 +20,6 @@ import (
 
 const geminiBackend = "https://cloudcode-pa.googleapis.com/v1internal:"
 
-type geminiQuota struct {
-	Status    string           `json:"status"` // ok, expired, unavailable
-	Quotas    []map[string]any `json:"quotas"`
-	CheckedAt string           `json:"checked_at"`
-}
-
 // geminiPost is one Code Assist call; tests replace it.
 var geminiPost = func(token, method string, body any) (map[string]any, int, error) {
 	raw, _ := json.Marshal(body)
@@ -51,19 +45,8 @@ var geminiPost = func(token, method string, body any) (map[string]any, int, erro
 	return out, res.StatusCode, err
 }
 
-func readGeminiQuota(home, state string, now time.Time) geminiQuota {
-	cache := filepath.Join(state, "gemini-quota.json")
-	var q geminiQuota
-	if raw, err := os.ReadFile(cache); err == nil && json.Unmarshal(raw, &q) == nil {
-		if at, err := time.Parse(time.RFC3339, q.CheckedAt); err == nil && now.Sub(at) < 5*time.Minute {
-			return q
-		}
-	}
-	q = fetchGeminiQuota(home, now)
-	if raw, err := json.Marshal(q); err == nil && os.MkdirAll(state, 0o700) == nil {
-		_ = os.WriteFile(cache, raw, 0o600)
-	}
-	return q
+func readGeminiQuota(home, state string, now time.Time) cliQuota {
+	return keptQuota(filepath.Join(state, "gemini-quota.json"), 5*time.Minute, now, func() cliQuota { return fetchGeminiQuota(home, now) })
 }
 
 // geminiBucket is one retrieveUserQuota bucket as a quota row; ok is false for a malformed one.
@@ -86,8 +69,8 @@ func geminiBucket(b any) (map[string]any, bool) {
 	return quota, true
 }
 
-func fetchGeminiQuota(home string, now time.Time) geminiQuota {
-	q := geminiQuota{Status: "unavailable", Quotas: []map[string]any{}, CheckedAt: now.UTC().Format(time.RFC3339)}
+func fetchGeminiQuota(home string, now time.Time) cliQuota {
+	q := cliQuota{Status: "unavailable", Quotas: []map[string]any{}, CheckedAt: now.UTC().Format(time.RFC3339)}
 	raw, err := os.ReadFile(filepath.Join(home, ".gemini", "oauth_creds.json"))
 	if err != nil {
 		return q
