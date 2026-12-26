@@ -38,11 +38,16 @@ type StagedFile struct {
 // replaced, an existing file keeps its permission bits, and a new one is private to this user. It
 // fails where the file could not be replaced.
 func StageFile(path string, data []byte) (*StagedFile, error) {
-	path = linkTarget(path)
 	mode := os.FileMode(0o600)
 	if st, err := os.Stat(path); err == nil {
 		mode = st.Mode().Perm()
 	}
+	return stageFile(path, data, mode)
+}
+
+// stageFile is StageFile with the permission bits given; the new content never has wider ones.
+func stageFile(path string, data []byte, mode os.FileMode) (*StagedFile, error) {
+	path = linkTarget(path)
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".arkism-*")
 	if err != nil {
 		return nil, err
@@ -73,7 +78,16 @@ func (f *StagedFile) Discard() { os.Remove(f.tmp) }
 
 // ReplaceFile replaces a settings file another program owns, as StageFile describes.
 func ReplaceFile(path string, data []byte) error {
-	f, err := StageFile(path, data)
+	return commitStaged(StageFile(path, data))
+}
+
+// ReplacePrivateFile is ReplaceFile for content with a key in it: only this user can read the file from
+// then on, whatever it allowed before.
+func ReplacePrivateFile(path string, data []byte) error {
+	return commitStaged(stageFile(path, data, 0o600))
+}
+
+func commitStaged(f *StagedFile, err error) error {
 	if err != nil {
 		return err
 	}

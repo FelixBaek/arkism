@@ -20,6 +20,22 @@ const extractKoreanSource = "# 작업 규칙\n배포 전에 항상 테스트를 
 
 func extractAnswer(claims ...string) string { return `{"claims":[` + strings.Join(claims, ",") + `]}` }
 
+const (
+	docFactTest  = "배포 전에 항상 테스트를 실행한다."
+	docFactColor = "선택 상태에는 주황 강조선을 쓰지 않는다."
+	docFactOld   = "정기 회의는 화요일 오후 세 시에 한다."
+	docFactNew   = "정기 회의는 목요일 오후 세 시에 한다."
+)
+
+// factsAnswer is a model answer with one claim per fact, each quoting the whole fact.
+func factsAnswer(kind string, facts ...string) string {
+	claims := []string{}
+	for _, v := range facts {
+		claims = append(claims, fmt.Sprintf(`{"content":%q,"kind":%q,"semantic_kind":"fact","evidence_kind":"user_statement","occurred_from":"","occurred_to":"","evidence_quote":%q,"confidence":0.9}`, v, kind, v))
+	}
+	return extractAnswer(claims...)
+}
+
 const extractRuleClaim = `{"content":"선택 상태에 주황 강조선을 쓰지 않는다","kind":"user","semantic_kind":"preference","evidence_kind":"user_statement","occurred_from":"2026-10-25","occurred_to":"2026-10-25","evidence_quote":"선택 상태에는 주황 강조선을 쓰지 않는다.","confidence":0.9}`
 
 func extractRows(f *fixture) int {
@@ -279,6 +295,15 @@ func TestDiffExtractChunks(t *testing.T) {
 func extractUpload(t *testing.T, f *fixture, paras ...string) FileMemoriesResult {
 	t.Helper()
 	return extractUploadAs(t, f, f.human, paras...)
+}
+
+func uploadNamed(t *testing.T, f *fixture, name, text string) FileMemoriesResult {
+	t.Helper()
+	out, err := f.svc.ExtractFileMemories(testCtx, f.human, FileMemoriesInput{Scope: scopeA, Filename: name, ContentBase64: base64.StdEncoding.EncodeToString([]byte(text))})
+	if err != nil || out.DocumentID == "" {
+		t.Fatalf("upload %s: %+v %v", name, out, err)
+	}
+	return out
 }
 
 func extractUploadAs(t *testing.T, f *fixture, token string, paras ...string) FileMemoriesResult {

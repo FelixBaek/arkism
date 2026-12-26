@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -67,7 +66,7 @@ func instJSON(path string) (host.Obj, error) {
 		return host.Obj{}, nil
 	}
 	v, err := loadsOrdered([]byte(text))
-	if errors.Is(err, io.EOF) {
+	if err != nil && (errors.Is(err, io.EOF) || strings.HasSuffix(err.Error(), "unexpected end of JSON input")) {
 		err = errors.New("the file ends too early")
 	}
 	if err != nil {
@@ -1099,7 +1098,7 @@ func instAgents(userRoot, roaming, local, client string) []instAgent {
 			return instGuide(s, at(".zcode", "AGENTS.md"), "arkism")
 		}},
 		{"gemini", host.GeminiCLIHere(userRoot), func(s *instSaver) error {
-			if err := instGeminiServer(s, at(instGemini, "settings.json"), client); err != nil {
+			if err := instSetServer(s, at(instGemini, "settings.json"), "skill-router", instMCP(client, "gemini")); err != nil {
 				return err
 			}
 			return instGuide(s, at(instGemini, "GEMINI.md"), "skill-router")
@@ -1247,6 +1246,34 @@ func instMCP(client, origin string) host.Obj {
 	return host.Obj{{Key: "command", Value: client}, {Key: "args", Value: []any{"windows", "mcp", origin}}}
 }
 
+// instKeep is the entry an agent gets in place of prior, its current one of that name (nil for none). On our own
+// entry only the program and its arguments are the installer's: every other key stays as the user set it, and so
+// does the choice to switch it off. An entry that starts something else is the user's own and refused.
+func instKeep(prior any, ours func(any) bool, name string, entry host.Obj) (host.Obj, error) {
+	if prior == nil || instRetired(prior) {
+		return entry, nil
+	}
+	if !ours(prior) {
+		return nil, errors.New("it has its own MCP server named " + name)
+	}
+	out := append(host.Obj(nil), prior.(host.Obj)...)
+	for _, kv := range entry {
+		if _, has := out.Get(kv.Key); !has || kv.Key != "enabled" {
+			out.Set(kv.Key, kv.Value)
+		}
+	}
+	return out, nil
+}
+
+// instRetired reports whether an entry starts a predecessor of the installed client, which takes its place.
+func instRetired(entry any) bool {
+	o, _ := entry.(host.Obj)
+	command, _ := o.Get("command")
+	args, _ := o.Get("args")
+	line := strings.ToLower(host.MustDumps([]any{command, args}, host.DumpOpts{}))
+	return strings.Contains(line, "skill_router.py") || strings.Contains(line, "arkism_windows.py")
+}
+
 // instSetServer sets one MCP server entry in a JSON config.
 func instSetServer(s *instSaver, path, name string, entry host.Obj) (err error) {
 	defer instNamed(path, &err)
@@ -1256,18 +1283,9 @@ func instSetServer(s *instSaver, path, name string, entry host.Obj) (err error) 
 		return err
 	}
 	servers := instChild(data, key)
-	if prior, ok := servers.Get(name); ok {
-		if !instOursCommand(prior) {
-			return errors.New("it has its own MCP server named " + name)
-		}
-		args, _ := prior.(host.Obj).Get("args")
-		desired, _ := entry.Get("args")
-		if reflect.DeepEqual(args, desired) {
-			// A reconnect changes only the executable's location: the user's workspace, project and switches stay.
-			command, _ := entry.Get("command")
-			entry = append(host.Obj(nil), current...)
-			entry.Set("command", command)
-		}
+	prior, _ := servers.Get(name)
+	if entry, err = instKeep(prior, instOursCommand, name, entry); err != nil {
+		return err
 	}
 	servers.Set(name, entry)
 	data.Set(key, servers)
@@ -1342,7 +1360,11 @@ func instZcode(s *instSaver, userRoot, client string) (err error) {
 	mcpObj := instChild(data, "mcp")
 	servers := instChild(mcpObj, "servers")
 	prior, _ := servers.Get("arkism")
-	servers.Set("arkism", instKeep(prior, instOursCommand, host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client}, {Key: "args", Value: []any{"windows", "mcp", "zcode"}}}))
+	entry, err := instKeep(prior, instOursCommand, "arkism", append(host.Obj{{Key: "type", Value: "stdio"}}, instMCP(client, "zcode")...))
+	if err != nil {
+		return err
+	}
+	servers.Set("arkism", entry)
 	mcpObj.Set("servers", servers)
 	data.Set("mcp", mcpObj)
 	hooks := instChild(data, "hooks")
@@ -1356,20 +1378,6 @@ func instZcode(s *instSaver, userRoot, client string) (err error) {
 	hooks.Set("events", events)
 	data.Set("hooks", hooks)
 	return s.json(zcode, data)
-}
-
-// instGeminiServer sets Gemini CLI's MCP server.
-func instGeminiServer(s *instSaver, path, client string) (err error) {
-	defer instNamed(path, &err)
-	data, err := instJSON(path)
-	if err != nil {
-		return err
-	}
-	// Replaces a retired local skill-router entry of the same name.
-	servers := instChild(data, "mcpServers")
-	servers.Set("skill-router", instMCP(client, "gemini"))
-	data.Set("mcpServers", servers)
-	return s.json(path, data)
 }
 
 // instRoaming is where Claude desktop keeps its settings folder: %APPDATA% on Windows,

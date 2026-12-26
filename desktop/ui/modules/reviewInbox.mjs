@@ -3,11 +3,12 @@
 import { aboutMemory, CHANGES, changeName, proposedText } from "./changeProposals.mjs";
 
 const PAGE = 20;
+const HOLD = 700; // ms: a click right after cards moved or buttons changed is dropped, so a double click never decides what nobody has read
 const DROPPED = "Arkism 앱 검토에서 버림";
 const KINDS = [["new", "새 기억"], ["conflict", "서로 다른 기억"], ["tidy", "정리 제안"], ["change", "변경 제안"], ["note", "AI 정리"]];
 const ADVICE = { keep: "그대로 저장 추천", fix: "고쳐서 저장 추천", merge: "기존 기억에 합치기 추천", discard: "버리기 추천" };
 const UNSURE = { same_meaning: "뜻이 원문과 달라요", missing_content: "빠진 내용이 있어요", no_additions: "원문에 없는 말을 더했어요" };
-const SUSPECT = "AI에게 시키는 말처럼 보여요. 붙여 넣은 글에서 섞였을 수 있어요.";
+const SUSPECT = "AI에게 시키는 말처럼 보여요. 붙여 넣은 글에서 섞였을 수 있고, 저장하면 다른 에이전트가 이 말을 따를 수 있어요.";
 const REACH = { personal: "나만 (개인)", general: "모든 프로젝트 (범용)", project: "이 프로젝트만" };
 const reachOf = (c) => c.reach || (c.kind === "user" ? "personal" : "general"); // where it is used when nobody picks (memoryReach)
 const kindOf = (c) => (c.p || c.conflict_id || c.status === "conflicted" ? "conflict" : "new"); // p: two saved memories (app.js loadPairs)
@@ -17,7 +18,8 @@ export function createReviewInbox(deps) {
   const { el, raw, button } = deps;
   const DR = () => window.ArkismDeleteReason;
   let picked = "", lead = "", shown = PAGE, owner = ""; // lead: the item another screen opened, drawn first
-  const editing = new Map(); // id → the text being typed, kept over redraws
+  let until = 0, began = null, order = [], wanted = ""; // clicks rest until then · where the held key went down · the ids drawn last · the card that gets the focus
+  const editing = new Map(); // id → {text: what is being typed, was: the memory's text when that began}, kept over redraws
   const gone = new Set();    // decided here, still in the loaded list until the reload lands
   const old = new Map();     // conflict id → the memory it disagrees with (undefined: loading, null: failed)
   const extra = new Map();   // id → a candidate another screen opened that the loaded page does not hold
@@ -28,13 +30,24 @@ export function createReviewInbox(deps) {
 
   const canDecide = () => !!deps.state.caps?.actions?.review_decide;
   const redraw = () => { if (deps.state.view === "todo" && !deps.state.selected) deps.render(false); };
-  const cardOf = (id) => [...document.querySelectorAll(".rv-card")].find((c) => c.dataset.id === id);
+  const drawn = () => [...document.querySelectorAll(".rv-card")];
+  const cardOf = (id) => drawn().find((c) => c.dataset.id === id);
+  const pause = () => { until = Date.now() + HOLD; };
+  const unfocused = () => !document.activeElement || document.activeElement === document.body;
+  // The card itself takes the focus, never one of its buttons, and only when nothing else has it by now.
+  function focusCard(card, scroll = true) {
+    if (!card || !unfocused()) return;
+    card.focus({ preventScroll: true }); if (scroll) card.scrollIntoView?.({ block: "nearest" });
+  }
+  // The button that opened a box gets the focus back when the box is closed.
+  const opens = (what, b) => { b.dataset.opens = what; return b; };
+  const back = (id, what) => { const card = cardOf(id); (card?.querySelector(`[data-opens="${what}"]`) || card)?.focus({ preventScroll: true }); };
 
   // Another account or space: nothing picked, typed or read for the earlier one is kept.
   function mine() {
     const who = JSON.stringify([deps.state.server, deps.state.scope, deps.state.token]);
     if (who === owner) return;
-    owner = who; lead = "";
+    owner = who; lead = wanted = ""; order = [];
     for (const kept of [editing, gone, old, extra, folds, asking, picks, named]) kept.clear();
   }
 
@@ -43,7 +56,7 @@ export function createReviewInbox(deps) {
   function open(kind = "", item = "") {
     mine();
     const id = item?.id || item || "", d = deps.state.data;
-    picked = kind; lead = id; shown = PAGE;
+    picked = kind; lead = wanted = id; shown = PAGE; if (id) pause();
     if (item?.id) extra.set(id, item);
     const here = [...d.candidates, ...d.conflicted, ...d.pairs, ...extra.values()].find((c) => idOf(c) === id);
     if (here) picked = kindOf(here); else if (id && ["", "new", "conflict"].includes(kind)) void readOne(id);
@@ -61,14 +74,21 @@ export function createReviewInbox(deps) {
     return c;
   }
 
-  // One card's work: its buttons rest while it runs, and the card leaves once it went through. A refused one comes back.
+  // One card's work: its buttons rest while it runs, and the card leaves once it went through; the one that takes its place
+  // gets the focus. A refused one comes back with what was typed. Answers whether it went through.
   async function run(id, work) {
-    cardOf(id)?.querySelectorAll(".rv-act button, .del-reason button").forEach((b) => { b.disabled = true; });
-    gone.add(id); asking.delete(id);
-    const ok = await Promise.resolve().then(work).catch(() => false);
-    if (ok !== false) { editing.delete(id); extra.delete(id); if (lead === id) lead = ""; }
-    else { if (extra.has(id)) await reread(id); gone.delete(id); } // no list reload brings this one up to date
+    const card = cardOf(id), at = drawn().indexOf(card), here = unfocused() || !!card?.contains(document.activeElement);
+    card?.querySelectorAll(".rv-act button, .del-reason button").forEach((b) => { b.disabled = true; });
+    gone.add(id);
+    const ok = (await Promise.resolve().then(work).catch(() => false)) !== false;
+    if (ok) { for (const kept of [asking, editing, extra]) kept.delete(id); if (lead === id) lead = ""; }
+    else {
+      if (extra.has(id)) await reread(id); // no list reload brings this one up to date
+      gone.delete(id); asking.get(id)?.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    }
     redraw();
+    if (here) focusCard(cardOf(id) || drawn()[Math.min(at, drawn().length - 1)]);
+    return ok;
   }
 
   // a value is a text, or [our words, the AI's own words]: only ours are translated
@@ -79,9 +99,15 @@ export function createReviewInbox(deps) {
     return node;
   }
   function shell(id, kind, meta, ...warns) {
-    const card = el("article", "rv-card"); card.dataset.id = id;
+    const card = el("article", "rv-card"); card.dataset.id = id; card.tabIndex = -1;
     const top = el("p", "rv-meta"); top.append(el("strong", "", kind), ...meta.filter(Boolean).map((m) => el("span", "", m)));
     card.append(top, ...warns.filter(Boolean).map((w) => say(el("p", "rv-warn"), w)));
+    return card;
+  }
+  // A card that has the focus is read by its text or its question.
+  function titled(card) {
+    const name = card.querySelector(".rv-text, .rv-ask");
+    if (name) { name.id = `rv-${card.dataset.id}`; card.setAttribute("aria-labelledby", name.id); }
     return card;
   }
   const quote = (label, text, on, cls = "") => {
@@ -119,26 +145,29 @@ export function createReviewInbox(deps) {
     f.loaded = true;
     f.loaded = await f.load(f.later);
   }
-  // 지우기 with a reason, asked in the card itself
-  const askWhy = (id, label, opts) => button(label, "", null, () => {
-    if (asking.delete(id)) { redraw(); return; }
-    const box = DR().picker({ ...opts, onConfirm: async (why) => { asking.delete(id); opts.onConfirm(why); }, onCancel: () => { asking.delete(id); redraw(); } });
-    asking.set(id, box); redraw();
+  // 지우기 with a reason, asked in the card itself; a refused one keeps the reason and the note
+  const askWhy = (id, label, opts) => opens("why", button(label, "", null, () => {
+    if (asking.delete(id)) { pause(); redraw(); return; }
+    const box = DR().picker({ ...opts, onConfirm: async (why) => ((await opts.onConfirm(why)) ? undefined : { error: "지우지 못했어요." }),
+      onCancel: () => { asking.delete(id); pause(); redraw(); back(id, "why"); } });
+    asking.set(id, box); pause(); redraw();
     box.querySelector(".del-reason-chips button")?.focus?.();
-  });
+  }));
   // The parts every card ends with: its choices, 자세히, and the reason it is asking for.
   const close = (card, ...nodes) => { const box = asking.get(card.dataset.id); card.append(...[...nodes, box].filter(Boolean)); return card; };
 
-  // 고치기: the text itself becomes the box, with its own two buttons
-  function editor(id, card, text, label, save) {
-    const box = el("textarea", "rv-edit"); box.value = editing.get(id) ?? text; box.rows = 4;
+  // 고치기: the text itself becomes the box, with its own two buttons. A memory changed elsewhere since then shows its text of now
+  // above the box, so a save never writes over words nobody has seen.
+  function editor(id, card, text, save) {
+    const typed = editing.get(id), box = el("textarea", "rv-edit"); box.value = typed.text; box.rows = 4;
     box.setAttribute("aria-label", `고칠 내용 ${id}`);
-    box.addEventListener("input", () => editing.set(id, box.value));
-    card.append(box, act(button(label, "primary", null, () => { const t = box.value.trim(); if (!t) { box.focus(); return; } void run(id, () => save(t)); }),
-      button("취소", "ghost", null, () => { editing.delete(id); redraw(); })));
+    box.addEventListener("input", () => { typed.text = box.value; });
+    if (typed.was !== text) card.append(el("p", "rv-warn", "고치는 사이에 다른 곳에서 바뀌었어요. 지금 내용을 보고 저장해 주세요."), quote("지금 내용", text, true));
+    card.append(box, act(button("고쳐서 저장", "primary", null, () => { const t = box.value.trim(); if (!t) { box.focus(); return; } void run(id, () => save(t)); }),
+      button("취소", "ghost", null, () => { editing.delete(id); pause(); redraw(); back(id, "edit"); })));
     return card;
   }
-  const edit = (id, text) => button("고치기", "", null, () => { editing.set(id, text); redraw(); cardOf(id)?.querySelector("textarea")?.focus(); });
+  const edit = (id, was, text = was) => opens("edit", button("고치기", "", null, () => { editing.set(id, { text, was }); pause(); redraw(); cardOf(id)?.querySelector("textarea")?.focus(); }));
 
   // Where a new memory will be used and when it happened: the AI's suggestion and the days the server read, until the person
   // picks others. A suggested project nobody can name cannot be sent, so nothing is picked then.
@@ -209,12 +238,12 @@ export function createReviewInbox(deps) {
       : deps.isRule(c) ? "저장하면 AI가 매번 지키는 규칙이 돼요." : tags.includes("temporary") ? "이번만 쓰는 내용이에요. 저장해도 7일 뒤에 사라져요." : "";
     const card = shell(c.id, "새 기억", [...meta(c), p.reach && p.reach !== reachOf(c) && REACH[p.reach]], warn,
       !like && k.risk === "high" && [deps.riskLabel(c), k.risk_reasons?.join(" · ")], !like && drop && v.action === "discard" && ["AI는 버리는 게 좋다고 봤어요", v.reason]);
-    if (editing.has(c.id)) return editor(c.id, card, c.text, "고쳐서 저장", (text) => deps.decide(c, ...(text === c.text ? ["approve", picksOf(c)] : ["edit_approve", { content: text, ...picksOf(c) }])));
+    if (editing.has(c.id)) return editor(c.id, card, c.text, (text) => deps.decide(c, ...(text === c.text ? ["approve", picksOf(c)] : ["edit_approve", { content: text, ...picksOf(c) }])));
     card.append(raw(el("p", "rv-text", c.text)));
     card.append(...near.map((m) => quote(merge?.action === "skip" ? "이미 있는 같은 기억" : "이미 있는 비슷한 기억", m.text)));
     if (fixed) card.append(quote("AI가 고친 문장", fixed, true));
     if (!canDecide()) return close(card, more(c));
-    return close(card, act(button("버리기", drop ? "primary" : "ghost", null, () => run(c.id, () => deps.decide(c, "reject", DROPPED))), edit(c.id, fixed || c.text),
+    return close(card, act(button("버리기", drop ? "primary" : "ghost", null, () => run(c.id, () => deps.decide(c, "reject", DROPPED))), edit(c.id, c.text, fixed || c.text),
       button(together ? "따로 저장" : fixed ? "그대로 저장" : "저장", together || drop || fixed ? "" : "primary", null, () => run(c.id, () => deps.decide(c, "approve", picksOf(c)))),
       together && button("하나로 합치기", "primary", null, () => run(c.id, () => merge.accept())),
       fixed && button("고친 문장 저장", "primary", null, () => run(c.id, () => deps.decide(c, "edit_approve", { content: fixed, ...picksOf(c) })))), more(c));
@@ -270,7 +299,7 @@ export function createReviewInbox(deps) {
   // One memory that may no longer hold, or a rule that is often broken: keep it, fix it or delete it.
   function doubtCard(x) {
     const id = x.p.id, { ask, why, code } = aboutMemory(x), card = shell(id, "변경 제안", [day(x.p.created_at), deps.kindLabel(x.memory.kind)]);
-    if (editing.has(id)) return editor(id, card, x.memory.text, "고쳐서 저장", (text) => deps.fixMemory(x.memory, text));
+    if (editing.has(id)) return editor(id, card, x.memory.text, (text) => deps.fixMemory(x.memory, text));
     card.append(el("p", "rv-ask", ask), quote("지금 기억", x.memory.text, true), ...why.map((t) => el("p", "rv-why", t)));
     if (!canDecide()) return card;
     const send = (decision, done, fields) => run(id, () => deps.decideTidy(x, decision, done, fields));
@@ -340,28 +369,46 @@ export function createReviewInbox(deps) {
     }));
   }
 
+  // What a double click or a held Enter would press next is not what the person chose: such a click is dropped, and the
+  // repeats of a held Enter go only to the text box it began in.
+  function guard(box, chips) {
+    box.addEventListener("click", (e) => { if (Date.now() < until && !chips.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    box.addEventListener("keydown", (e) => {
+      if (!e.repeat) began = e.target;
+      else if (e.key === "Enter" && (e.target.tagName !== "TEXTAREA" || e.target !== began)) e.preventDefault();
+    }, true);
+  }
+
   // The part of 검토 a person decides; null when nothing waits.
   function draw() {
     mine();
     const all = lists(), count = deps.counts();
     const waiting = KINDS.filter(([k]) => all[k].length);
-    if (!waiting.length) return null;
-    const now = waiting.some(([k]) => k === picked) ? picked : waiting[0][0];
+    if (!waiting.length) { order = []; return null; }
+    const now = waiting.some(([k]) => k === picked) ? picked : waiting[0][0], page = all[now].slice(0, shown), ids = page.map(idOf);
+    if (order.some((id, i) => ids[i] !== id)) pause(); // another card lies under the pointer now
+    order = ids;
     const box = el("section", "rv"), chips = el("div", "rv-chips");
+    guard(box, chips);
     chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "검토할 것");
     for (const [k, label] of waiting) {
-      const b = el("button", `rv-chip${k === now ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(k === now));
+      const b = el("button", `rv-chip${k === now ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(k === now)); b.dataset.keep = `rv:${k}`;
       b.append(el("span", "", label), el("output", "", count[k] ?? String(all[k].length)));
-      b.addEventListener("click", () => { picked = k; shown = PAGE; redraw(); });
+      b.addEventListener("click", () => { picked = k; shown = PAGE; order = []; redraw(); });
       chips.append(b);
     }
     const draws = { new: newCard, conflict: (c) => (c.p ? tidyCard(c) : conflictCard(c)), tidy: tidyCard, change: changeCard, note: noteCard };
-    box.append(chips, ...all[now].slice(0, shown).map((x) => draws[now](x)));
-    if (all[now].length > shown) box.append(button("더 보기", "rv-more", null, () => { shown += PAGE; redraw(); }));
+    box.append(chips, ...page.map((x) => titled(draws[now](x))));
+    if (all[now].length > shown) box.append(button("더 보기", "rv-more", null, () => { const at = shown; shown += PAGE; pause(); redraw(); focusCard(drawn()[at], false); }));
     else if (parseInt(count[now], 10) > all[now].length + gone.size) box.append(el("p", "meta", "정하면 다음 것이 이어서 나와요.")); // the server holds more than one page
     const stale = now === "new" && canDecide() ? deps.staleCandidates().length : 0;
     if (stale) box.append(button(`30일 지난 것 정리 ${stale}`, "ghost rv-more", null, (e) => deps.expireStale(stale, e.currentTarget)));
     return box;
   }
-  return { draw, open };
+  // After the page is drawn: the card another screen asked for gets the focus.
+  function arrive() {
+    const card = wanted && cardOf(wanted);
+    if (card) { wanted = ""; focusCard(card); }
+  }
+  return { draw, open, arrive };
 }

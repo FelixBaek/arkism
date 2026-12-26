@@ -305,7 +305,7 @@ export function createMemoryList(deps) {
   let memPaging = { key: "", n: MEM_PAGE };
 
   function memPage(items) {
-    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.state.reviewSort, deps.memory.query, JSON.stringify(deps.memory.tagsAll)].join("|");
+    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.memory.query, JSON.stringify(deps.memory.tagsAll)].join("|");
     if (memPaging.key !== key) memPaging = { key, n: MEM_PAGE };
     const n = Math.max(memPaging.n, items.findIndex((m) => m.id === deps.state.selected) + 1);
     return items.slice(0, n);
@@ -315,7 +315,7 @@ export function createMemoryList(deps) {
     deps.virtualList.mount({ container: deps.$("#table"), items, row, key: JSON.stringify([deps.generation, deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.memory.query, deps.memory.tagsAll]) });
   }
 
-  function memMore(total, shown, host = deps.$("#table")) {
+  function memMore(total, shown) {
     const tab = deps.memory.memTab, generation = deps.generation;
     const foot = collectionFooter({ document, name: "memories", total, shown,
       snapshot: () => deps.catalogQuery.snapshot("memories"),
@@ -324,7 +324,7 @@ export function createMemoryList(deps) {
       render: () => deps.render(false),
       isCurrent: () => generation === deps.generation && deps.state.view === "memories" && tab === deps.memory.memTab
     });
-    if (foot) host.append(foot);
+    if (foot) deps.$("#table").append(foot);
   }
 
   function catalogComplete(snap = deps.catalogQuery.snapshot("memories")) {
@@ -398,10 +398,11 @@ export function createMemoryList(deps) {
       const r = await deps.request("/v1/memory_candidates/expire", { method: "POST", body: JSON.stringify({ scope, before, limit: 100 }) });
       if (!current()) return;
       const done = r?.expired?.length ?? 0;
+      settled(done);
       deps.notice(done ? `후보 ${done}개를 정리했어요.` : "정리할 후보가 없었어요.");
       deps.state.selected = null;
       await reloadMemories();
-    } catch (e) { deps.failNotice(e, "이 계정은 후보를 정리할 수 없어요.", `정리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); trigger.disabled = false; }
+    } catch (e) { deps.failNotice(e, "이 계정은 후보를 정리할 수 없어요.", `정리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); trigger.disabled = false; }
   }
 
   // Read again after a change. The change itself is saved by then, so this never fails: a list that does not load keeps
@@ -422,19 +423,22 @@ export function createMemoryList(deps) {
     deps.render();
   }
 
+  // n waiting memories are decided: the counts follow at once. The server's own total is read only after the list.
+  const settled = (n) => { if (deps.state.candidateTotal != null) deps.state.candidateTotal = Math.max(0, deps.state.candidateTotal - n); };
+
   // One review action per item at a time: a second click on the same item would only meet the first one's new revision.
-  const running = new Set();
+  const reviewing = new Set();
 
   // true once the work went through; false when it failed (already said) or was already running
   async function reviewOnce(id, work) {
-    if (running.has(id)) return false;
-    running.add(id);
+    if (reviewing.has(id)) return false;
+    reviewing.add(id);
     try { await work(); return true; } catch (e) {
       if (e.message === "revision_conflict") deps.stateNotice("changed", {}, { text: "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러왔어요." });
-      else deps.notice(`처리하지 못했어요: ${e.message}`);
+      else deps.notice(`처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
       await reloadMemories();
       return false;
-    } finally { running.delete(id); }
+    } finally { reviewing.delete(id); }
   }
 
   // why ({code, note}, from the 지우기 picker) is stored on the rejected candidate and, for drop, on the removed memory.
@@ -478,15 +482,25 @@ export function createMemoryList(deps) {
 
   // reason: a note, or {reason_code, reason} from the 지우기 picker
   function decide(item, action, reason) {
-    const extra = typeof reason === "object" ? reason : reason ? { reason } : {};
+    const extra = typeof reason === "object" ? reason : reason ? { reason } : {}, { scope } = deps.state;
     return reviewOnce(item.id, async () => {
-      await deps.request(`/v1/memory_candidates/${encodeURIComponent(item.id)}/review`, {
-        method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(item.id, { scope: deps.state.scope, expected_revision: item.revision, action, ...extra }))
+      const saved = await deps.request(`/v1/memory_candidates/${encodeURIComponent(item.id)}/review`, {
+        method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(item.id, { scope, expected_revision: item.revision, action, ...extra }))
       });
-      deps.notice(action === "reject" ? "버렸어요." : action === "edit_approve" ? "고쳐서 저장했어요." : "기억으로 저장했어요.");
+      settled(1);
+      deps.notice(action === "reject" ? "버렸어요." : action === "edit_approve" ? "고쳐서 저장했어요." : "기억으로 저장했어요.",
+        action !== "reject" && saved?.id && saved.revision ? ["저장 취소", () => void unsave(scope, saved)] : undefined);
       deps.state.selected = null;
       await reloadMemories();
     });
+  }
+  // 저장 취소: the saved memory goes to 지운 기억, where it can be brought back. The server has no way back for a dropped one.
+  async function unsave(scope, saved) {
+    try {
+      await window.ArkismDeleteReason.removeMemory(deps.request, scope, saved, {});
+      deps.notice("저장을 취소했어요. 「지운 기억」에서 되살릴 수 있어요.");
+    } catch (e) { deps.notice(`저장을 취소하지 못했어요 (${globalThis.ArkismFailure.words(e)}). 기억 목록에서 지워 주세요.`); }
+    await reloadMemories();
   }
 
   return {

@@ -96,12 +96,8 @@ func (s *Service) AgentToolHandoff(ctx context.Context, token string, scope Scop
 	if !validScope(scope) {
 		return AgentToolHandoffPage{}, ErrInvalid
 	}
-	d, err := s.authorize(ctx, token, actionAgentToolHandoff, scope, agentToolsID, "")
-	if err != nil {
+	if _, err := s.authorizeHost(ctx, token, actionAgentToolHandoff, scope, agentToolsID); err != nil {
 		return AgentToolHandoffPage{}, err
-	}
-	if d.Role != roleHuman && d.Role != "service" {
-		return AgentToolHandoffPage{}, ErrDenied // the host tool runs as the owner or a service; an agent never collects a key
 	}
 	page := AgentToolHandoffPage{Items: []AgentToolHandoff{}}
 	r, err := agentToolsDoc(ctx, s.Repo, scope)

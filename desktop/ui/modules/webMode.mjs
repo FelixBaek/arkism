@@ -4,6 +4,7 @@
 // and is sent as a Bearer header, so there is no cookie and no CSRF surface.
 export const WEB_PATH = "/app/";
 export const WEB_TOKEN_KEY = "arkism.webToken";
+export const WEB_ACCOUNT_KEY = "arkism.webAccount";
 
 /** @param {{ pathname?: string } | undefined} loc @param {unknown} tauri */
 export const isWebMode = (loc, tauri) => !tauri && String(loc?.pathname || "").startsWith(WEB_PATH);
@@ -19,9 +20,18 @@ export function readWebToken(storage) {
   try { return cleanToken(storage?.getItem(WEB_TOKEN_KEY)); } catch { return ""; }
 }
 
-/** Saves a token (or removes it on ""). Storage that refuses writes asks again next time. @param {Storage | undefined} storage */
-export function saveWebToken(storage, token) {
-  try { token ? storage?.setItem(WEB_TOKEN_KEY, token) : storage?.removeItem(WEB_TOKEN_KEY); } catch { /* private window: not kept */ }
+/** Saves a token (or removes it on "") and the account the server named for it, if it did. Storage that refuses writes asks again next time.
+ * @param {Storage | undefined} storage */
+export function saveWebToken(storage, token, account = "") {
+  try {
+    token ? storage?.setItem(WEB_TOKEN_KEY, token) : storage?.removeItem(WEB_TOKEN_KEY);
+    token && account ? storage?.setItem(WEB_ACCOUNT_KEY, account) : storage?.removeItem(WEB_ACCOUNT_KEY);
+  } catch { /* private window: not kept */ }
+}
+
+/** @param {Storage | undefined} storage */
+export function readWebAccount(storage) {
+  try { return storage?.getItem(WEB_ACCOUNT_KEY) || ""; } catch { return ""; }
 }
 
 // Person sign-in in the browser: the authorization code flow with PKCE against /v1/auth/oidc. The verifier and
@@ -68,7 +78,7 @@ export function takeWebSignIn(loc, storage, hist) {
   return { code: q.get("code"), state: pending.state, code_verifier: pending.verifier, redirect_uri: pending.redirect };
 }
 
-/** Trades the provider's code for {token, email, role, workspace_id, project_id}. */
+/** Trades the provider's code for {token, email, role, principal_id, workspace_id, project_id}. */
 export const finishWebSignIn = (origin, answer) => postJSON(origin + "/v1/auth/oidc", answer);
 
 async function postJSON(url, body) {

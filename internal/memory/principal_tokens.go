@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -85,16 +86,20 @@ func (p *Postgres) CheckPrincipalAdmin(ctx context.Context) error {
 	return nil
 }
 
+// knownToken reports whether an active principal holds token now, whatever that one may do.
+func (p *Postgres) knownToken(ctx context.Context, token string) (bool, error) {
+	var known bool
+	err := p.q().QueryRow(ContextWithPostgresToken(ctx, token), `SELECT EXISTS(SELECT 1 FROM current_principal())`).Scan(&known)
+	return known, pgErr(err)
+}
+
 // CheckWorkerToken is ErrDenied when no active principal has the server's own token now.
 func (p *Postgres) CheckWorkerToken(ctx context.Context, token string) error {
-	var known bool
-	if err := p.q().QueryRow(ContextWithPostgresToken(ctx, token), `SELECT EXISTS(SELECT 1 FROM current_principal())`).Scan(&known); err != nil {
-		return pgErr(err)
-	}
-	if !known {
+	known, err := p.knownToken(ctx, token)
+	if err == nil && !known {
 		return errWorkerToken
 	}
-	return nil
+	return err
 }
 
 func principalTokenTTL(ttl time.Duration) (time.Duration, error) {
@@ -120,7 +125,7 @@ VALUES($1,$2,statement_timestamp(),statement_timestamp()+$3::double precision*in
 
 // tokenStoreErr is pgErr for a statement that stores a digest: a duplicate is a token someone used before.
 func tokenStoreErr(err error) error {
-	if err = pgErr(err); err == ErrConflict {
+	if err = pgErr(err); errors.Is(err, errDuplicateID) {
 		return errTokenUsed
 	}
 	return err

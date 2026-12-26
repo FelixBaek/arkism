@@ -307,7 +307,9 @@ they have helpers: `recall(scope, query, options)` (`POST /v1/search`),
 `reflect(scope, query, options)` (`POST /v1/reflect`), `remember(scope, text,
 options)` (one `explicit_remember` capture; with `basis` `explicit_user`, which says that
 the user told you to keep it, it is active at once, otherwise it becomes a candidate that the AI
-review activates, or holds for a person when it is high risk), `recall_text`/`recallText(scope, query, options)` (the recall
+review activates, or holds for a person when it is high risk; the answer is 200 even
+when the claim was refused), `remember_text`/`rememberText` (the same, answered as one
+sentence that says whether it was saved, already known or refused and why), `recall_text`/`recallText(scope, query, options)` (the recall
 hits as prompt lines under a header that marks them as data, `""` when nothing
 matched), `capture_text`/`captureText(scope, content, options)` (one queued
 `POST /v1/memories/ingest` item; extracted claims stay candidates; a document id

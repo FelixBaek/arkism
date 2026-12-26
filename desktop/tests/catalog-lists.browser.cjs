@@ -70,18 +70,8 @@ fs.mkdirSync(output,{recursive:true});
     await page.locator("#search-toggle").click();
     await page.locator(".pal-input").waitFor();
     await page.keyboard.press("Escape");
-    // 지식 left the menu (its code stays, covered by desktop/ui/knowledge.test.js), so this walk no longer pages its sources.
-    await page.locator('[data-menu="memory"]').click();
-    await page.evaluate(()=>window.dispatchEvent(new CustomEvent("arkism:open-overview-window",{detail:{wide:"active"}})));
-    await page.locator("dialog[open] .ov-wide-row").first().waitFor();
-    assert.equal(await page.locator("dialog[open] .ov-wide-row").count(),50);
-    await page.locator("dialog[open]").getByRole("button",{name:"더 보기",exact:true}).click();
-    await page.waitForFunction(()=>document.querySelectorAll("dialog[open] .ov-wide-row").length===100);
-    await page.getByRole("textbox",{name:"기억 찾기",exact:true}).fill("rare");
-    await page.locator("dialog[open] .ov-wide-row").getByText("Rare memory tail",{exact:true}).waitFor();
-    await page.keyboard.press("Escape");
     assert.deepEqual(errors,[]);
-    console.log("Catalog lists: knowledge >500, global search and order, explicit pages, keyboard/caret, overview >80 all passed with 1,200-row fixtures; source UI, no build.");
+    console.log("Catalog lists: one search for every page, no search box in a list, passed with 1,200-row fixtures; source UI, no build.");
   } catch(error) {console.error(errors);console.error(await page.evaluate(()=>window.dialogEvents));console.error((await page.locator("body").innerText()).slice(-3500));throw error;}
   finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

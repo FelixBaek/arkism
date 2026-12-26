@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
+require("./failure.js"); // the words of a failed request
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 const mod = import("./modules/skillViews.mjs");
 
@@ -428,7 +429,7 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   s.state.applyFails = true; s.state.readFails = true;
   await s.doc.querySelector("#change-apply").click();
   await flush();
-  assert.match(s.notices.at(-1), /적용하지 못했어요\. .*\(conflict\)/);
+  assert.match(s.notices.at(-1), /적용하지 못했어요 \(그사이 다른 곳에서 바뀌었어요\)/);
   assert.equal(s.state.pending.size, 1);
   s.doc.querySelector("#change-revert").click();
   assert.equal(s.state.pending.size, 0);
@@ -596,7 +597,7 @@ test("deprecated detail restores the skill, and restore failures are reported", 
   s.state.restoreFails = true;
   btn(d, "되돌리기").click();
   await flush();
-  assert.match(s.notices.at(-1), /되돌리지 못했어요\. .*\(locked\)/);
+  assert.match(s.notices.at(-1), /되돌리지 못했어요 \(locked\)/);
 });
 
 test("detail offers the quoted phrases of the description as things to say", async () => {

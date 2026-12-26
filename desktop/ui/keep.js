@@ -24,6 +24,7 @@
   // What names a control across a rebuild: its label, name, id or placeholder; a <details> by data-keep, else its summary.
   // The old box is on the screen in the picked language and the rebuilt one is still Korean, so both names are translated.
   const say = (s) => globalThis.ArkismI18n?.translate?.(s) ?? s;
+  // words(node): what a node says in the picked language, the same before and after the translator went over it.
   const words = (node) => (node.childNodes?.length ? [...node.childNodes].map(words).join("") : say(node.textContent || ""));
   function name(node) {
     if (node.tagName === "DETAILS") { if (node.dataset?.keep) return node.dataset.keep; const s = node.querySelector("summary"); return s ? words(s) : ""; }
@@ -70,19 +71,7 @@
   // listOf(text): a list a person typed with commas (ASCII or full-width) → its items, trimmed, empty ones and repeats dropped.
   const listOf = (text) => [...new Set(String(text || "").split(/[,，]/).map((s) => s.trim()).filter(Boolean))];
 
-  // errorText(e): a failed request in plain words; a code nobody wrote words for is kept, in brackets.
-  const ERROR_TEXT = { access_denied: "이 계정은 이 작업을 할 수 없어요.", unauthorized: "로그인이 풀렸어요. 다시 연결해 주세요.", revision_conflict: "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러온 뒤 다시 해 주세요.",
-    not_found: "찾을 수 없어요. 이미 지워졌을 수 있어요.", invalid_request: "서버가 받지 못하는 내용이에요. 내용을 확인해 주세요.", dependency_unavailable: "서버가 지금 처리하지 못해요. 잠시 뒤 다시 시도해 주세요.",
-    secret_detected: "키나 토큰처럼 보이는 값이 있어 저장하지 않았어요.", memory_not_active: "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.", skill_id_taken: "다른 공간에 같은 이름의 스킬이 있어요. 이름을 바꿔 주세요.", api_context_changed: "연결이 바뀌었어요. 다시 시도해 주세요." };
-  function errorText(e) {
-    const message = typeof e === "string" ? e : String(e?.message || ""), known = [String(e?.code || ""), message].find((c) => Object.hasOwn(ERROR_TEXT, c));
-    if (known) return ERROR_TEXT[known];
-    if (/^HTTP 5\d\d$/.test(message)) return ERROR_TEXT.dependency_unavailable;
-    if (/failed to fetch|networkerror|load failed/i.test(message)) return "서버에 닿지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
-    return message ? `다시 시도해 주세요. (${message})` : "다시 시도해 주세요.";
-  }
-
-  const api = { latest, view, each, listOf, errorText };
+  const api = { latest, view, each, listOf, words };
   globalThis.ArkismKeep = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

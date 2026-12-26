@@ -61,7 +61,8 @@ refused call is in the audit log as `policy:deny:<action>`, the action to add.
 
 People who share a role share one principal, and see the memories the project
 shares. With `--users management:owner` the app opens the owner's own memories to
-them instead (see [User scopes](principal-tokens.md#user-scopes)).
+them instead (see [User scopes](principal-tokens.md#user-scopes)). A read leaves use
+and audit records; that is no permission to change a memory.
 
 A person's role is the highest role any value of their groups claim maps to
 (`MEMORY_OIDC_GROUP_ROLES`). Someone no group maps is admitted with

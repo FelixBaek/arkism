@@ -206,7 +206,15 @@ func (a mcpFileAgent) addNew(name string, d map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return host.ReplaceFile(a.filePath(), []byte(out))
+	return a.save(out, hasKeys(d))
+}
+
+// save puts the edited config in place; one that gets keys from elsewhere is for its owner only from then on.
+func (a mcpFileAgent) save(text string, newKeys bool) error {
+	if newKeys {
+		return host.ReplacePrivateFile(a.filePath(), []byte(text))
+	}
+	return host.ReplaceFile(a.filePath(), []byte(text))
 }
 
 // switchMCP turns name off (stash, then remove) or on (restore) in this agent's config file.
@@ -239,7 +247,7 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 		if err := saveStash(stash); err != nil {
 			return err
 		}
-		return host.ReplaceFile(a.filePath(), []byte(out))
+		return a.save(out, false)
 	}
 	if has {
 		return a.ownSwitchOn(text, name, cur)
@@ -266,7 +274,7 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 			return err
 		}
 	}
-	if err := host.ReplaceFile(a.filePath(), []byte(out)); err != nil {
+	if err := a.save(out, !own && hasKeys(d)); err != nil {
 		return err
 	}
 	delete(orMap(stash[a.id]), name)
@@ -293,7 +301,7 @@ func (a mcpFileAgent) ownSwitchOn(text, name string, cur mcpFileDef) error {
 	if text, err = jsonAddServer(text, a.path, name, entry); err != nil {
 		return err
 	}
-	return host.ReplaceFile(a.filePath(), []byte(text))
+	return a.save(text, false)
 }
 
 // fileAgentServers is each file-edited agent's servers in Claude's shape.

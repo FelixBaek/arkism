@@ -40,7 +40,8 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			printCommands(stdout)
 			return 0
 		}
-		fmt.Fprintf(stderr, "arkism: unknown command %q\n", args[0])
+		fmt.Fprintf(stderr, "arkism: unknown command %q\nRun 'arkism --help' for the list of commands.\n", args[0])
+		return 2
 	}
 	printCommands(stderr)
 	return 2

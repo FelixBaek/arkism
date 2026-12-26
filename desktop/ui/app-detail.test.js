@@ -449,6 +449,31 @@ test("helpers: stat, ago, originOf and opening an intelligence record", async ()
   await home();
 });
 
+test("a skill saved from a memory opens on its own page; a new version of a skill in use opens where it is approved", async () => {
+  const list = await deps.ArkismHome.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: {}, state: "all", limit: 50 }) });
+  const skill = list.items.find((s) => s.status === "active");
+  const make = async (made) => {
+    await home();
+    deps.ArkismHome.openRecord({ id: "m-skill", status: "active", kind: "procedural", text: "배포하기 전에 테스트를 돌린다", tags: [], revision: 1, created_at: new Date().toISOString() });
+    await app.settle(300);
+    hook = (a) => (a.method === "POST" && a.path.startsWith("/v1/skills/import") ? json(201, made) : null);
+    await app.click(byText("#detail button", /^스킬로 만들기$/), 100);
+    app.$("#detail .mem-skill input").value = skill.name; // the list is searched by this name afterwards
+    await app.click(byText("#detail button", /^스킬로 저장$/), 300);
+    hook = () => null;
+  };
+  await make({ skill: { id: skill.id }, record: { id: "v-new", status: "active" } });
+  assert.match(t(app.$("#detail")), /스킬로 저장했어요/);
+  await app.click(byText("#detail button", /^이 스킬 보기$/), 1500);
+  assert.match(t(app.$("#detail .v4s-name")), new RegExp(skill.name));
+
+  await make({ skill: { id: skill.id }, record: { id: "v-waits", status: "draft" } });
+  assert.match(t(app.$("#detail")), /승인하기 전에는 에이전트가 쓰지 않아요/);
+  await app.click(byText("#detail button", /^검토하러 가기$/), 800);
+  assert.equal(t(app.$(".page-back")).trim(), "검토", "the review page, and back to 검토");
+  await home();
+});
+
 test("a skill's detail opens beside the list with the PC links, checks and repository, and asks the server to check again", async () => {
   deps.ArkismHome.go("skills"); await app.settle(1000);
   assert.ok(app.$("#app").classList.contains("wide")); // the list takes the full width
@@ -594,7 +619,9 @@ test("a failed load shows the retry notice, and 다시 시도 loads again", asyn
   assert.ok(retry, "no retry button");
   // nothing was ever loaded: the side panel must not call that an empty memory
   const { state } = deps.ArkismPages, kept = [state.memoryTotals, state.data.memories];
+  hook = (a) => (a.path.startsWith("/v1/memories") ? json(503, { error: "unavailable" }) : null); // opening the page reads its lists again
   state.memoryTotals = null; state.data.memories = []; deps.ArkismHome.go("memories", "active"); await app.settle(100);
+  hook = () => null;
   assert.match(app.$("#detail").textContent, /기억을 불러오지 못했어요/);
   assert.doesNotMatch(app.$("#detail").textContent, /아직 저장된 기억이 없어요/);
   [state.memoryTotals, state.data.memories] = kept;

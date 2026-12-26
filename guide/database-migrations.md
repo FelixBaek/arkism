@@ -74,6 +74,15 @@ nobody approved make room instead of refusing the new one. Approved clients,
 their grants and clients with a code still to redeem are kept. No row is
 rewritten by the migration itself.
 
+Version twenty-four (`0024_oauth_skill_actions`) adds two actions to the fixed sets of connected
+assistants (OAuth grants): `read:skill_evidence` for every grant and `write:agent_runs` for read-write
+ones. A person whose permissions are listed one by one, and who could approve a connection before, gets
+the new actions of that access during the upgrade, so approving still works. Live grants get them too when
+the person who approved the connection holds the action in that space; nobody has to connect again. A row
+that denies an action stays. A list written from now on must name both actions to approve read-write
+connections. A database with a paused recovery write gate and such a person or grant fails the upgrade
+until writes are resumed, as with version twenty.
+
 ## Upgrade
 
 1. Keep a tested backup and its matching binary. Stop the API, worker, timers and
@@ -145,12 +154,3 @@ one and fresh writes as version two. The pending-version index drives a bounded,
 resumable NFC backfill; canonical payloads, approvals and revisions are unchanged.
 Until backfill finishes, old decomposed tokens may still differ from normalized
 queries. A paused recovery write gate keeps this backfill paused.
-
-Version twenty-three (`0023_oauth_skill_actions`) adds two actions to the fixed sets of connected
-assistants (OAuth grants): `read:skill_evidence` for every grant and `write:agent_runs` for read-write
-ones. A person whose permissions are listed one by one, and who could approve a connection before, gets
-the new actions of that access during the upgrade, so approving still works. Live grants get them too when
-the person who approved the connection holds the action in that space; nobody has to connect again. A row
-that denies an action stays. A list written from now on must name both actions to approve read-write
-connections. A database with a paused recovery write gate and such a person or grant fails the upgrade
-until writes are resumed, as with version twenty.

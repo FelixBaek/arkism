@@ -18,6 +18,7 @@ func secretHome(t *testing.T) string {
 	t.Helper()
 	home, oldHome, oldRun := t.TempDir(), agentsHome, agentRun
 	agentsHome = home
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	t.Cleanup(func() { agentsHome, agentRun = oldHome, oldRun })
 	return home
 }
@@ -112,6 +113,50 @@ func TestMCPAddKeyLostOrPrinted(t *testing.T) {
 	}
 }
 
+// Switching a server on for an agent that takes another one's definition moves its keys as well: into the config
+// file, never onto a command line, and the file is the owner's only from then on.
+func TestSwitchOnWithAnotherAgentsKeys(t *testing.T) {
+	home := mcpHome(t, map[string]any{"notes": map[string]any{"type": "http", "url": "https://mcp.example/mcp", "headers": map[string]any{"Authorization": "Bearer k-secret"}}})
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	calls := fakeAgentRun(t)
+	for agent, file := range map[string]string{"codex": ".codex/config.toml", "gemini": ".gemini/settings.json"} {
+		path := filepath.Join(home, filepath.FromSlash(file))
+		write(t, path, map[string]string{"codex": "model = \"m\"\n", "gemini": "{}\n"}[agent])
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := mcpSwitch(agent, "notes", true, loadStash()); err != nil {
+			t.Fatal(agent, err)
+		}
+		if got := mcpRead(t, path); !strings.Contains(got, "Bearer k-secret") {
+			t.Fatal(agent, got)
+		}
+		if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
+			t.Fatal(agent, st.Mode())
+		}
+	}
+	if len(*calls) != 0 {
+		t.Fatal("a key on a command line", *calls)
+	}
+}
+
+// Claude Code's program takes the whole definition: what it prints when it refuses one does not carry the keys,
+// neither for a server that is switched on again nor for one of the agent kit.
+func TestClaudeCodeErrorsHideTheKeys(t *testing.T) {
+	mcpHome(t, map[string]any{})
+	agentRun = func(_ time.Duration, args ...string) (string, error) { return "", errors.New("cannot add " + args[4]) }
+	env := map[string]any{"TOKEN": "k-secret", "ON": "1"}
+	stash := map[string]any{"claude_code": map[string]any{"notes": map[string]any{"type": "stdio", "command": "notes-mcp", "env": env}}}
+	for step, err := range map[string]error{
+		"switch on": mcpSwitch("claude_code", "notes", true, stash),
+		"kit":       addServerDef("claude_code", "notes", kitDef(map[string]any{"command": "notes-mcp", "env": env})),
+	} {
+		if err == nil || strings.Contains(err.Error(), "k-secret") || !strings.Contains(err.Error(), "cannot add") || !strings.Contains(err.Error(), "notes-mcp") {
+			t.Fatal(step, err)
+		}
+	}
+}
+
 func TestOpenCodeReadsItsJSONCFile(t *testing.T) {
 	home := secretHome(t)
 	dir := filepath.Join(home, ".config", "opencode")
@@ -163,6 +208,12 @@ func TestMCPAddResultSurvivesALostReport(t *testing.T) {
 	}
 	if again := round(nil); str(objGet(again, "status")) != "done" || str(objGet(again, "id")) != "1" {
 		t.Fatal("a finished add was reported as failed", again)
+	}
+	// A restart asked for in the meantime runs beside it, and the server keeps its key.
+	restart := map[string]any{"id": "2", "agent": "gemini", "kind": "mcp_restart", "name": "notes", "enabled": true, "status": "pending"}
+	_, done, failed, err := syncAgentsApply(map[string]any{"requests": []any{keyRequest("gemini", fields), restart}})
+	if err != nil || done != 2 || failed != 0 || orMap(asMap(mcpFileAgents[0].servers()["notes"])["env"])["TOKEN"] != "k-secret" {
+		t.Fatal(done, failed, err)
 	}
 	if kept := loadAddResults(map[string]any{"requests": []any{map[string]any{"id": "1", "kind": "mcp_add", "status": "done"}}}); len(kept) != 0 {
 		t.Fatal("kept after the server recorded it", kept)

@@ -55,12 +55,15 @@ test("검토 shows each memory with its choices on the page: no window, no side 
     assert.ok(app.$("#app").classList.contains("home-plain"), "no side panel");
   }
   await app.click(chip("새 기억"), 80);
-  const first = app.$(".rv-card").dataset.id;
-  await app.click([...app.$(".rv-card").querySelectorAll("button")].find((b) => app.dom.text(b) === "고치기"), 50);
+  const first = app.$(".rv-card").dataset.id, clock = Date.now;
+  let ahead = 0; Date.now = () => clock() + ahead; // a click right after the buttons changed is dropped (reviewInbox.mjs)
+  const press = async (label, ms) => { ahead += 800; await app.click([...app.$(".rv-card").querySelectorAll("button")].find((b) => app.dom.text(b) === label), ms); };
+  await press("고치기", 50);
   assert.ok(app.$(".rv-card .rv-edit").value, "the memory itself becomes the box");
-  await app.click([...app.$(".rv-card").querySelectorAll("button")].find((b) => app.dom.text(b) === "취소"), 50);
+  await press("취소", 50);
   assert.equal(app.$(".rv-card .rv-edit"), null);
-  await app.click([...app.$(".rv-card").querySelectorAll("button")].find((b) => app.dom.text(b) === "버리기"), 300);
+  await press("버리기", 300);
+  Date.now = clock;
   assert.notEqual(app.$(".rv-card")?.dataset.id, first, "the next memory takes its place");
 });
 

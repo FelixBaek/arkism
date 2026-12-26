@@ -42,31 +42,40 @@ func runArkismInput(t *testing.T, home, args, stdin string) (code int, stdout, s
 
 // The binary links every subcommand package, and the list says what each command is for.
 func TestBinaryListsRegisteredCommands(t *testing.T) {
-	code, _, usage := runArkism(t, t.TempDir(), "")
-	if code != 2 || !strings.HasPrefix(usage, "usage: arkism COMMAND [ARGS]\n") {
-		t.Fatal(code, usage)
+	code, stdout, usage := runArkism(t, t.TempDir(), "")
+	if code != 2 || stdout != "" || !strings.HasPrefix(usage, "usage: arkism COMMAND [ARGS]\n") {
+		t.Fatal(code, stdout, usage)
 	}
 	listed := map[string]bool{}
-	for _, line := range strings.Split(strings.TrimSpace(strings.TrimPrefix(usage, head)), "\n") {
-		name, summary, _ := strings.Cut(strings.TrimSpace(line), " ")
-		listed[name] = true
-		if strings.TrimSpace(summary) == "" {
-			t.Errorf("%s has no description in internal/host/commands.go", name)
+	for line := range strings.Lines(usage) {
+		if entry, ok := strings.CutPrefix(line, "  "); ok {
+			name, summary, _ := strings.Cut(strings.TrimSpace(entry), " ")
+			listed[name] = true
+			if strings.TrimSpace(summary) == "" {
+				t.Errorf("%s has no summary in internal/host/help.go", name)
+			}
 		}
 	}
 	for _, name := range []string{"capture", "doctor", "gateway"} {
-		if !strings.Contains(usage, "\n  "+name+" ") {
+		if !listed[name] {
 			t.Errorf("%s missing from usage:\n%s", name, usage)
 		}
 	}
 	if strings.Contains(usage, "\nOther:\n") {
 		t.Errorf("commands without a summary in internal/host/help.go:\n%s", usage)
 	}
-	if code, out, _ := runArkism(t, t.TempDir(), "--help"); code != 0 || out != usage {
-		t.Error("--help", code, out)
+	for _, flag := range []string{"--help", "-h", "help"} {
+		if code, out, errOut := runArkism(t, t.TempDir(), flag); code != 0 || out != usage || errOut != "" {
+			t.Errorf("%s: exit %d\n%s%s", flag, code, out, errOut)
+		}
 	}
-	if code, _, errOut := runArkism(t, t.TempDir(), "docter"); code != 2 || !strings.HasPrefix(errOut, `arkism: unknown command "docter"`) {
-		t.Error("unknown command", code, errOut)
+}
+
+// A mistyped command is named, and not buried under the whole list.
+func TestUnknownCommandIsNamed(t *testing.T) {
+	code, out, errOut := runArkism(t, t.TempDir(), "docter")
+	if code != 2 || out != "" || !strings.HasPrefix(errOut, `arkism: unknown command "docter"`) || !strings.Contains(errOut, "arkism --help") || strings.Count(errOut, "\n") != 2 {
+		t.Fatal(code, out, errOut)
 	}
 }
 

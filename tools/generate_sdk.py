@@ -340,7 +340,7 @@ export class ArkismClient {
     return this.request("POST", "/v1/search", undefined, { ...options, scope, query });
   }
 
-  /** Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk. */
+  /** Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk. The answer is 200 even when the claim was refused: read items[0].status, or use rememberText. */
   remember(scope: Scope, text: string, options: RememberOptions = {}): Promise<unknown> {
     const event = { id: "sdk:" + globalThis.crypto.randomUUID(), type: "explicit_remember", origin_product: options.origin ?? "sdk",
       occurred_at: new Date().toISOString(), ...(options.sessionId ? { session_id: options.sessionId } : {}) };
@@ -348,6 +348,11 @@ export class ArkismClient {
       reason: options.reason ?? "Saved through the client library; a person reviews it." };
     const generator = { model: "client-library", prompt_version: "sdk-remember-v1", pipeline_version: "sdk-v1" };
     return this.request("POST", "/v1/capture", undefined, { scope, event, claims: [claim], generator });
+  }
+
+  /** Remember, answered as one line for the model that says whether it was saved, already known or refused and why. Framework adapters return it from their remember tool. */
+  async rememberText(scope: Scope, text: string, options: RememberOptions = {}): Promise<string> {
+    return rememberMessage(await this.remember(scope, text, options));
   }
 
   /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens and memory_ids names the memory of each line; includeSections adds the entries with their provenance. */
@@ -567,7 +572,8 @@ class BaseClient:
 
     def remember(self, scope, text, kind="semantic", subject="memory", reason="Saved through the client library; a person reviews it.",
                  basis="inferred", origin="sdk", session_id=None):
-        """Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk."""
+        """Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk.
+        The answer is 200 even when the claim was refused: read items[0]["status"], or use remember_text."""
         event = {"id": "sdk:" + str(uuid.uuid4()), "type": "explicit_remember", "origin_product": origin,
                  "occurred_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")}
         if session_id:
@@ -575,6 +581,11 @@ class BaseClient:
         claim = {"subject": subject, "text": text, "kind": kind, "basis": basis, "reason": reason}
         generator = {"model": "client-library", "prompt_version": "sdk-remember-v1", "pipeline_version": "sdk-v1"}
         return self.request("POST", "/v1/capture", None, {"scope": scope, "event": event, "claims": [claim], "generator": generator})
+
+    def remember_text(self, scope, text, **options):
+        """Remember, answered as one line for the model that says whether it was saved, already known or refused
+        and why. Framework adapters return it from their remember tool."""
+        return remember_message(self.remember(scope, text, **options))
 
     def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False, include_sections=False):
         """Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile).

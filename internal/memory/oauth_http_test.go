@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/FelixBaek/arkism/internal/httpguard"
 )
 
 func TestOAuthOffByDefault(t *testing.T) {
@@ -184,11 +182,11 @@ func TestPostgresOAuthConsentCanBeTriedAgain(t *testing.T) {
 			t.Fatal("the page repeats the token")
 		}
 	}
-	c.o.consent = httpguard.NewLimiter(0, time.Hour)
+	c.o.consent = newOAuthLimit(0, time.Hour)
 	if w := answer(c.owner, scopeA.ProjectID); w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), consentEnglish.TooMany) {
 		t.Fatalf("limited = %d", w.Code)
 	}
-	c.o.consent = httpguard.NewLimiter(10, time.Second)
+	c.o.consent = newOAuthLimit(10, time.Second)
 	pasted, _ := oauthRandom() // the shape of a real token
 	if w := answer(c.owner, pasted); w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), pasted) {
 		t.Fatalf("a token typed as the space = %d, or shown", w.Code)

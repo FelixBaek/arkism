@@ -16,18 +16,19 @@ import (
 
 // checkServer looks at the server behind this computer's agents: directly on the server itself, over
 // the agents' own SSH connection on a PC. What the server's own doctor finds wrong there is repeated.
-func (e *env) checkServer() []Check {
+// unreachable is the status when the server does not answer a PC.
+func (e *env) checkServer(unreachable string) []Check {
 	if e.serverClient != "" {
 		const restart = "Arkism 서버(memoryd)가 켜져 있는지 확인하고 다시 시작하세요"
 		return []Check{e.checkReady("server.readyz", "서버 Arkism", e.serverURL, restart, restart)}
 	}
 	data, err := e.serverDoctor()
 	if errors.Is(err, capture.ErrServerClient) {
-		return []Check{{ID: "server.client", Status: Fail, Message: "서버에 연결했지만 서버의 arkism 명령을 실행하지 못함: 에이전트의 기록이 전달되지 않음",
+		return []Check{{ID: "server.client", Status: unreachable, Message: "서버에 연결했지만 서버의 arkism 명령을 실행하지 못함: 에이전트의 기록이 전달되지 않음",
 			Fix: "서버에 Arkism을 다시 설치하거나 ARKISM_SERVER_BIN 경로를 확인하세요"}}
 	}
 	if err != nil {
-		return []Check{{ID: "server.ssh", Status: Fail, Message: "서버에 SSH로 연결하지 못함: 에이전트의 기록이 이 PC에 남아 있음",
+		return []Check{{ID: "server.ssh", Status: unreachable, Message: "서버에 SSH로 연결하지 못함: 에이전트의 기록이 이 PC에 남아 있음",
 			Fix: "서버가 켜져 있는지, 앱의 연결 설정과 SSH 키가 맞는지 확인하세요"}}
 	}
 	out := []Check{{ID: "server.ssh", Status: OK, Message: "서버에 SSH로 연결됨"}}
@@ -77,8 +78,8 @@ func (e *env) checkOutbox() []Check {
 		if len(paths) == 0 {
 			continue
 		}
-		c := Check{ID: "outbox." + q.origin, Status: OK, Message: fmt.Sprintf("%s 보내는 중 %d건", q.origin, len(paths)),
-			Details: map[string]any{"waiting": len(paths)}}
+		c := Check{ID: "unsent." + q.origin, Status: OK, Message: fmt.Sprintf("%s 보내는 중 %d건", q.origin, len(paths)),
+			Details: map[string]any{"unsent": len(paths)}}
 		if age := oldest(paths); age >= time.Minute { // a hook gives up well before that
 			c.Status = Warn
 			c.Message = fmt.Sprintf("%s 보내지 못한 기록 %d건, 가장 오래된 것 %s", q.origin, len(paths), ago(age))

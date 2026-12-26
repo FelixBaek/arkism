@@ -825,19 +825,12 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 	}
 	switch in.Kind {
 	case "mcp", "mcp_restart", "plugin", "plugin_remove", "mcp_login": // mcp_restart: out of the agent's config and back in one step
-		switch {
-		case !slices.Contains(agentToolAgents, in.Agent):
-			return invalidf("agent: use one of %s", strings.Join(agentToolAgents, ", "))
-		case !validRunLabel(in.Name, 128):
-			return invalidf("name: needs 1 to 128 printable characters")
-		case switchHasExtras(in):
-			return invalidf("skills_dir, chats_dir, command, url: a %s switch takes none of these", in.Kind)
-		}
+		return validNamedSwitch(in)
 	case "agent": // add (enabled) or remove an agent; Name is its display name
 		return validAgentSwitch(in)
 	case "mcp_remove": // forget a server that is off for every agent: the settings the host keeps to switch it on again
 		return validMCPRemoveSwitch(in)
-	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; no keys or headers
+	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; its key only in secrets
 		return validMCPAddSwitch(in)
 	case "skill_update", "skill_check": // update: pull one skill repository forward (git pull --ff-only); check: ask its upstream again now. Name is the repository folder
 		if in.Agent != "shared" || !validAgentDir(in.Name, true) || switchHasExtras(in) {

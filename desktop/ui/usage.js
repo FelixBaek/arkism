@@ -447,7 +447,7 @@ window.ArkismUsage = (ctx) => {
   function decisionsTab() {
     if (DEC.key !== S.range) { Object.assign(DEC, { key: S.range, state: "loading" }); const key = S.range; queueMicrotask(() => loadDecisions(key)); }
     if (DEC.state !== "ready") {
-      return [el("div", "empty", DEC.state === "unsupported" ? "이 서버는 아직 결정 집계를 지원하지 않아요." : DEC.state === "error" ? `결정 수를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(DEC.error)}` : "불러오는 중…")];
+      return [el("div", "empty", DEC.state === "unsupported" ? "이 서버는 아직 결정 집계를 지원하지 않아요." : DEC.state === "error" ? `결정 수를 불러오지 못했어요 (${globalThis.ArkismFailure.words(DEC.error)}).` : "불러오는 중…")];
     }
     // One row per decision and reason, summed over the range's months.
     const sums = new Map();
@@ -517,7 +517,7 @@ window.ArkismUsage = (ctx) => {
     if (S.state === "idle") { S.state = "loading"; queueMicrotask(load); }
     if (S.state !== "ready") {
       const msg = S.state === "unsupported" ? "이 서버는 아직 사용량을 지원하지 않아요. 서버를 새 버전으로 올리면 여기서 세션·토큰·비용을 볼 수 있어요."
-        : S.state === "error" ? `사용량을 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(S.error)}` : "불러오는 중…";
+        : S.state === "error" ? `사용량을 불러오지 못했어요 (${globalThis.ArkismFailure.words(S.error)}).` : "불러오는 중…";
       const box = el("div", "empty", msg);
       if (S.state === "error") box.append(el("br"), button("다시 시도", "small", "arrows-clockwise", load));
       table.replaceChildren(box);

@@ -171,7 +171,8 @@ func (s *Service) coreHTTPPostV1SpacesImport(w http.ResponseWriter, r *http.Requ
 
 // longSpaceTransfer names the requests that may outlast the ordinary request limit.
 // http.TimeoutHandler holds a whole answer in memory, cuts it at that limit and hides
-// the connection deadlines, so these run without it.
+// the connection deadlines, so these run without it. A bundle that may arrive slowly goes
+// through serveUpload with the same ten minutes, and waiting for it does not count.
 func longSpaceTransfer(pattern string, r *http.Request) bool {
 	switch pattern {
 	case "GET /v1/spaces/exports/{job}/download", "POST /v1/spaces/{workspace}/{project}/rename":

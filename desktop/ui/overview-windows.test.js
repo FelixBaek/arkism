@@ -112,11 +112,3 @@ test("분석 offers the server's check command only while its analysis is stoppe
   const local = shows("local", true, 80);
   assert.equal(local[0], ""); assert.match(local[1], /앱이 켜져 있는 동안에만/);
 });
-
-test("정리하는 중 leads to 정리 제안, not to 합치기", () => {
-  require("./home-checks.js"); require("./overview.js");
-  const went = [], state = { data: {}, connection: { generation: 1 } };
-  const overview = window.ArkismOverview({ state, ...h, query: () => "", request: async () => ({}), ago: () => "방금", go: (...to) => went.push(to), render() {} });
-  overview.stages().find((s) => s.key === "dream").open();
-  assert.deepEqual(went, [["memories", "proposals"]]);
-});

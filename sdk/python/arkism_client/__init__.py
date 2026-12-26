@@ -180,7 +180,8 @@ class BaseClient:
 
     def remember(self, scope, text, kind="semantic", subject="memory", reason="Saved through the client library; a person reviews it.",
                  basis="inferred", origin="sdk", session_id=None):
-        """Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk."""
+        """Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk.
+        The answer is 200 even when the claim was refused: read items[0]["status"], or use remember_text."""
         event = {"id": "sdk:" + str(uuid.uuid4()), "type": "explicit_remember", "origin_product": origin,
                  "occurred_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")}
         if session_id:
@@ -188,6 +189,11 @@ class BaseClient:
         claim = {"subject": subject, "text": text, "kind": kind, "basis": basis, "reason": reason}
         generator = {"model": "client-library", "prompt_version": "sdk-remember-v1", "pipeline_version": "sdk-v1"}
         return self.request("POST", "/v1/capture", None, {"scope": scope, "event": event, "claims": [claim], "generator": generator})
+
+    def remember_text(self, scope, text, **options):
+        """Remember, answered as one line for the model that says whether it was saved, already known or refused
+        and why. Framework adapters return it from their remember tool."""
+        return remember_message(self.remember(scope, text, **options))
 
     def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False, include_sections=False):
         """Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile).
@@ -385,10 +391,6 @@ class ArkismClient(BaseClient):
     def get_recovery_identity(self):
         """GET /recovery-identity — Recovery-only live restored database identity"""
         return self.request("GET", "/recovery-identity", None, None)
-
-    def get_recovery_spaces(self):
-        """GET /recovery-spaces — Recovery-only list of the spaces that the restored database holds"""
-        return self.request("GET", "/recovery-spaces", None, None)
 
     def get_well_known_oauth_authorization_server(self):
         """GET /.well-known/oauth-authorization-server — OAuth authorization server metadata (RFC 8414) for the remote MCP endpoint"""
@@ -625,6 +627,10 @@ class ArkismClient(BaseClient):
     def post_v1_agent_tools(self, body=None):
         """POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied (human or service principals only)"""
         return self.request("POST", "/v1/agent_tools", None, body)
+
+    def get_v1_agent_tools_handoff(self, query=None):
+        """GET /v1/agent_tools/handoff — Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools)"""
+        return self.request("GET", "/v1/agent_tools/handoff", query, None)
 
     def post_v1_agent_tools_requests(self, body=None):
         """POST /v1/agent_tools/requests — Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)"""
@@ -2237,6 +2243,10 @@ class ArkismClient(BaseClient):
     def post_v1_files_memories_url(self, body=None):
         """POST /v1/files/memories/url — Import a web page as memory candidates"""
         return self.request("POST", "/v1/files/memories/url", None, body)
+
+    def get_recovery_spaces(self):
+        """GET /recovery-spaces — Recovery-only list of the spaces that the restored database holds"""
+        return self.request("GET", "/recovery-spaces", None, None)
 
     def get_v1_skill_versions_id_check(self, id, query=None):
         """GET /v1/skill_versions/{id}/check — Check one skill version: what stops an approval and what its files do"""

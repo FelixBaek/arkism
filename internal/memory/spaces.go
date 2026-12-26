@@ -315,6 +315,8 @@ type SpaceReport struct {
 	Rejected     int         `json:"rejected" bson:"rejected"`
 	Config       string      `json:"config,omitempty" bson:"config,omitempty"`
 	Skipped      []SpaceSkip `json:"skipped" bson:"skipped"`
+	// RejectedReasons says why the Rejected memories were not taken (candidate_daily_limit, invalid_claim, ...).
+	RejectedReasons []SpaceSkip `json:"rejected_reasons,omitempty" bson:"rejected_reasons,omitempty"`
 }
 
 type SpaceJob struct {
@@ -1193,7 +1195,11 @@ var errSpaceDefinitionExists = errors.New("the space already has this definition
 // text, whatever its state, priority or refresh is now: those are the person's choices since.
 func (imp *spaceImporter) newDefinition(ctx context.Context, collection, title, text string) error {
 	title, text = strings.TrimSpace(title), strings.TrimSpace(text)
-	return eachCatalogRecord(ctx, imp.s.Repo, imp.scope, collection, func(r Record) error {
+	scope := imp.scope
+	if collection == colDirectives {
+		scope = projectScope(scope) // where a rule is kept
+	}
+	return eachCatalogRecord(ctx, imp.s.Repo, scope, collection, func(r Record) error {
 		if d := r.Directive; d != nil && d.Title == title && r.Text == text {
 			return errSpaceDefinitionExists
 		}
@@ -1202,38 +1208,6 @@ func (imp *spaceImporter) newDefinition(ctx context.Context, collection, title, 
 		}
 		return nil
 	})
-}
-
-// knownSpaceDefinition: the space already holds this rule (title and text) or mental model (title and
-// question), whatever its status, so importing a bundle again adds no copy.
-func (s *Service) knownSpaceDefinition(ctx context.Context, scope Scope, section string, r SpaceBundleRecord) (bool, error) {
-	var same func(Record) bool
-	switch {
-	case section == colDirectives && r.Directive != nil:
-		scope = projectScope(scope)
-		title, text := strings.TrimSpace(r.Directive.Title), strings.TrimSpace(r.Text)
-		same = func(have Record) bool {
-			return have.Directive != nil && have.Directive.Title == title && have.Text == text
-		}
-	case section == colMentalModels && r.MentalModel != nil:
-		title, query := strings.TrimSpace(r.MentalModel.Title), strings.TrimSpace(r.MentalModel.Query)
-		same = func(have Record) bool {
-			return have.MentalModel != nil && have.MentalModel.Title == title && have.MentalModel.Query == query
-		}
-	default:
-		return false, nil // the create path refuses it
-	}
-	known := false
-	for _, status := range []string{statusActive, "inactive", obsProposed} {
-		err := walkStatusRows(ctx, s.Repo, scope, section, status, func(have Record) error {
-			known = known || same(have)
-			return nil
-		})
-		if known || err != nil {
-			return known, err
-		}
-	}
-	return false, nil
 }
 
 func spaceDefinitionCollection(col string) bool { return slices.Contains(spaceDefinitions, col) }

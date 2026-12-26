@@ -181,6 +181,7 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
   .sidebar { flex-direction: column; flex-wrap: nowrap; border-bottom: 0; }
 }
 @media (max-width: 760px) {
+  :root { --nc-page-pad: 16px; } /* everything that reaches the window's edge follows it */
   .main { padding: 8px 16px 16px; gap: 16px; }
   .panel { border: 0; border-radius: 0; }
   .panel-main { padding: 0; }

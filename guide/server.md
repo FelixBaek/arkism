@@ -108,7 +108,7 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    go run ./cmd/memoryd --check-indexes
    ```
 
-3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `'*'` grants every action in that project; list actions (for example `read:memories,search:memories,context:read`) to narrow it. [sso.md](sso.md#roles) has the list for a person who may only read.
+3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `--actions '*'` grants every action in that project; list actions (for example `read:memories,search:memories,context:read`) to narrow it. [sso.md](sso.md#roles) has the list for a person who may only read. `--users '*'` lets the owner open every person's and agent's memories there; without it the owner sees only its own and cannot rename, clear or delete the space.
 
    ```bash
    install -d -m 700 "$HOME/.local/share/arkism-admin"
@@ -156,7 +156,8 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    Records are kept for 30 days. For another time add `MEMORY_AUDIT_RETENTION_DAYS`,
    `ARKISM_LLM_TRACE_RETENTION_DAYS` or `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` (a number
    of days, `0` keeps them all) to the same file. Without systemd, let your scheduler run
-   `memoryd --audit-expiry execute` with that connection; `preview` only counts.
+   `memoryd --audit-expiry execute` with that connection; `preview` only counts. On a
+   server that runs the image by hand, `tools/audit_retention.sh execute` does it in Docker.
 
 `/healthz` and `/livez` say the process is alive, whatever the state of the database. `/readyz` says the schema, extensions and indexes are ready. Indexes are never created at startup.
 
@@ -213,7 +214,8 @@ MEMORY_WORKER_TOKEN=example-worker-token
 MEMORY_CANDIDATE_DAILY_LIMIT=50
 ```
 
-Keep the file out of Git. Most mistakes in it do not stop the server. When a setting
+Write comments on lines of their own: systemd makes a comment after a value part of
+the value. Keep the file out of Git. Most mistakes in it do not stop the server. When a setting
 holds a word it does not take or a number outside its range, or when a name is
 misspelled, the log says so at each start and names what holds instead. For example:
 
@@ -263,7 +265,7 @@ level `WARN`. All settings:
 | `MEMORY_DOCUMENT_CONVERTER` | Optional absolute path of a converter run as `<path> <file>` that prints text, for the extensions listed in `MEMORY_DOCUMENT_CONVERTER_EXTENSIONS` (for example `.epub,.rtf,.odt`). `.doc`, `.xls` and `.ppt` have built-in readers; listed there, the converter reads the files those readers cannot. It runs without a shell, with an empty environment, in its own temporary folder (removed afterwards) and process group (stopped as a whole on timeout), for at most 60 seconds, with 4 MiB of output. Other unsupported formats get 415 |
 | `MEMORY_FILE_VISION` | `1` when the server model (`SKILL_LLM_*` with `ARKISM_WIKI=on`) takes image input: uploaded png/jpg/webp images, image blocks, and scanned PDFs (JPEG or 8-bit RGB/gray Flate page images, up to `MEMORY_FILE_VISION_MAX_PAGES` pages, default 8, at most 200) are read by it for memory extraction and knowledge uploads. Off by default; without it these uploads get 415 |
 | `MEMORY_EXTRACT_BATCH` | `1` lets queued extraction jobs of more than 2 chunks send them to the server model as one provider batch (messages protocol only: `{endpoint}/batches`). Submitting reserves one usage-ledger row per chunk under the daily call cap (two batches cannot both pass it). The job waits as `retry` with `batch_pending` and is checked every minute for up to a day; after a restart the worker resumes waiting batches at start and then hourly with `MEMORY_WORKER_TOKEN` (it needs `write:memory_candidates` and `read:memory_candidates` in the job's space; without them the job waits for its owner), and the owner's next `GET` of the job (or its run route) also resumes the checks. Cancelling the job closes its reserved rows. Each answer settles its reserved row and becomes review candidates only; turning the setting off drops a waiting batch and the job goes on per chunk. Off by default |
-| `MEMORY_FILE_MAX_BYTES` | Largest uploaded file for memory extraction and knowledge uploads, in bytes (default 100 MiB, the same as one whole default batch; at most 200 MiB). The JSON request may be that much in base64 plus 64 KiB, and the server holds such a request and its decoded file in memory at once, so set it lower on a small server. The multipart batch route reads one file at a time. A large upload may take longer than the 15 seconds another request body has, as long as its bytes keep coming at 16 KB a second or more on average; one that stops for 15 seconds is answered `408 upload_timeout` |
+| `MEMORY_FILE_MAX_BYTES` | Largest uploaded file for memory extraction and knowledge uploads, in bytes (default 100 MiB, the same as one whole default batch; at most 200 MiB). The JSON request may be that much in base64 plus 64 KiB, and the server holds such a request and its decoded file in memory at once, so set it lower on a small server. The multipart batch route reads one file at a time. A large upload may take longer than the 15 seconds another request body has, as long as its bytes keep coming at 16 KB a second or more on average; one that stops for 15 seconds is answered `408 upload_timeout`. A request body over 1 MiB is read only for a token the server knows, 16 at a time and 8 per token; the next one waits 3 seconds and is then answered `503 too_many_large_requests` with `Retry-After` |
 | `MEMORY_FILE_BATCH_MAX_FILES`, `MEMORY_FILE_BATCH_MAX_BYTES` | Limits of one `POST /v1/files/memories/batch` request: files (default 10, at most 100) and their bytes together (default 100 MiB, at most 1 GiB). Files are read one at a time, so memory stays near one file. The files before a limit are stored and keep their results; each file after it is reported with `payload_too_large` |
 | `MEMORY_FILE_PARSERS`, `MEMORY_FILE_PARSER_ALLOWLIST` | Comma-separated reader order used when a request names none (default `builtin,converter,vision,transcribe` plus configured external readers), and the readers a request may name in `parsers` (default all configured). A reader that cannot read a file hands it to the next; a limit, a refusal or the model budget stops the chain |
 | `MEMORY_FILE_PARSER_JOB_URL` | Optional external reading service (reader `upload_job`) using the upload-and-poll protocol: `POST {url}/upload` (multipart `file`), `GET {url}/{id}` until done, `GET {url}/{id}?expand=markdown_full`. Key in `MEMORY_FILE_PARSER_JOB_API_KEY` |
@@ -328,7 +330,7 @@ Rules and limits of v1:
      one as `MEMORY_KEK_PREVIOUS` for the API and the worker, and restart both.
      If `MEMORY_KEK` was unset until now, the old key is the derived one: keep
      `MEMORY_SESSION_ARCHIVE_KEY` and leave `MEMORY_KEK_PREVIOUS` out. In Docker
-     both keys go into `deploy/docker/.env`, and
+     both keys go into `deploy/docker/server.env`, and
      `docker compose -f deploy/docker/compose.yaml up -d` restarts the two.
   2. Run `memoryd --rewrap-keys` with the same keys and `MEMORY_DATABASE_URL` on
      the `arkism_init` connection. In Docker that is
@@ -427,7 +429,12 @@ wiki. What a person approves and how is described in
    | `ARKISM_PROMETHEUS`, `ARKISM_PROMETHEUS_TOKEN` | `GET /metrics/prometheus` (see [Metrics](#metrics)). Off by default |
    | `ARKISM_LLM_TRACE_OPERATIONS`, `ARKISM_LLM_TRACE_EXCLUDE_OPERATIONS` | Which model call operations get a trace row (see [Model call traces](#model-call-traces)). Empty records all |
    | `MEMORY_AUDIT_RETENTION_DAYS` | Days access records (audit events) are kept by `memoryd --audit-expiry execute` (default `30`, `0` keeps them all). The Docker install and the desktop app run it once a day; on a server [installed by hand](#install-by-hand) turn on the timer of step 5, or the database keeps growing |
-   | `ARKISM_LLM_TRACE_RETENTION_DAYS`, `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` | Days model call traces and search traces are kept by the same command (default `30`, `0` keeps them all) |
+   | `ARKISM_LLM_TRACE_RETENTION_DAYS`, `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` | Days model call traces, and search traces (they hold the search questions), are kept by the same command (default `30`, `0` keeps them all) |
+   | `MEMORY_MODEL_BUDGET_POLICY` | One line of JSON with a spending limit for service principals in one space (see `ModelBudgetPolicy` in `internal/memory/model_budget.go`). Unset means no limit of this kind |
+   | `MEMORY_PRICING_REVISION` | A label for your price list. Required as soon as `SKILL_LLM_INPUT_USD_PER_MILLION_TOKENS`, `SKILL_LLM_OUTPUT_USD_PER_MILLION_TOKENS` or `JEV_USD_PER_REQUEST` is set |
+   | `ARKISM_RANK_SIGNAL` | `off` makes recall ranking ignore which memories were judged useful before |
+   | `ARKISM_SKILL_JUDGE`, `ARKISM_MODEL_JUDGE` | Who picks the skill and the model when a space does not choose: `fixed` (rules, or the fixed model), `clef` or `jev`. Unset takes the first one that is set up |
+   | `ARKISM_ROUTING_PICKER_URL`, `ARKISM_ROUTING_PICKER_MODEL`, `ARKISM_ROUTING_PICKER_KEY` | Your own chat model picks the model for each request instead. URL and model are both needed |
    | `MEMORY_AUDIT_EXPIRY_BATCH` | Rows one `memoryd --audit-expiry execute` delete statement removes, each in its own transaction (default `50000`, at most `500000`). The run has no overall time limit; an interrupted run resumes where it stopped when started again |
    | `ARKISM_RECALL_GRAPH` | `1` adds the relations-graph recall lane. Off by default |
    | `ARKISM_RECALL_LANE_WEIGHTS` | Server default fusion weight per recall lane, e.g. `graph=2,temporal=4` (lanes `exact keyword vector relation temporal graph causal semantic`, weights 0.25-8; entries it cannot read are skipped). A space's `recall_lane_weights` and a request's `lane_weights` lay over it. Unset keeps every lane at 1, so recall order does not change |
@@ -1403,7 +1410,9 @@ raw URL or query) and `duration_ms`. Bodies are not captured by default.
 With `ARKISM_AUDIT_BODIES=1` an event written during a JSON request also keeps
 `request_body`: the first 4 KiB the handler read, with private spans and
 secret-looking text removed. Only `GET /v1/audit-events/{id}` returns it, not
-the list. Uploads and other media types are never kept. Events are written
+the list. Uploads and other media types are never kept, and neither are requests and
+answers that carry a typed key, a token or a sign-in code (keys of agent tools,
+providers, bots, webhooks and the API, and sign-in). Events are written
 before the answer exists, so the answer goes in a follow-up: once the
 response is sent, a request that wrote events also writes one
 `response:<action>` event per audited scope (at most 8), with the same

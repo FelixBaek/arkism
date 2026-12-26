@@ -118,7 +118,7 @@ func (e *Engine) fire(ctx context.Context, it CrewItem, f *firing, minute time.T
 			return due, "", err
 		}
 	}
-	run, err := e.startRun(ctx, "schedule "+it.ID+" "+due.UTC().Format(time.RFC3339), it.ID, "schedule", scheduleInput{due, e.process()})
+	run, err := e.startRun(ctx, "schedule:"+it.ID+":"+due.UTC().Format(time.RFC3339), it.ID, "schedule", scheduleInput{due, e.process()})
 	if apiCode(err) == "revision_conflict" {
 		return due, "", nil // another runner's, or this one's from before the workflow was changed (see StartRequested)
 	}
@@ -199,10 +199,9 @@ func (e *Engine) leftUndriven(ctx context.Context, r Run) bool {
 	return err == nil && scheduleOf(r).Runner == e.process()
 }
 
-// mayPass tells an error a later call may not meet (no connection, a server that restarts, a token being
-// renewed) from a refusal that stays.
+// mayPass tells an error a later start may not meet from a refusal that stays: a server that is away for the moment,
+// a token that is being renewed, or no answer of the server at all.
 func mayPass(err error) bool {
 	var a *APIError
-	return !errors.As(err, &a) || a.Status >= 500 ||
-		slices.Contains([]int{http.StatusUnauthorized, http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooManyRequests}, a.Status)
+	return !errors.As(err, &a) || transient(err) || a.Status == http.StatusUnauthorized || a.Status == http.StatusForbidden
 }

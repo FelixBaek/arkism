@@ -89,10 +89,19 @@ type archiveSearchCursor struct {
 	QueryHash string            `json:"q_hash"`
 }
 
-// finish moves the cursor past an archive that was read to its end or cannot be read.
+// open marks the conversation being read. A cursor issued before places carried a time, or whose
+// place is the conversation before this one, gets this one as its place.
+func (c *archiveSearchCursor) open(ref ArchiveMessageRef, h Record) {
+	c.Ref = ref
+	if c.ArchiveID == "" && (c.After != h.ID || c.AfterAt.IsZero()) {
+		c.After, c.AfterAt = h.ID, h.SessionArchive.ObservedAt
+	}
+}
+
+// finish moves the cursor past a conversation that was read to its end or cannot be read. Its time
+// stays the one it was listed with (nextArchive).
 func (c *archiveSearchCursor) finish(h Record) {
-	at := h.SessionArchive.ObservedAt
-	c.After, c.AfterAt, c.Ref, c.Skip = h.ID, &at, ArchiveMessageRef{}, false
+	c.After, c.Ref, c.Skip = h.ID, ArchiveMessageRef{}, false
 }
 
 // closePage sets where the next page starts and keeps the positions of withheld records for a
@@ -130,20 +139,12 @@ func decodeArchiveCursor(in ArchiveSearchInput) (archiveSearchCursor, error) {
 	}
 	return c, nil
 }
-
-// open marks the conversation being read. A cursor issued before places carried a time gets one here.
-func (c *archiveSearchCursor) open(ref ArchiveMessageRef, h Record) {
-	c.Ref = ref
-	if c.ArchiveID == "" && c.AfterAt.IsZero() {
-		c.After, c.AfterAt = h.ID, h.SessionArchive.ObservedAt
-	}
-}
 func validArchiveCursor(c archiveSearchCursor, in ArchiveSearchInput) bool {
 	if c.QueryHash != ContentHash(in.Query) || c.ArchiveID != in.ArchiveID || c.After != "" && !sourceHashPattern.MatchString(c.After) {
 		return false
 	}
-	// A place between two conversations needs the time of the last one.
-	if c.ArchiveID == "" && c.Ref.ArchiveID == "" && c.After != "" && c.AfterAt.IsZero() {
+	// A place between two conversations needs the time of the last one, and a time its conversation.
+	if c.ArchiveID == "" && c.Ref.ArchiveID == "" && c.After != "" && c.AfterAt.IsZero() || c.After == "" && !c.AfterAt.IsZero() {
 		return false
 	}
 	if c.Skip && c.Ref.Chunk == 0 && c.Ref.Offset == 0 {

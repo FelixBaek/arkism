@@ -212,7 +212,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 		}
 		r = r.WithContext(ContextWithPostgresToken(withAuditRequest(context.WithValue(r.Context(), auditRequestKey{}, requestID), r, pattern, started), bearer(r)))
 		var capture *auditCapture
-		if s.AuditBodies {
+		if s.AuditBodies && !httpRoutePolicies[pattern].secret {
 			r, capture = captureAuditBody(r)
 			recorded.tee = &capture.response
 		}
@@ -260,11 +260,19 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 			}
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(min(timeout+5*time.Second, 50*time.Second)))
 		}
-		if s.slowUpload(r, timeout) {
-			serveUpload(w, r, work, timeout)
-			return
+		limit, long := timeout, longSpaceTransfer(pattern, r)
+		if long {
+			limit = spaceJobTimeout
 		}
-		timed.ServeHTTP(w, r)
+		r, slow := s.slowUpload(r, timeout)
+		switch {
+		case slow:
+			serveUpload(w, r, work, limit)
+		case long:
+			serveSpaceTransfer(work, w, r)
+		default:
+			timed.ServeHTTP(w, r)
+		}
 	})))
 }
 
@@ -403,6 +411,9 @@ func featureErrorResponse(e error) (string, int) {
 	}
 	if errors.Is(e, errUploadTimeout) {
 		return "upload_timeout", http.StatusRequestTimeout
+	}
+	if errors.Is(e, ErrSkillIDTaken) {
+		return "skill_id_taken", http.StatusConflict
 	}
 	return connectorErrorResponse(e)
 }

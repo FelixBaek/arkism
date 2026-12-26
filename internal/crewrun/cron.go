@@ -125,7 +125,7 @@ func (c *Cron) dayMatch(t time.Time) bool {
 // It walks back minute by minute, so it is for spans of about a day.
 func (c *Cron) Last(since, until time.Time) (time.Time, bool) {
 	for t := until.Truncate(time.Minute); t.After(since); t = t.Add(-time.Minute) {
-		if c.Match(t) {
+		if c.fires(t) {
 			return t, true
 		}
 	}
@@ -134,7 +134,8 @@ func (c *Cron) Last(since, until time.Time) (time.Time, bool) {
 
 // Next is the first firing minute after t (in t's location), searched up to a
 // year ahead; false when the schedule does not fire in that year (say "0 0 30 2 *").
-// It skips whole days and hours that cannot match, so it stays cheap.
+// It skips whole days and hours that cannot match, so it stays cheap. It is for clocks
+// without summer time (UTC): it does not know the times that fires moves.
 func (c *Cron) Next(after time.Time) (time.Time, bool) {
 	t := after.Truncate(time.Minute).Add(time.Minute)
 	end := after.Add(366 * 24 * time.Hour)

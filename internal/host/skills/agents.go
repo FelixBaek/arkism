@@ -963,7 +963,7 @@ func switchClaude(name string, enabled bool, stash map[string]any) error {
 		return runtimeError{"이 서버의 설정을 찾지 못했어요"}
 	}
 	if _, err := agentRun(60*time.Second, claudeBin, "mcp", "add-json", name, host.MustDumps(d, host.DumpOpts{}), "-s", "user"); err != nil {
-		return err
+		return hideSecrets(keysOf(d), err)
 	}
 	delete(orMap(stash["claude_code"]), name)
 	return saveStash(stash)
@@ -992,6 +992,9 @@ func switchCodex(name string, enabled bool, stash map[string]any) error {
 	}
 	if len(d) == 0 {
 		return runtimeError{"이 서버의 설정을 찾지 못했어요"}
+	}
+	if hasKeys(d) { // as in addServerDef
+		return codexFile.switchMCP(name, true, stash)
 	}
 	args, err := toCodexArgs(name, d)
 	if err != nil {
@@ -1024,25 +1027,25 @@ func addServer(req map[string]any) error {
 	if err := withSecrets(req, &d); err != nil {
 		return err
 	}
-	return hideSecrets(req, addServerDef(agent, name, d))
+	return hideSecrets(orMap(req["_secrets"]), addServerDef(agent, name, d))
 }
 
 // addServerDef writes one server definition (Claude's shape) with the agent's own CLI or config file.
 func addServerDef(agent, name string, d host.Obj) error {
+	m := map[string]any{}
+	for _, kv := range d {
+		m[kv.Key] = kv.Value
+	}
 	switch agent {
 	case "claude_code":
 		if _, ok := claudeServers()[name]; ok {
 			return runtimeError{"같은 이름의 서버가 이미 있어요"}
 		}
 		_, err := agentRun(60*time.Second, claudeBin, "mcp", "add-json", name, host.MustDumps(d, host.DumpOpts{}), "-s", "user")
-		return err
+		return hideSecrets(keysOf(m), err)
 	case "codex":
 		if _, ok := codexServers()[name]; ok {
 			return runtimeError{"같은 이름의 서버가 이미 있어요"}
-		}
-		m := map[string]any{}
-		for _, kv := range d {
-			m[kv.Key] = kv.Value
 		}
 		if hasKeys(m) { // its CLI has no option for headers and would show a variable in the process list
 			return codexFile.addNew(name, m)
@@ -1056,10 +1059,6 @@ func addServerDef(agent, name string, d host.Obj) error {
 	}
 	for _, a := range mcpFileAgents {
 		if a.id == agent {
-			m := map[string]any{}
-			for _, kv := range d {
-				m[kv.Key] = kv.Value
-			}
 			return a.addNew(name, m)
 		}
 	}
@@ -1114,8 +1113,9 @@ func applyRequest(req, stash map[string]any) error {
 	return sw(name, enabled, stash)
 }
 
-// codexFile is Codex's own config, edited as text like Grok's. A restart uses it instead of the Codex CLI,
-// which does not list a whole entry: what it leaves out (a working folder, time limits) would be lost.
+// codexFile is Codex's own config, edited as text like Grok's. A server with keys is written there, because the
+// Codex CLI takes them as arguments. So does a restart: the CLI does not list a whole entry, and what it leaves
+// out (a working folder, time limits) would be lost.
 var codexFile = mcpFileAgent{id: "codex", name: "Codex", file: "config.toml", root: func(home string) string {
 	return host.Env("CODEX_HOME", filepath.Join(home, ".codex"))
 }}
@@ -1260,7 +1260,7 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 		if req["status"] != "pending" {
 			continue
 		}
-		res, err := applyPending(req, stash)
+		res, err := applyPending(req, stash, added)
 		if err != nil {
 			return nil, 0, 0, err
 		}
@@ -1279,7 +1279,7 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 
 // applyPending carries out one request and returns what to report. That is nothing for a sign-in that has started,
 // as it reports for itself. An error means a malformed request.
-func applyPending(req, stash map[string]any) (host.Obj, error) {
+func applyPending(req, stash map[string]any, added addResults) (host.Obj, error) {
 	if req["kind"] == "mcp_login" {
 		if err := startLogin(req); err != nil {
 			return failedRequest(req["id"], err), nil
@@ -1291,7 +1291,7 @@ func applyPending(req, stash map[string]any) (host.Obj, error) {
 			return nil, keyErr(k)
 		}
 	}
-	if res, ok := applyCatalogRequest(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
+	if res, ok := added.apply(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
 		return res, nil
 	}
 	if err := applyRequest(req, stash); err != nil {

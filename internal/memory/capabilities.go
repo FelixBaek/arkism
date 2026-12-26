@@ -1,9 +1,6 @@
 package memory
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 // The UI capability contract: one advisory probe per action the product
 // screens show, answered by the same policy path every other request uses.

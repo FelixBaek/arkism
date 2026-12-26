@@ -374,7 +374,7 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 }
 
 // consultedSkillAction is what a reader needs for one record a resolution consulted: reading its
-// collection. A connected assistant (an OAuth grant, 0023) holds no right to read the lessons, runs and
+// collection. A connected assistant (an OAuth grant, 0024) holds no right to read the lessons, runs and
 // evaluations behind an approval, and the answer carries none of them; it needs the right to be told
 // that they still stand.
 func consultedSkillAction(actor Decision, collection string) string {

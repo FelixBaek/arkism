@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ func instOpenCodeDir(userRoot string) string {
 // instMoreTarget is one more agent's MCP file and how our entry goes in and comes out.
 type instMoreTarget struct {
 	id, home, file string
-	set            func(data host.Obj, client string) host.Obj
+	set            func(data host.Obj, client string) (host.Obj, error)
 	drop           func(data host.Obj) host.Obj
 }
 
@@ -33,12 +34,14 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 	oc := instOpenCodeDir(userRoot)
 	return []instMoreTarget{
 		{id: "opencode", home: oc, file: filepath.Join(oc, "opencode.json"),
-			set: func(data host.Obj, client string) host.Obj {
+			set: func(data host.Obj, client string) (host.Obj, error) {
 				servers := instChild(data, "mcp")
-				servers.Set("arkism", host.Obj{{Key: "type", Value: "local"},
+				prior, _ := servers.Get("arkism")
+				entry, err := instKeep(prior, instOursOpenCode, "arkism", host.Obj{{Key: "type", Value: "local"},
 					{Key: "command", Value: []any{client, "windows", "mcp", "opencode"}}, {Key: "enabled", Value: true}})
+				servers.Set("arkism", entry)
 				data.Set("mcp", servers)
-				return data
+				return data, err
 			},
 			drop: func(data host.Obj) host.Obj {
 				if _, has := data.Get("mcp"); !has {
@@ -52,12 +55,13 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 				return data
 			}},
 		{id: "cursor", home: filepath.Join(userRoot, ".cursor"), file: filepath.Join(userRoot, ".cursor", "mcp.json"),
-			set: func(data host.Obj, client string) host.Obj {
+			set: func(data host.Obj, client string) (host.Obj, error) {
 				servers := instChild(data, "mcpServers")
-				servers.Set("arkism", host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client},
-					{Key: "args", Value: []any{"windows", "mcp", "cursor"}}})
+				prior, _ := servers.Get("arkism")
+				entry, err := instKeep(prior, instOursCommand, "arkism", append(host.Obj{{Key: "type", Value: "stdio"}}, instMCP(client, "cursor")...))
+				servers.Set("arkism", entry)
 				data.Set("mcpServers", servers)
-				return data
+				return data, err
 			},
 			drop: func(data host.Obj) host.Obj {
 				if _, has := data.Get("mcpServers"); !has {
@@ -95,7 +99,10 @@ func instMoreAgents(userRoot, client string) []instAgent {
 			if err != nil {
 				return err
 			}
-			if err := s.json(t.file, t.set(data, client)); err != nil || t.id != "opencode" {
+			if data, err = t.set(data, client); err != nil {
+				return err
+			}
+			if err := s.json(t.file, data); err != nil || t.id != "opencode" {
 				return err
 			}
 			guide := filepath.Join(t.home, "AGENTS.md")
@@ -128,24 +135,33 @@ func instHermes(s *instSaver, userRoot, client string) (err error) {
 	if err != nil {
 		return err
 	}
-	// A working, explicitly selected Arkism executable can serve Hermes independently.
-	// Keep it only for its declared transport. A transport change needs the new installer's client.
 	servers, err := host.YAMLMCPServers(text)
 	if err != nil {
 		return err
 	}
-	if existing, ok := servers["arkism"]; ok && eq(existing.Def["args"], []any{"windows", "mcp", "hermes"}) {
-		prior, _ := existing.Def["command"].(string)
-		if filepath.IsAbs(prior) && strings.EqualFold(filepath.Base(prior), instClient) {
-			if info, statErr := os.Stat(prior); statErr == nil && info.Mode().IsRegular() {
-				def["command"] = prior
-			}
+	args := []any{"windows", "mcp", "hermes"}
+	existing, has := servers["arkism"]
+	prior := str(existing.Def["command"])
+	declared := has && eq(existing.Def["args"], args)
+	if has && !declared && !instClientIn(prior) && !instRetired(host.Obj{{Key: "command", Value: prior}, {Key: "args", Value: existing.Def["args"]}}) {
+		return errors.New("it has its own MCP server named arkism")
+	}
+	// A working, explicitly selected Arkism executable can serve Hermes independently.
+	// Keep it only for its declared transport. A transport change needs the new installer's client.
+	if declared && filepath.IsAbs(prior) && strings.EqualFold(filepath.Base(prior), instClient) {
+		if info, statErr := os.Stat(prior); statErr == nil && info.Mode().IsRegular() {
+			client = prior
 		}
 	}
-	if text, err = host.YAMLMCPRemove(text, "arkism"); err != nil {
-		return err
+	entry := host.YAMLMCPEntry("arkism", map[string]any{"type": "stdio", "command": client, "args": args})
+	if has {
+		if declared || instClientIn(prior) {
+			entry = host.YAMLMCPKeep(existing.Raw, entry)
+		}
+		if text, err = host.YAMLMCPRemove(text, "arkism"); err != nil {
+			return err
+		}
 	}
-	entry := host.YAMLMCPEntry("arkism", map[string]any{"type": "stdio", "command": client, "args": []any{"windows", "mcp", "hermes"}})
 	if text, err = host.YAMLMCPAdd(text, "arkism", entry); err != nil {
 		return err
 	}

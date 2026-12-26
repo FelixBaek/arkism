@@ -21,7 +21,7 @@ npm install ./arkism-client-X.Y.Z.tgz   # run in your project, with the path to 
 import { ArkismClient } from "arkism-client";
 
 const client = new ArkismClient({ baseUrl: "http://127.0.0.1:8091", token: process.env.ARKISM_TOKEN });
-const scope = { workspace_id: "default", project_id: "my-project" };
+const scope = { workspace_id: "default", project_id: "default" }; // the space of a new install
 
 const lines = await client.recallText(scope, "what did we decide about the cache?");
 await client.remember(scope, "The cache keeps entries for one hour.");

@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
+require("./failure.js"); // the words of a failed request
 const dom = require("./testdata/fake-dom.cjs");
 
 const DAY = 86400000;
@@ -233,7 +234,7 @@ test("오래된 후보 정리 asks first, lets the server expire them and says h
   assert.equal(env.notices.at(-1), "정리할 후보가 없었어요.");
   stale.disabled = false; deps.reply = () => { throw new Error("forbidden"); };
   await api.expireStale(2, stale);
-  assert.equal(env.notices.at(-1), "정리하지 못했어요 (forbidden).");
+  assert.equal(env.notices.at(-1), "정리하지 못했어요 (알 수 없는 문제가 생겼어요).");
   assert.equal(stale.disabled, false);
 });
 
@@ -290,7 +291,7 @@ test("decide reviews once per item with an operation id and reports conflicts", 
   env.deps.collectionPaging.read = async () => { throw new Error("reload failed"); };
   assert.equal(await api.reviewOnce("z", async () => { throw new Error("boom"); }), false, "a failure says so to the caller");
   assert.equal(await api.reviewOnce("z", async () => {}), true);
-  assert.equal(env.notices.at(-1), "처리하지 못했어요: boom");
+  assert.equal(env.notices.at(-1), "처리하지 못했어요 (알 수 없는 문제가 생겼어요).");
 });
 
 test("resolveConflict sends the chosen resolution and removes the old memory with a reason on drop", async () => {
@@ -366,6 +367,22 @@ test("retainListFocus restores a row control, a filter input, or nothing", async
   other.focus(); retainListFocus(document)();
   assert.equal(document.activeElement, other);
   void window;
+});
+
+test("retainListFocus finds a button of a review card by its words, else the card itself", async () => {
+  const { document } = dom.install(); require("./keep.js");
+  const h = dom.helpers(document), { retainListFocus } = await import("./modules/listFocus.mjs");
+  const table = h.el("div"); table.id = "table"; document.body.append(table);
+  const mkCard = (id, ...labels) => { const c = h.el("article", "rv-card"); c.dataset.id = id; c.append(...labels.map((l) => h.button(l, ""))); return c; };
+  table.append(mkCard("a", "저장"), mkCard("b", "버리기", "저장"));
+  const redraw = (...cards) => { const restore = retainListFocus(document); table.replaceChildren(...cards); document.activeElement = document.body; restore(); };
+  table.children[1].querySelectorAll("button")[1].focus();
+  redraw(mkCard("b", "버리기", "고치기", "저장")); // another place, the same button
+  assert.equal(document.activeElement, table.querySelectorAll("button")[2]);
+  redraw(mkCard("b", "버리기", "고치기", "그대로 저장"));
+  assert.equal(document.activeElement, table.firstChild, "no other button is chosen for the person");
+  redraw(mkCard("c", "저장"));
+  assert.equal(document.activeElement, document.body);
 });
 
 test("지운 기억 lists deleted memories and 되살리기 brings one back with its revision", async () => {

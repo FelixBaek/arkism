@@ -985,15 +985,22 @@ html.popout dialog.popout-root[open] > .crew-popup-body, html.popout dialog.popo
 @keyframes field-shake { 20%, 60% { translate: -5px 0; } 40%, 80% { translate: 5px 0; } }
 @media (prefers-reduced-motion: reduce) { .field-shake { animation: none; } }
 
-/* 지우기 with a reason (delete-reason.js): opens in place under the buttons that asked for it. */
-.mem-skill { display: flex; flex-direction: column; gap: var(--space-8); margin-top: var(--space-8); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); }
+/* 스킬로 만들기 (memorySkill.mjs): the form on the memory's own page. */
+.mem-skill { display: flex; flex-direction: column; gap: 14px; margin-top: var(--space-8); padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-md, 10px); }
 .mem-skill > strong { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--text-1); }
-.mem-skill .field input, .mem-skill .field textarea { min-height: 0; font-family: var(--sans); resize: vertical; }
-.mem-skill pre { max-height: 180px; margin: 6px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
+.mem-skill .field { font-size: calc(13px * var(--fs, 1)); }
+.mem-skill .field input, .mem-skill .field textarea { min-height: 0; font: 400 calc(14px * var(--fs, 1))/1.55 var(--sans); }
+.mem-skill .field input { min-height: 40px; }
+.mem-skill .field textarea { resize: vertical; }
+.mem-skill .d-project { flex-wrap: nowrap; }
+.mem-skill .d-project input { height: auto; }
+.mem-skill > .d-buttons { justify-content: flex-end; }
+.mem-skill pre { max-height: 320px; margin: 6px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
 .mem-skill-list { display: flex; flex-direction: column; gap: 6px; }
 .mem-skill-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; color: var(--text-1); }
 .mem-skill-row > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
 .mem-skill-row > button { flex: none; }
+/* 지우기 with a reason (delete-reason.js): opens in place under the buttons that asked for it. */
 .del-reason { display: flex; flex-direction: column; gap: var(--space-8); margin-top: var(--space-8); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); }
 .del-reason > strong { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--text-1); }
 .del-reason-chips { display: flex; flex-wrap: wrap; gap: var(--space-6); }

@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared typed-list reader
+require("./failure.js"); // the words of a failed request
 const dom = require("./testdata/fake-dom.cjs");
 
 const SCOPE = { workspace_id: "w", project_id: "p" };
@@ -213,7 +214,7 @@ test("loose candidates, quiet topics, regenerate and the empty detail", async ()
   assert.match(t.notices.at(-1), /다시 만들 수 없어요/);
   regen = () => { throw new Error("boom"); };
   const again = btn(t.h.$("#detail"), "다시 만들기"); again.click(); await dom.flush();
-  assert.match(t.notices.at(-1), /요청하지 못했어요\. .*\(boom\)/);
+  assert.match(t.notices.at(-1), /요청하지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   assert.equal(again.disabled, false);
   t.view.close();
   assert.match(detailText(t), /주제를 고르세요/);
@@ -389,7 +390,7 @@ test("accepting what the AI compared: 건너뛰기 and 저장 are said plainly, 
     assert.equal(await m.accept(), true, "a list that could not be read again does not undo what the server did");
     assert.equal(t.notices[0], "처리했어요.");
   }
-  for (const [code, said] of [["access_denied", /제안을 처리할 수 없어요/], ["revision_conflict", /그사이 기억이 바뀌었어요/], ["weird", /처리하지 못했어요: weird/]]) {
+  for (const [code, said] of [["access_denied", /제안을 처리할 수 없어요/], ["revision_conflict", /그사이 기억이 바뀌었어요/], ["weird", /처리하지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     refuse = code;
     const t = await open("merge");
     assert.equal(await t.view.mergeFor("k1").accept(), false, code);
