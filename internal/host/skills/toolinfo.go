@@ -359,6 +359,11 @@ func serverOf(key string) (name string, other bool) {
 	return name, other
 }
 
+// withoutOldDefs drops the answers of other agents' definitions that no agent has any more.
+func withoutOldDefs(cache host.Obj, defs map[string]any) host.Obj {
+	return slices.DeleteFunc(cache, func(kv host.KV) bool { _, other := serverOf(kv.Key); return other && defs[kv.Key] == nil })
+}
+
 // askAgain reports whether a server's cached answer is too old to use, or belongs to another definition.
 // A failure is worth another try after an hour. A timeout is not: such a server may open a sign-in page
 // each time it starts, so it waits a day like an answer does, or until somebody reconnects it.
@@ -424,7 +429,7 @@ func serverTools(defs map[string]any, budget int, prober func(map[string]any) ([
 		}
 		cache.Set(name, host.Obj{{Key: "key", Value: key}, {Key: "at", Value: now}, {Key: "tools", Value: tools[:min(len(tools), 300)]}, {Key: "ok", Value: why == ""}, {Key: "why", Value: why}})
 	}
-	cache = slices.DeleteFunc(cache, func(kv host.KV) bool { _, other := serverOf(kv.Key); return other && defs[kv.Key] == nil })
+	cache = withoutOldDefs(cache, defs)
 	if err := writeState(toolsCache, cache); err != nil {
 		return nil, err
 	}
