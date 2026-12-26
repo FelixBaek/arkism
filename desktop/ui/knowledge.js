@@ -333,6 +333,8 @@ window.ArkismKnowledge = (ctx) => {
   }
   const scopeKey = () => JSON.stringify(state.scope || {});
   let extractTimer = 0;
+  // Whether job is still the one on the screen: signing out or another space clears it while an answer is awaited.
+  function extracting(job) { return K.extract === job; }
   function showExtract(r, label) {
     const prev = K.extract?.id === (r?.id || r?.job_id) ? K.extract : null;
     const next = window.ArkismKnowledge.extractState(r);
@@ -359,7 +361,7 @@ window.ArkismKnowledge = (ctx) => {
     let r = null, error = "";
     try { r = await work(); } catch (e) { error = await err(e); }
     K.busy = false; K.fd.state = "idle"; // 기억 문서 reads again
-    if (K.extract !== job) return; // signed out or another space meanwhile
+    if (!extracting(job)) return; // signed out or another space meanwhile
     if (r) showExtract(r, label); else { K.extract = { ...job, phase: "failed", active: false, error, again }; paint(); }
   }
   const human = () => state.caps?.actions?.review_decide !== false;
@@ -1226,11 +1228,11 @@ window.ArkismKnowledge = (ctx) => {
       x.label = `${f.name} (${i + 1}/${n})`; paint();
       const one = { name: f.name, file: f };
       try { Object.assign(one, window.ArkismKnowledge.extractState(await sendFile(f, extra, scope))); } catch (e) { one.error = await fileErr(e, f); }
-      if (K.extract !== x) break; // signed out or another space: the rest stays unsent
+      if (!extracting(x)) break; // signed out or another space: the rest stays unsent
       x.files.push(one);
     }
     K.busy = false; K.fd.state = "idle";
-    if (K.extract === x) tally(x);
+    if (extracting(x)) tally(x);
   }
 
   // ---------------------------------------------------------------- 기억 문서 (GET /v1/files/memories/documents, PATCH · DELETE …/{id}, …/reprocess)

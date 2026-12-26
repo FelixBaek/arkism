@@ -118,6 +118,7 @@ func TestOpenAPIHTTPResponses(t *testing.T) {
 	cases = append(cases, connectorHTTPContractResponses(t)...)
 	cases = append(cases, urlHTTPContractResponses(t)...)
 	cases = append(cases, privacyHTTPContractResponses(t)...)
+	cases = append(cases, reviewHTTPContractResponses(t)...)
 	if dest := os.Getenv("ARKISM_OPENAPI_CASES"); dest != "" {
 		b, e := json.MarshalIndent(cases, "", "  ")
 		if e != nil {
@@ -127,4 +128,26 @@ func TestOpenAPIHTTPResponses(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+}
+
+// reviewHTTPContractResponses records the check of a waiting skill version and a person's answer to it, the
+// conversations behind a memory, and the lost conversations a host may bring back.
+func reviewHTTPContractResponses(t *testing.T) []apiContractCase {
+	t.Helper()
+	f := newFixture(t)
+	_, candidate := skillWithCandidate(t, f, "echo two\n")
+	c := &contractHTTP{t: t, f: f, scope: scopeA, seen: map[string]bool{}}
+	c.call("GET /v1/skill_versions/{id}/check", candidate.ID, nil, nil)
+	check, err := f.svc.CheckSkillVersion(testCtx, f.human, scopeA, candidate.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.call("POST /v1/skill_versions/{id}/check", candidate.ID, ConfirmSkillCheckInput{Scope: scopeA, ExpectedRevision: check.Revision, SHA256: check.SHA256}, nil)
+	kept := f.activeMemory("Quokka Lindgren chairs the review", "chair")
+	found := c.call("POST /v1/memories/conversations", "", MemoryConversationsInput{Scope: scopeA, IDs: []string{kept.ID, "gone"}}, nil)
+	if items := decodeContract[[]MemoryConversationsItem](t, found["items"]); len(items) != 1 || items[0].ID != kept.ID {
+		t.Fatalf("conversations = %+v", items)
+	}
+	c.call("POST /v1/session-archives/lost", "", SessionArchiveLostInput{Scope: scopeA, Devices: []string{"laptop"}}, nil)
+	return c.cases
 }
