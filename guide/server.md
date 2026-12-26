@@ -1252,8 +1252,9 @@ next one:
    the model. Clef writes no text, so its reasons are a fixed line marked
    `clef`.
 3. **Model.** Everything left, 20 items per call, on `ARKISM_REVIEW_MODEL`
-   through the claude, codex or gemini CLI, or on an OpenAI-compatible
-   endpoint with `ARKISM_REVIEW_PROVIDER=openai-compatible`.
+   through the claude, codex, gemini or agy (Antigravity) CLI, or on an
+   OpenAI-compatible endpoint with
+   `ARKISM_REVIEW_PROVIDER=openai-compatible`.
 
 The default, `ARKISM_REVIEW_TIERS=rules,llm`, is the review as before. For a
 high-volume reviewer:
@@ -1486,7 +1487,7 @@ The hooks put conversations in a queue on the server and wake the extraction onl
 | | `arkism digests run` | daily | no topic summaries to approve |
 | `arkism-logs@AGENT.timer` | `arkism capture logs`, then `arkism capture drain` | every minute | no conversations of Gemini CLI, Grok and DeepSeek [on the server itself](#agents-that-run-on-the-server-itself) |
 
-As that SSH user, install them and enable one `arkism-capture@` timer for each agent of the PC (`claude_code`, `codex`, `zcode`, `hermes`):
+As that SSH user, install them and enable one `arkism-capture@` timer for each agent of the PC (`claude_code`, `codex`, `zcode`, `hermes`, `antigravity`):
 
 ```bash
 sudo install -d -m 0700 -o "$USER" /srv/arkism/session-inbox   # transcripts the PC sends
@@ -1499,6 +1500,8 @@ sudo loginctl enable-linger "$USER"                            # keeps them runn
 ```
 
 `systemctl --user list-timers` shows the next runs, `journalctl --user -u 'arkism-*'` what they printed, and `arkism doctor` whether conversations are still waiting. `drain`, `reflect`, `review`, `maintain` and `digests` ask a model, by default through the Claude CLI of that user; [OpenCode Go](#opencode-go) shows how to use an endpoint instead. They read `/srv/arkism/config/client.env`, not the shell's settings; put anything else in the unit (`systemctl --user edit`).
+
+A model picked in the app under **Settings › Show more › Models by role** runs `drain` (memory extraction) and `reflect`, `review` and `maintain` (reflection and review) instead. It can come from Codex, Gemini CLI or Antigravity too. That user must be signed in to the program on the server, not on the PC, because the conversations of a connected PC are analysed here as well. For Antigravity run `agy login --no-browser`: it prints an address to open anywhere and takes the code you get there. Personal Google accounts work in Antigravity, no longer in Gemini CLI. Google does not offer Gemini everywhere: where it refuses the server, the app says so and the default model does the work.
 
 Schedule these too when you use the feature:
 
@@ -1516,6 +1519,17 @@ Schedule these too when you use the feature:
 #### Agents that run on the server itself
 
 An agent used on the server, not on a PC, calls the same binary without SSH. Its hook command is `env ARKISM_ORIGIN=codex /srv/arkism/bin/arkism capture hook` (events `SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd`) and its MCP server is `env ARKISM_RUNTIME=codex /srv/arkism/bin/arkism skill-router`. Its queue is `~/.local/state/arkism-capture`; for a timer, copy `arkism-capture@` without its `ARKISM_CLIENT` and `ARKISM_CAPTURE_STATE` lines. For Claude Code leave `ARKISM_ORIGIN` out: the hook reads its transcript at the end of a turn. Every other agent's prompts are saved as they are typed; `ARKISM_CAPTURE_ON_PROMPT` (`1` or `0`) overrides this.
+
+Antigravity has events of its own. Its hook goes in `~/.gemini/config/hooks.json` and its MCP server in `~/.gemini/config/mcp_config.json` (`mcpServers`), with `antigravity` in both commands:
+
+```json
+{"arkism": {
+  "SessionStart": [{"type": "command", "command": "env ARKISM_ORIGIN=antigravity /srv/arkism/bin/arkism capture hook", "timeout": 45}],
+  "PreInvocation": [{"type": "command", "command": "env ARKISM_ORIGIN=antigravity /srv/arkism/bin/arkism capture hook", "timeout": 45}]
+}}
+```
+
+Memories come from what you type there. The agent's answers are left out, because the format of its conversation log is not documented.
 
 Gemini CLI, Grok and DeepSeek have no hooks, only the MCP server. Their conversations come from their own chat logs: as the user who runs the agent, enable `arkism-logs@gemini.timer` (or `grok`, `deepseek`). The first run reads the last three hours. On a PC only **이 PC** mode collects them; a PC that uses a server keeps those logs to itself, so their conversations do not reach the server.
 

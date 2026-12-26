@@ -69,9 +69,9 @@ Every new memory candidate, memory and source records `saved_from`: a list of la
 `hook`, `api_key`, `connector`, `app`, `import`, `cli`, `api`), `app` and `host` (`pc` or `server`).
 
 - The agent is what the client claims (the MCP router's `ARKISM_RUNTIME`, the capture event's
-  `origin_product`). Known spellings fold to one id (`claude-code` is `claude_code`); any other
-  name is kept as sent, so a new agent needs no server change. Without `ARKISM_RUNTIME` the router
-  sends no agent rather than a guess.
+  `origin_product`). Known spellings fold to one id (`claude-code` is `claude_code`), and Antigravity
+  is saved as `gemini`; any other name is kept as sent, so a new agent needs no server change.
+  Without `ARKISM_RUNTIME` the router sends no agent rather than a guess.
 - An API key or OAuth connector is read from the credential: the channel is `api_key` or
   `connector` and `app` is the key's or client's name, whatever the body says.
 - `host` comes from the `X-Arkism-Host` header the host client sends (`ARKISM_CLIENT=pc` is `pc`,
