@@ -460,8 +460,9 @@ export function createMemoryList(deps) {
         resolution: { keep_old: "keep_old", drop: "keep_old", both: "keep_both", new: "replace_old" }[choice], reason: CONFLICT_REASON } };
     const send = () => deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/review`, {
       method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(c.id, payload)) });
-    // no answer at all (status unset): send the same choice once more; the same operation_id makes it safe
-    await send().catch((e) => { if (e.status !== undefined) throw e; return send(); });
+    // no answer at all (status 0, appApi.mjs): send the same choice once more; the same operation_id makes it safe.
+    // Not when another server, account or space is open by now: the choice is not for that one.
+    await send().catch((e) => { if (e.status || e.code === "api_context_changed") throw e; return send(); });
     return memory;
   }
 

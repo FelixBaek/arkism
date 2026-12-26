@@ -47,13 +47,11 @@ export function createAppApi(deps) {
     const session = identity(), at = levels.at(path); // a record of another level is asked for where it is kept
     if (at) [path, options] = levels.ask(path, options, at);
     // heard: the app's watch over the server (serverWatch.mjs) learns from every call whether it answers
-    const missed = (cause) => { const e = noAnswer(cause); if (e.cause && session === identity()) deps.heard?.(false); return e; };
-    const { status, text, bytes } = await send(path, options).catch((e) => { throw missed(e); });
-    if (session !== identity()) {
-      const error = new Error("api_context_changed");
-      error.status = 0; error.code = "api_context_changed";
-      throw error;
-    }
+    const missed = (cause) => { const e = noAnswer(cause); if (e.cause) deps.heard?.(false); return e; };
+    // Another server, account or space was opened meanwhile: neither an answer nor a failure of the earlier one is for it.
+    const same = () => { if (session !== identity()) throw Object.assign(new Error("api_context_changed"), { status: 0, code: "api_context_changed" }); };
+    const { status, text, bytes } = await send(path, options).catch((e) => { same(); throw missed(e); });
+    same();
     const answer = (options.raw || bytes) && status >= 200 && status < 300 ? {} : deps.readJSON(text), body = answer || {};
     if (status > 501 && !answer) throw missed(new Error(`HTTP ${status}`)); // Arkism refuses in JSON; a page of text comes from the proxy in front of it
     deps.heard?.(true, status);

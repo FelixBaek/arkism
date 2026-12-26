@@ -340,6 +340,36 @@ test("resolveConflict sends the chosen resolution and removes the old memory wit
   assert.equal(typeof api.memSelect, "function");
 });
 
+test("a choice that got no answer is sent once more as the same operation; one of an earlier connection is not", async () => {
+  const env = setup(); const api = await list(env);
+  const { createAppApi } = await import("./modules/appApi.mjs"); // the errors of the real client, not made up ones
+  const rel = { id: "rel", revision: 2, relations: [{ collection: "memories", id: "m1", revision: 5 }] };
+  let review, sent = [];
+  Object.assign(env.state, { server: "https://one.example", token: "t", connection: { generation: 1 } });
+  const { request } = createAppApi({ state: env.state, trimSlash: (x) => x, readJSON: (x) => { try { return JSON.parse(x); } catch { return null; } },
+    tauri: { invoke: async (_, a) => { if (a.method === "GET") return { status: 200, body: JSON.stringify(rel) }; sent.push([a.base, JSON.parse(a.body)]); return review(); } } });
+  env.deps.request = request;
+  const c = { id: "c1", conflict_id: "k1", revision: 4 }, lost = () => { throw "server_unreachable: connection closed"; }; // eslint-disable-line no-throw-literal
+  const answers = (...list) => { sent = []; review = () => list.shift()(); }, ok = () => ({ status: 200, body: "{}" });
+  answers(lost, ok);
+  assert.equal(await api.resolveConflict(c, "new"), true);
+  assert.equal(sent.length, 2); assert.ok(sent[0][1].operation_id); assert.deepEqual(sent[0], sent[1]);
+  assert.match(env.notices.at(-1), /^새 내용으로 바꿨어요/);
+  answers(lost, lost, ok);
+  assert.equal(await api.resolveConflict(c, "both"), false);
+  assert.equal(sent.length, 2, "once more, not for ever"); assert.match(env.notices.at(-1), /처리하지 못했어요/);
+  answers(() => ({ status: 409, body: JSON.stringify({ code: "revision_conflict" }) }), ok);
+  assert.equal(await api.resolveConflict(c, "keep_old"), false);
+  assert.equal(sent.length, 1, "a refusal is an answer");
+  // another server is open by the time the answer, or the news that there is none, arrives
+  for (const late of [ok, lost]) {
+    answers(() => { env.state.server = "https://two.example"; return late(); }, ok);
+    assert.equal(await api.resolveConflict(c, "both"), false);
+    assert.deepEqual(sent.map(([base]) => base), ["https://one.example"]);
+    env.state.server = "https://one.example";
+  }
+});
+
 test("retainListFocus restores a row control, a filter input, or nothing", async () => {
   const { document, window } = dom.install();
   const h = dom.helpers(document);
