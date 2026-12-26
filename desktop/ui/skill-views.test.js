@@ -437,6 +437,20 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   assert.equal(s.doc.querySelector("#change-bar").hidden, true);
 });
 
+test("a double click on 적용 in a skill's detail sends one change", async () => {
+  const s = await views({ skills: [SK("a", { skill_compatibility: { codex: "unsupported" } })] });
+  s.v.stage("a", "codex", "allow");
+  await s.v.skillDetailV4(s.state.data.skills[0]);
+  const apply = btn(s.doc.querySelectorAll(".detail").at(-1), "적용");
+  apply.click(); apply.click(); s.doc.querySelector("#change-apply").click();
+  await flush(); await flush();
+  assert.equal(s.calls.filter((c) => c[0].endsWith("/availability")).length, 1);
+  assert.match(s.notices.at(-1), /스킬 1개에 적용했어요/);
+  s.v.stage("a", "gemini", "block"); // and the next one goes out again
+  await s.doc.querySelector("#change-apply").click(); await flush();
+  assert.equal(s.calls.filter((c) => c[0].endsWith("/availability")).length, 2);
+});
+
 test("the foot of 필터 leads to the trash, and that list leads back to the skills", async () => {
   const s = await views({ skills: [SK("a")], snapshot: { ready: true } });
   const foot = () => { s.v.renderSkills(); if (!s.doc.querySelector(".v4s-pop-foot")) s.doc.querySelector(".v4s-filter-btn").click(); return s.doc.querySelector(".v4s-pop-foot"); };
@@ -735,6 +749,18 @@ test("waiting versions: the newest usable one per skill, a row for 검토 and a 
   assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "a3" });
   await s.v.skillDetailV4(SK("b"));
   assert.doesNotMatch(s.doc.querySelectorAll(".detail").at(-1).textContent, /새 버전이 기다려요/);
+  // a skill in an agent's own folder: that agent reads the file itself, so nobody is told that it waits
+  const KEPT = /승인하기 전에는 에이전트가 지금 버전을 계속 써요/, READ = /에이전트의 스킬 폴더에 있는 스킬은 그 에이전트가 바뀐 파일을 이미 써요/;
+  assert.match(two.sub, KEPT); assert.match(detail.textContent, KEPT);
+  Object.assign(s.state.data.skillDrafts[0], { source_path: "/home/u/.claude/skills/a/SKILL.md" });
+  assert.match(s.v.draftsTodo().sub, READ);
+  await s.v.skillDetailV4(SK("a"));
+  assert.match(s.doc.querySelectorAll(".detail").at(-1).textContent, READ);
+  assert.doesNotMatch(s.doc.querySelectorAll(".detail").at(-1).textContent, KEPT);
+  // an older server does not send the name
+  s.deps.request = async () => ({ items: [{ id: "a9", skill_id: "team/a" }] });
+  s.state.data.skillDrafts = await s.v.loadDrafts();
+  assert.equal(s.v.draftsTodo().title, "스킬 새 버전 확인: team/a");
   s.deps.request = async () => { throw new Error("offline"); };
   assert.equal(await s.v.loadDrafts(), null, "a failed read is not an empty list");
 });

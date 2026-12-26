@@ -1904,6 +1904,7 @@ func activateSkillVersion(ctx context.Context, tx Tx, d Decision, automation Ski
 	r.Revision++
 	r.Status = "active"
 	r.ValidationID = vid
+	r.PutBack = unvalidated
 	r.UpdatedAt = time.Now().UTC()
 	if e = tx.Replace(ctx, "skill_versions", r, prev); e != nil {
 		return e

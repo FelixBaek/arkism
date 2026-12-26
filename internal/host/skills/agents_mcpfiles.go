@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -155,19 +156,20 @@ func (a mcpFileAgent) remove(text, name string) (string, error) {
 // add writes name's entry: own is this agent's stashed entry (restored as written), else d is
 // another agent's definition translated into this agent's format.
 func (a mcpFileAgent) add(text, name string, d map[string]any, own bool) (string, error) {
-	raw := ""
-	if own {
-		raw = str(d["_raw"])
+	raw, shape := "", cleanDef(d)
+	if own { // its own setting for the sign-in stays; another agent's means nothing here
+		raw, shape = str(d["_raw"]), copyExcept(d)
+		maps.DeleteFunc(shape, func(k string, _ any) bool { return strings.HasPrefix(k, "_") })
 	}
 	if a.yaml {
 		if raw == "" {
-			raw = host.YAMLMCPEntry(name, cleanDef(d))
+			raw = host.YAMLMCPEntry(name, shape)
 		}
 		return host.YAMLMCPAdd(text, name, raw)
 	}
 	if a.path == nil {
 		if raw == "" {
-			stanza, err := tomlStanza(name, cleanDef(d))
+			stanza, err := tomlStanza(name, shape)
 			if err != nil {
 				return "", err
 			}
@@ -183,7 +185,7 @@ func (a mcpFileAgent) add(text, name string, d map[string]any, own bool) (string
 		}
 		v = parsed
 	} else {
-		v = a.toNative(cleanDef(d))
+		v = a.toNative(shape)
 	}
 	return jsonAddServer(text, a.path, name, v)
 }
@@ -283,6 +285,14 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 	return saveStash(stash)
 }
 
+// outAndBack is the config without name's entry, and with the entry put back as it was written.
+func (a mcpFileAgent) outAndBack(text, name string, cur mcpFileDef) (out, back string, err error) {
+	if out, err = a.remove(text, name); err == nil {
+		back, err = a.add(out, name, cur.kept(), true)
+	}
+	return out, back, err
+}
+
 // restartMCP takes name's entry out of this agent's config file and puts it back as it was. Both texts are made before
 // one is written: a file that would not take the entry back is left alone, and the server stays on.
 func (a mcpFileAgent) restartMCP(name string, stash map[string]any) error {
@@ -294,11 +304,7 @@ func (a mcpFileAgent) restartMCP(name string, stash map[string]any) error {
 	if !has { // off, or taken out by a sync that was stopped halfway
 		return switchBackOn(a.switchMCP, a.id, name, stash)
 	}
-	out, err := a.remove(text, name)
-	if err != nil {
-		return err
-	}
-	back, err := a.add(out, name, cur.kept(), true)
+	out, back, err := a.outAndBack(text, name, cur)
 	if err != nil {
 		return err
 	}

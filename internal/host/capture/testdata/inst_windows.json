@@ -32,12 +32,12 @@
    "out": null
   },
   {
-   "in": "[mcp_servers.skill-router]\ncommand=\"old\"\nargs=[\"old.py\"]\n\n[mcp_servers.honcho]\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n",
+   "in": "[mcp_servers.skill-router]\ncommand=\"python\"\nargs=[\"C:/old/arkism_windows.py\"]\n\n[mcp_servers.honcho]\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n",
    "origin": "codex",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n\n[mcp_servers.honcho]\nenabled = false\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n"
   },
   {
-   "in": "[mcp_servers.skill-router]\ncommand=\"old\"\nargs=[\"old.py\"]\n\n[mcp_servers.honcho]\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n",
+   "in": "[mcp_servers.skill-router]\ncommand=\"python\"\nargs=[\"C:/old/arkism_windows.py\"]\n\n[mcp_servers.honcho]\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n",
    "origin": "grok",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n\n[mcp_servers.honcho]\nenabled = false\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n"
   },
@@ -62,12 +62,12 @@
    "out": null
   },
   {
-   "in": "[mcp_servers.skill-router]\ncommand=\"x\"\n[mcp_servers.skill-router.env]\nA=\"1\"\n",
+   "in": "[mcp_servers.skill-router]\ncommand=\"C:/old/arkism_windows.py\"\n[mcp_servers.skill-router.env]\nA=\"1\"\n",
    "origin": "codex",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n\n[mcp_servers.skill-router.env]\nA=\"1\"\n"
   },
   {
-   "in": "[mcp_servers.skill-router]\ncommand=\"x\"\n[mcp_servers.skill-router.env]\nA=\"1\"\n",
+   "in": "[mcp_servers.skill-router]\ncommand=\"C:/old/arkism_windows.py\"\n[mcp_servers.skill-router.env]\nA=\"1\"\n",
    "origin": "grok",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n\n[mcp_servers.skill-router.env]\nA=\"1\"\n"
   },
@@ -82,12 +82,12 @@
    "out": "model = \"o3\"\n\n[mcp_servers.other]\ncommand = \"x\"\nargs = [\n  \"a\",\n]\n\n[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n"
   },
   {
-   "in": "developer_instructions = \"\"\"\n[not a table]\n\"\"\"\n\n[mcp_servers.skill-router]\ncommand = \"a\" # old\n",
+   "in": "developer_instructions = \"\"\"\n[not a table]\n\"\"\"\n\n[mcp_servers.skill-router]\ncommand = \"C:/old/arkism_windows.py\" # old\n",
    "origin": "codex",
    "out": "developer_instructions = \"\"\"\n[not a table]\n\"\"\"\n\n[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n"
   },
   {
-   "in": "developer_instructions = \"\"\"\n[not a table]\n\"\"\"\n\n[mcp_servers.skill-router]\ncommand = \"a\" # old\n",
+   "in": "developer_instructions = \"\"\"\n[not a table]\n\"\"\"\n\n[mcp_servers.skill-router]\ncommand = \"C:/old/arkism_windows.py\" # old\n",
    "origin": "grok",
    "out": "developer_instructions = \"\"\"\n[not a table]\n\"\"\"\n\n[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n"
   },
@@ -102,12 +102,12 @@
    "out": null
   },
   {
-   "in": "[mcp_servers.honcho]\nenabled = true\nurl = \"u\"\n[mcp_servers.skill-router]\ncommand = \"a\"\n",
+   "in": "[mcp_servers.honcho]\nenabled = true\nurl = \"u\"\n[mcp_servers.skill-router]\ncommand = \"C:/old/arkism_windows.py\"\n",
    "origin": "codex",
    "out": "[mcp_servers.honcho]\nenabled = false\nurl = \"u\"\n[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n"
   },
   {
-   "in": "[mcp_servers.honcho]\nenabled = true\nurl = \"u\"\n[mcp_servers.skill-router]\ncommand = \"a\"\n",
+   "in": "[mcp_servers.honcho]\nenabled = true\nurl = \"u\"\n[mcp_servers.skill-router]\ncommand = \"C:/old/arkism_windows.py\"\n",
    "origin": "grok",
    "out": "[mcp_servers.honcho]\nenabled = false\nurl = \"u\"\n[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n"
   },
@@ -142,42 +142,42 @@
    "out": null
   },
   {
-   "in": "[mcp_servers.skill-router] # keep\ncommand = 'c'\n\n\n[x]\ny=1",
+   "in": "[mcp_servers.skill-router] # keep\ncommand = 'C:/old/arkism_windows.py'\n\n\n[x]\ny=1",
    "origin": "codex",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n\n[x]\ny=1"
   },
   {
-   "in": "[mcp_servers.skill-router] # keep\ncommand = 'c'\n\n\n[x]\ny=1",
+   "in": "[mcp_servers.skill-router] # keep\ncommand = 'C:/old/arkism_windows.py'\n\n\n[x]\ny=1",
    "origin": "grok",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n\n[x]\ny=1"
   },
   {
-   "in": "  [ \"mcp_servers\" . \"skill-router\" ]\ncommand=\"old\"\nargs=[]\n\n[mcp_servers . \"honcho\"]\ncommand=\"legacy\"\n  \"enabled\"=true",
+   "in": "  [ \"mcp_servers\" . \"skill-router\" ]\ncommand=\"C:/old/arkism_windows.py\"\nargs=[]\n\n[mcp_servers . \"honcho\"]\ncommand=\"legacy\"\n  \"enabled\"=true",
    "origin": "codex",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n\n[mcp_servers . \"honcho\"]\nenabled = false\ncommand=\"legacy\"\n"
   },
   {
-   "in": "  [ \"mcp_servers\" . \"skill-router\" ]\ncommand=\"old\"\nargs=[]\n\n[mcp_servers . \"honcho\"]\ncommand=\"legacy\"\n  \"enabled\"=true",
+   "in": "  [ \"mcp_servers\" . \"skill-router\" ]\ncommand=\"C:/old/arkism_windows.py\"\nargs=[]\n\n[mcp_servers . \"honcho\"]\ncommand=\"legacy\"\n  \"enabled\"=true",
    "origin": "grok",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n\n[mcp_servers . \"honcho\"]\nenabled = false\ncommand=\"legacy\"\n"
   },
   {
-   "in": "  [ \"mcp_servers\" . 'skill-router' ]\ncommand=\"old\"\nargs=[]\n\n[mcp_servers . 'honcho']\ncommand=\"legacy\"\n  'enabled'=true",
+   "in": "  [ \"mcp_servers\" . 'skill-router' ]\ncommand=\"C:/old/arkism_windows.py\"\nargs=[]\n\n[mcp_servers . 'honcho']\ncommand=\"legacy\"\n  'enabled'=true",
    "origin": "codex",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n\n[mcp_servers . 'honcho']\nenabled = false\ncommand=\"legacy\"\n"
   },
   {
-   "in": "  [ \"mcp_servers\" . 'skill-router' ]\ncommand=\"old\"\nargs=[]\n\n[mcp_servers . 'honcho']\ncommand=\"legacy\"\n  'enabled'=true",
+   "in": "  [ \"mcp_servers\" . 'skill-router' ]\ncommand=\"C:/old/arkism_windows.py\"\nargs=[]\n\n[mcp_servers . 'honcho']\ncommand=\"legacy\"\n  'enabled'=true",
    "origin": "grok",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n\n[mcp_servers . 'honcho']\nenabled = false\ncommand=\"legacy\"\n"
   },
   {
-   "in": "  [ \"mcp_servers\" . skill-router ]\ncommand=\"old\"\nargs=[]\n\n[mcp_servers . honcho]\ncommand=\"legacy\"\n  enabled=true",
+   "in": "  [ \"mcp_servers\" . skill-router ]\ncommand=\"C:/old/arkism_windows.py\"\nargs=[]\n\n[mcp_servers . honcho]\ncommand=\"legacy\"\n  enabled=true",
    "origin": "codex",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n\n[mcp_servers . honcho]\nenabled = false\ncommand=\"legacy\"\n"
   },
   {
-   "in": "  [ \"mcp_servers\" . skill-router ]\ncommand=\"old\"\nargs=[]\n\n[mcp_servers . honcho]\ncommand=\"legacy\"\n  enabled=true",
+   "in": "  [ \"mcp_servers\" . skill-router ]\ncommand=\"C:/old/arkism_windows.py\"\nargs=[]\n\n[mcp_servers . honcho]\ncommand=\"legacy\"\n  enabled=true",
    "origin": "grok",
    "out": "[mcp_servers.skill-router]\ncommand = \"C:\\\\Users\\\\u\\\\.config\\\\arkism\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"grok\"]\nenabled = true\n\n[mcp_servers . honcho]\nenabled = false\ncommand=\"legacy\"\n"
   }

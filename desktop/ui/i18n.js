@@ -78,6 +78,7 @@
   }
 
   const SEPARATORS = ["\n", " · ", " → ", " — ", " - ", " / ", ": ", " ("];
+  const LONGEST = 8; // pieces read as one phrase; trying every run of a text with hundreds of lines froze the page
 
   function makeTranslator(dict) {
     const { exact, loose, patterns } = compile(dict);
@@ -143,7 +144,7 @@
           const single = one(bits[i], i);
           let j = i + 1;
           if (HANGUL.test(single)) {
-            for (j = bits.length - (i === 0 ? 1 : 0); j > i + 1; j--) {
+            for (j = Math.min(bits.length - (i === 0 ? 1 : 0), i + LONGEST); j > i + 1; j--) {
               const run = bits.slice(i, j).join(sep);
               const t = tr(run, depth + 1);
               if (t !== run && !HANGUL.test(t)) { out.push(t); break; }

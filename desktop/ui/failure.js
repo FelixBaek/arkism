@@ -20,6 +20,7 @@
     secret_detected: "비밀번호나 키처럼 보이는 내용이 있어요",
     memory_not_active: "지금 쓰는 기억만 넣을 수 있어요",
     skill_id_taken: "다른 공간에 같은 이름의 스킬이 있어요",
+    agent_host_outdated: "에이전트가 있는 컴퓨터의 Arkism이 오래됐어요. 그 컴퓨터에서 업데이트한 뒤 다시 눌러 주세요",
     rate_limited: "요청이 너무 잦아요",
     model_budget_exceeded: "오늘 쓸 수 있는 모델 호출을 다 썼어요",
     candidate_daily_limit: "오늘 받을 수 있는 새 기억 수를 다 썼어요",

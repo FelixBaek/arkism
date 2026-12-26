@@ -1,6 +1,7 @@
 import { createSkillPreferenceStore } from "./modules/skillPreferenceStore.mjs";
 import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
+import { sha256 } from "./modules/sha256.mjs";
 import { skillChanges, versionFiles } from "./modules/skillChanges.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
@@ -18,7 +19,7 @@ import { createAppApi, loadFailure } from "./modules/appApi.mjs";
 import { createMemoryPaging } from "./modules/memoryPaging.mjs";
 import { createMemoryList } from "./modules/memoryList.mjs";
 import { readPairs, pairChoice, CONFLICT_REASON } from "./modules/memoryPairs.mjs";
-import { createSkillViews, skillInRepo } from "./modules/skillViews.mjs";
+import { createSkillViews, inAgentFolder, skillInRepo } from "./modules/skillViews.mjs";
 import { createImageViews } from "./modules/imageViews.mjs";
 import { createDesignViews } from "./modules/designViews.mjs";
 import { createToolViews } from "./modules/toolViews.mjs";
@@ -1555,7 +1556,7 @@ export function startApp() {
     const now = reviewNow(items), rows = now.filter((t) => !INBOX.has(t.id)), rest = items.filter((t) => LATER.has(t.id)), menus = menuRows();
     const waiting = !cards && now.some((t) => INBOX.has(t.id)); // counted, still loading
     // nothing saved yet: 시작하기 comes first, above whatever else the new install already found
-    const parts = [lost, lost ? null : homeStart.checklist(), cards || el("p", "rv-none", waiting ? "불러오는 중…" : "지금 정할 것은 없어요."), rows.length ? firstList(rows) : null];
+    const parts = [lost, lost ? null : homeStart.checklist(), cards || (waiting || !rows.length ? el("p", "rv-none", waiting ? "불러오는 중…" : "지금 정할 것은 없어요.") : null), rows.length ? firstList(rows) : null];
     if (rest.length || menus) {
       const later = el("details", "rv-later");
       later.append(el("summary", "", "천천히 봐도 되는 것"), ...[rest.length ? restList(rest) : null, menus].filter(Boolean));
@@ -1589,10 +1590,10 @@ export function startApp() {
     }
     return list;
   }
-  // 천천히 봐도 되는 것 (Figma 1408:3366): a count-like title where it says enough, else the first item and how many more
+  // 천천히 봐도 되는 것 (Figma 1408:3366): a sentence of the app is translated here, since a preview is a name. A count-like title where it says enough, else the first item and how many more
   function restSummary(t) {
-    if (["unused", "updates", "similar"].includes(t.id)) return t.title;
-    if (["suggest", "blocked"].includes(t.id) && t.preview[0]) return t.preview[0] + (t.n > 1 ? ` 외 ${t.n - 1}개` : "");
+    if (["unused", "updates", "similar"].includes(t.id)) return tr(t.title);
+    if (["suggest", "blocked"].includes(t.id) && t.preview[0]) return t.n > 1 ? tr(`${t.preview[0]} 외 ${t.n - 1}개`) : t.preview[0];
     return t.preview[0] || tr(t.sub);
   }
   function restList(rest) {
@@ -1613,7 +1614,7 @@ export function startApp() {
     const tools = state.data.tools;
     if (tools) {
       const login = tools.servers.filter((s) => Object.values(s.login || {}).includes("needed"));
-      const noted = tools.servers.filter((s) => s.note);
+      const noted = tools.servers.filter((s) => s.note && !login.includes(s)); // its note says the sign-in too
       const parts = [...login.map((s) => ({ label: `${s.name} 로그인 필요`, n: 1 })), ...noted.map((s) => ({ label: `${s.name} 설정 확인`, n: 1 }))];
       if (toolViews.pendingTool(tools)) parts.push({ label: "적용 대기", n: tools.requests.filter((q) => q.status === "pending").length });
       rows.push(["TOOLS", "MCP", parts, ["tools"]]);
@@ -2259,7 +2260,7 @@ export function startApp() {
   const catalog = window.ArkismCatalog({ state, el, button, request: appApi.request, notice, agentLogo, reload: loadAll, pollTools: toolViews.pollTools, shownAgents, findingText: skillViews.findingText });
   const skillExecution = window.ArkismSkillExecution({ state, el, button, tauri });
   const skillTrial = window.ArkismSkillTrial({ state, el, button, request: appApi.request, query: appApi.query });
-  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, versionFiles, changes: skillChanges({ el, raw, findingText: skillViews.findingText }), findingText: skillViews.findingText });
+  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, versionFiles, sha256, inAgentFolder, changes: skillChanges({ el, raw, findingText: skillViews.findingText }), findingText: skillViews.findingText });
   const relations = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice }, "relations");
   const traits = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord }, "traits");
   const reflections = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });

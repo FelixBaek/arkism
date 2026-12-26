@@ -43,6 +43,10 @@ export function skillInRepo(file, repo) {
   return !!relativeSkillPath(file, repo);
 }
 
+// An agent reads the skills in its own folder itself, so a file that changed there is in use before anybody approves it.
+/** @param {string} [file] */
+export const inAgentFolder = (file) => /(?:^|\/)\.(?:claude|codex|agents|hermes)\/(?:skills|plugins)\//.test(normalizedSkillPath(file));
+
 function sameScanFolder(skill, check) {
   if (!check.path) return false;
   return relativeSkillPath(skill.source_path, normalizedSkillPath(check.path) + "/SKILL.md") === "";
@@ -273,7 +277,7 @@ export function createSkillViews(deps) {
     if (deps.state.caps?.role !== "human") return [];
     const rows = await deps.request(`/v1/skill-drafts?${deps.query()}`).then((r) => r.items || [], () => null);
     const seen = new Set();
-    return rows && rows.filter((d) => !d.stale && !seen.has(d.skill_id) && seen.add(d.skill_id));
+    return rows && rows.filter((d) => !d.stale && !seen.has(d.skill_id) && seen.add(d.skill_id)).map((d) => ({ ...d, name: d.name || d.skill_id })); // an older server sends no name
   }
   const drafts = () => deps.state.data.skillDrafts || [];
   // Where the change is shown and decided. from: the view its ← goes back to; skill: what is known of one the list has not loaded.
@@ -282,11 +286,12 @@ export function createSkillViews(deps) {
     if (deps.state.view !== "skills") deps.go("skills");
     openSkillPage({ ...improvePage(d.skill_id, 2, d.id), ...(from && { from }), ...(!known && { skill: { id: d.skill_id, name: d.name, source_path: d.source_path, status: "active" } }) });
   }
+  const KEPT = "승인하기 전에는 에이전트가 지금 버전을 계속 써요", READ = "에이전트의 스킬 폴더에 있는 스킬은 그 에이전트가 바뀐 파일을 이미 써요";
   // The row in 검토; null when nothing waits.
   function draftsTodo() {
     const list = drafts(), open = (d) => openDraft(d, "todo");
     if (!list.length) return null;
-    const title = list.length > 1 ? `스킬 새 버전 ${list.length}개 확인` : `스킬 새 버전 확인: ${list[0].name}`, sub = "승인하기 전에는 에이전트가 지금 버전을 계속 써요";
+    const title = list.length > 1 ? `스킬 새 버전 ${list.length}개 확인` : `스킬 새 버전 확인: ${list[0].name}`, sub = list.some((d) => inAgentFolder(d.source_path)) ? READ : KEPT;
     return { id: "drafts", n: list.length, icon: "puzzle-piece", label: "스킬 새 버전", title, sub, action: "검토하기", ...(list.length === 1 && { run: () => open(list[0]) }), preview: list.map((d) => d.name),
       detail: (body) => {
         const head = deps.el("div", "home-sum-head");
@@ -715,7 +720,7 @@ export function createSkillViews(deps) {
     const parts = [top];
     if (warning) parts.push(warning);
     const draft = sk.status !== "deprecated" && drafts().find((d) => d.skill_id === sk.id);
-    if (draft) parts.push(draftCard(deps.el("strong", "", "새 버전이 기다려요"), "승인하기 전에는 에이전트가 지금 버전을 계속 써요.", () => openDraft(draft)));
+    if (draft) parts.push(draftCard(deps.el("strong", "", "새 버전이 기다려요"), inAgentFolder(draft.source_path || sk.source_path) ? READ : KEPT, () => openDraft(draft)));
     if (sk.status === "deprecated") {
       const card = deps.el("div", "v4s-attn small");
       const t = deps.el("div", "v4s-attn-text"); t.append(deps.el("strong", "", "휴지통에 있어요"), deps.el("p", "", "에이전트가 읽지 않아요. 되돌리면 바로 다시 받아요."));
@@ -1195,8 +1200,12 @@ export function createSkillViews(deps) {
 
   // One availability call per skill: the owner's labels are replaced as a whole, so
   // read the current ones first and change only the staged agents.
-  // only: the one skill to apply (its detail); without it, all of them (the change bar).
+  // only: the one skill to apply (its detail); without it, all of them (the change bar). One run at a time: a second click
+  // would send a revision that the first one is about to change.
+  let applying = false;
   async function applyChanges(only = "") {
+    if (applying) return;
+    applying = true;
     const generation = deps.generation;
     const scope = deps.state.scope;
     const current = () => generation === deps.generation && scope === deps.state.scope;
@@ -1229,7 +1238,7 @@ export function createSkillViews(deps) {
     } catch (e) {
       if (current()) deps.notice(`적용하지 못했어요 (${globalThis.ArkismFailure.words(e)}). 남은 칸은 그대로 둘게요.`);
     } finally {
-      btn.disabled = false;
+      btn.disabled = applying = false;
       if (current()) {
         const skills = await deps.collectionPaging.read("skills", true).catch(() => deps.state.data.skills);
         if (current()) {

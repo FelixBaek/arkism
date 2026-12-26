@@ -9,10 +9,12 @@ export function createToolViews(deps) {
   // What only an unused agent holds (not installed here, or switched off in 설정 › 에이전트) is left out: nobody can act on it.
   function inUse(entries, agents) {
     const unused = new Set([...deps.agentsOff, ...(agents || []).filter((a) => a.found === false).map((a) => a.id)]);
-    const keep = (map) => Object.fromEntries(Object.entries(map || {}).filter(([k]) => !unused.has(k)));
-    return entries.filter((e) => !Object.keys(e.agents || {}).length || Object.keys(keep(e.agents)).length).map((e) => {
-      const about = [...unused].some((k) => e.note && e.note.startsWith(`${deps.agentName(k)} `));
-      return { ...e, ...(e.agents ? { agents: keep(e.agents) } : {}), ...(e.login ? { login: keep(e.login) } : {}), ...(about ? { note: "" } : {}) };
+    const keep = (map, on) => Object.fromEntries(Object.entries(map || {}).filter(([k]) => !unused.has(k) || on.includes(k)));
+    return entries.filter((e) => !Object.keys(e.agents || {}).length || Object.keys(keep(e.agents, [])).length).map((e) => {
+      const all = Object.keys(e.agents || {}).filter((k) => e.agents[k] === "on");
+      const on = all.every((k) => unused.has(k)) ? all : []; // else it would look off, and like one that can be removed
+      const about = [...unused].some((k) => !on.includes(k) && e.note && e.note.startsWith(`${deps.agentName(k)} `));
+      return { ...e, ...(e.agents ? { agents: keep(e.agents, on) } : {}), ...(e.login ? { login: keep(e.login, on) } : {}), ...(about ? { note: "" } : {}) };
     });
   }
 
@@ -22,6 +24,9 @@ export function createToolViews(deps) {
     const last = new Map((checks || []).map((c) => [c.name, c]));
     return servers.map((e) => { const check = last.get(e.name); return check ? { ...e, check, note: e.note || (check.ok ? "" : "연결 안 됨") } : e; });
   }
+
+  // Arkism's own server; the installer names it after its program for some agents.
+  const ours = (e) => ["arkism", "skill-router"].includes(e.name);
 
   // Why a server did not answer (the codes are in internal/host/skills/toolinfo.go).
   function checkWhy({ check, target }) {
@@ -353,7 +358,7 @@ export function createToolViews(deps) {
   function rowSwitch(e, kind) {
     const can = deps.shownAgents().map(([k]) => k).filter((k) => SWITCHABLE[kind].includes(k));
     const on = can.filter((k) => e.agents?.[k] === "on");
-    if (e.name === "arkism" || !can.length || !on.length && Object.values(e.agents || {}).includes("on")) return null;
+    if (ours(e) || !can.length || !on.length && Object.values(e.agents || {}).includes("on")) return null;
     const sw = deps.switchButton(!!on.length, e.name, async () => {
       sw.disabled = true;
       for (const k of on.length ? on : can) await switchTool(e, k, !on.length);
@@ -436,7 +441,7 @@ export function createToolViews(deps) {
     table.className = "cn-list";
     table.replaceChildren(...list.map((e) => {
       const [label, cls] = toolState(e);
-      const ic = deps.el("span", "cn-row-icon"); ic.append(deps.icon(plugin ? "puzzle-piece" : e.name === "arkism" ? "brain" : "plug"));
+      const ic = deps.el("span", "cn-row-icon"); ic.append(deps.icon(plugin ? "puzzle-piece" : ours(e) ? "brain" : "plug"));
       const tools = (e.tools || []).length;
       const users = toolUsers(e).length;
       const parts = [ic];
@@ -501,9 +506,10 @@ export function createToolViews(deps) {
 
   function toolSwitches(entry, kind) {
     const pendingFor = (agent) => requestsFor(entry).find((q) => q.status === "pending" && q.agent === agent);
-    const ag = cnSection(kind === "plugin" ? "켜 둔 에이전트" : "에이전트", `${deps.shownAgents().filter(([k]) => entry.agents[k] === "on").length} / ${deps.shownAgents().length}`);
+    const listed = deps.AGENTS.filter(([k]) => entry.agents[k] === "on" || deps.shownAgents().some(([x]) => x === k)); // one that is hidden, but has it on, too
+    const ag = cnSection(kind === "plugin" ? "켜 둔 에이전트" : "에이전트", `${listed.filter(([k]) => entry.agents[k] === "on").length} / ${listed.length}`);
     const grid = deps.el("div", "cn-chips");
-    for (const [k, n, logo] of deps.shownAgents()) {
+    for (const [k, n, logo] of listed) {
       const can = SWITCHABLE[kind].includes(k);
       const on = entry.agents[k] === "on";
       const waiting = pendingFor(k);
@@ -748,7 +754,7 @@ export function createToolViews(deps) {
       } catch (e) { deps.notice(`요청하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); }
     }));
     if (foot.childElementCount) parts.push(foot);
-    else if (kind === "mcp" && entry.name !== "arkism" && !requestsFor(entry).some((q) => q.kind === "mcp_remove" && q.status === "pending")) parts.push(removeServer(entry));
+    else if (kind === "mcp" && !ours(entry) && !requestsFor(entry).some((q) => q.kind === "mcp_remove" && q.status === "pending")) parts.push(removeServer(entry));
     d.append(...parts);
     body.append(d);
   }

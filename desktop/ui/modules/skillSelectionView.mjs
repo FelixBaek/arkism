@@ -1,5 +1,6 @@
 import { referenceMentions } from "./skillReferenceContext.mjs";
 import { repositoryDirectory } from "./skillReferencePaths.mjs";
+import { sha256 as sha } from "./sha256.mjs";
 export const omissionReason = { binary: "바이너리", too_large: "파일 크기", limit: "전체 용량", secret: "민감 정보" };
 const scopeKeys = ["workspace_id", "project_id", "user_id", "agent_id"];
 const encoder = new TextEncoder();
@@ -9,10 +10,6 @@ const fields = {
   requirements: { tools:"도구", apis:"API", permissions:"권한", secret_names:"비밀 이름", irreversible_actions:"되돌릴 수 없는 작업", environments:"환경", dependencies:"의존성", reads:"읽기", writes:"쓰기", external_transfer:"외부 전송" },
   resolution: { compatibility:"런타임 호환 정보" },
 };
-async function sha(text) {
-  const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(text));
-  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
-}
 function fail() { throw Error("invalid_selection_evidence"); }
 export function matchesScope(row, scope) {
   return row?.scope && scopeKeys.every(k => (row.scope[k] || "") === (scope[k] || "")) && !row.content_erased && !row.privacy_quarantined;
@@ -267,9 +264,9 @@ function verifiedFileCopy(el, path, evidence, live) {
     try {
       if (chosen.size === evidence.size) {
         const bytes = await chosen.arrayBuffer();
-        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+        const digest = await sha(bytes);
         if (!valid()) return;
-        if (Array.from(digest,b=>b.toString(16).padStart(2,"0")).join("") === evidence.sha256) {
+        if (digest === evidence.sha256) {
           const copy = new Blob([bytes]), save = el("button","btn small","검증된 사본 저장");
           save.type = "button";
           save.addEventListener("click", () => {

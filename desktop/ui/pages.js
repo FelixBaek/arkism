@@ -326,7 +326,7 @@ window.ArkismPages = (ctx) => {
       }
     };
     // Arkism's own MCP server on for this agent = its memory and skill tools are linked.
-    const arkismOn = (id) => servers.some((x) => x.name === "arkism" && x.agents?.[id] === "on");
+    const arkismOn = (id) => servers.some((x) => ["arkism", "skill-router"].includes(x.name) && x.agents?.[id] === "on");
     const mcpOn = (id) => servers.some((x) => x.agents?.[id] === "on");
     // The PC side's last hook or skill call for this agent (tools.pc_links) stands in for "its hooks are installed".
     const hook = (id) => pcStatus((tools?.pc_links || []).find((l) => l.agent === id));

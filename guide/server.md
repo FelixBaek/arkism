@@ -1521,7 +1521,7 @@ Schedule these too when you use the feature:
 | `memoryd --audit-expiry execute` | daily | removing old access records: the timer of step 5 in [Install by hand](#install-by-hand) |
 | `memory-principal --principal worker --renew-token-file …` | daily | replacing the worker token [before it ends](principal-tokens.md#one-command-for-a-token-file) |
 | `arkism expire-candidates --workspace-id … --project-id … --retention-days 14 --execute` | hourly | dropping candidates nobody reviewed; the token comes from `MEMORY_API_TOKEN`, else from the file `ARKISM_TOKEN_FILE` names |
-| `arkism sync-skills --execute --limit 5000` | 10 minutes | importing the skill folders of this server; a changed skill waits as a new version, and agents keep the old one until a person approves it in the app (it shows the change and what the automatic check found) or with `arkism skill-review approve` |
+| `arkism sync-skills --execute --limit 5000` | 10 minutes | importing the skill folders of this server; a changed skill waits as a new version, and agents that get their skills from Arkism keep the old one until a person approves it in the app (it shows the change and what the automatic check found) or with `arkism skill-review approve`. An agent whose own folder holds the skill (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`, `~/.hermes/skills`) reads the changed file right away, whatever is decided in the app |
 | `arkism skill-gitops push` and `arkism skill-gitops pull` | 10 minutes | keeping skills in a Git repository (`ARKISM_SKILLS_REPO`) |
 | `arkism capture outcomes` | daily | the [memory outcome spool](#memory-outcome-spool) |
 | `arkism codegraph index PATH` | after a change, or daily | keeping the [code graph](#code-graph) of a repository current |

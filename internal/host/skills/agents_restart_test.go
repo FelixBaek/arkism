@@ -237,6 +237,68 @@ func TestSwitchOnPutsBackWhatARestartKept(t *testing.T) {
 	}
 }
 
+// The ordinary switch in Codex: off goes through Codex's own program, and on gives back everything the entry had. Its
+// list of servers says nothing of the time limit, and its program cannot add a server with headers.
+func TestCodexOffAndOnKeepsTheWholeEntry(t *testing.T) {
+	const entry = "[mcp_servers.docs]\nurl = \"https://docs.example/mcp\"\nbearer_token_env_var = \"DOCS_TOKEN\"\nstartup_timeout_sec = 40\nhttp_headers = { X-Team = \"a\" }\n"
+	home := mcpHome(t, map[string]any{})
+	p := filepath.Join(home, ".codex/config.toml")
+	write(t, p, codexConfig+"\n"+entry)
+	codexServers = func() map[string]any {
+		_, _, defs, err := codexFile.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := map[string]any{}
+		for name, d := range defs {
+			live[name] = d.canon
+		}
+		return live
+	}
+	agentRun = func(_ time.Duration, args ...string) (string, error) {
+		if args[2] != "remove" {
+			t.Fatal("not the way back", args)
+		}
+		out, err := codexFile.remove(mcpRead(t, p), args[3])
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, p, out)
+		return "", nil
+	}
+	for _, name := range []string{"docs", "wake"} {
+		for _, on := range []bool{false, true} {
+			if err := mcpSwitch("codex", name, on, loadStash()); err != nil {
+				t.Fatal(name, on, err)
+			}
+			if has := codexServers()[name] != nil; has != on {
+				t.Fatal(name, on, mcpRead(t, p))
+			}
+		}
+	}
+	if got := strings.TrimRight(mcpRead(t, p), "\n") + "\n"; got != strings.Replace(codexConfig, "\n[mcp_servers.wake]", "\n"+entry+"\n[mcp_servers.wake]", 1) {
+		t.Fatalf("%q", got)
+	}
+}
+
+// What was kept without the text of the entry, for example before an update, still knows the variable of the sign-in.
+func TestCodexOnKeepsTheSignInVariableNextToHeaders(t *testing.T) {
+	home := mcpHome(t, map[string]any{})
+	p := filepath.Join(home, ".codex/config.toml")
+	write(t, p, codexConfig)
+	if err := saveStash(map[string]any{"codex": map[string]any{"docs": map[string]any{"type": "http", "url": "https://docs.example/mcp",
+		"bearer_token_env_var": "DOCS_TOKEN", "headers": map[string]any{"X-Team": "a"}, "_enabled": true}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mcpSwitch("codex", "docs", true, loadStash()); err != nil {
+		t.Fatal(err)
+	}
+	want := "[mcp_servers.docs]\nurl = \"https://docs.example/mcp\"\nbearer_token_env_var = \"DOCS_TOKEN\"\nhttp_headers = { X-Team = \"a\" }\n"
+	if got := mcpRead(t, p); got != codexConfig+"\n"+want {
+		t.Fatalf("%q", got)
+	}
+}
+
 // An agent whose settings cannot be read looks as if it had no server at all. What is kept for this one may then be
 // all there is of it, so it is not thrown away.
 func TestRemoveKeepsTheSettingsWhenAnAgentCannotBeRead(t *testing.T) {
