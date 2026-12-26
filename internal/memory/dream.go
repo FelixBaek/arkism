@@ -730,10 +730,25 @@ func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
 	if j.action != "skip" && j.action != "contradiction" && j.confidence < minConfidence {
 		j.action, j.reason = "skip", "low_confidence"
 	}
-	// What reads like an order to an AI waits for a person, whoever is said to have stated it: the capture sets the basis, not proof.
-	if j.action != "skip" && j.action != "reject" && slices.Contains(c.Tags, "review:instruction_like") {
-		j.action, j.reason = "skip", "needs_person"
+	return leftForPerson(c, j)
+}
+
+// leftForPerson takes back a judgement that is not automation's to make.
+func leftForPerson(c Record, j candidateJudgement) candidateJudgement {
+	switch j.action {
+	case "skip":
+		return j
+	case "reject":
+		if ruleOf(c) == "" || !orderedByUser(c) { // a rule the user ordered is not dropped behind their back
+			return j
+		}
+	default:
+		// What reads like an order to an AI waits for a person, whoever is said to have stated it: the capture sets the basis, not proof.
+		if !slices.Contains(c.Tags, "review:instruction_like") {
+			return j
+		}
 	}
+	j.action, j.reason = "skip", "needs_person"
 	return j
 }
 

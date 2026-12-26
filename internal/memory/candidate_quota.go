@@ -28,15 +28,10 @@ func aiWritten(role string, in CreateInput) bool {
 // remembered may use as much again: a day in which the AI noticed a lot must not refuse the user's own
 // words, and an agent that calls everything an order is still stopped.
 func candidateLimit(limit int, r Record) int {
-	if orderedClaim(r) {
+	if orderedByUser(r) {
 		return min(2*limit, 100000)
 	}
 	return limit
-}
-
-// orderedClaim: the candidate is what the user ordered to be remembered (userOrder), read from its tags.
-func orderedClaim(r Record) bool {
-	return slices.Contains(r.Tags, "event:explicit_remember") && claimBasis(r) == "explicit_user"
 }
 
 func reserveCandidate(ctx context.Context, tx Tx, scope Scope, accepted time.Time, limit int) error {

@@ -51,7 +51,7 @@ func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in Memo
 	}
 	var out Record
 	revived := false
-	e = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+	e = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
 		out = Record{}
 		r, e := tx.Get(ctx, "memories", in.Scope, id)
 		if e != nil {
@@ -114,6 +114,8 @@ func replaceMemoryExpiry(ctx context.Context, tx Tx, r Record, prev int64, reviv
 	if err := checkRelations(ctx, tx, r); err != nil {
 		return err
 	}
-	_, err := writeTransition(ctx, tx, colMemories, r, prev, nil, nil, actor)
-	return err
+	if _, err := writeTransition(ctx, tx, colMemories, r, prev, nil, nil, actor); err != nil {
+		return err
+	}
+	return reinstateRule(ctx, tx, r, actor)
 }

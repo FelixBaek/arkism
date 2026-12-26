@@ -82,15 +82,22 @@ func TestDreamUndoDropsSupersedeLinks(t *testing.T) {
 	})
 }
 
-func approvedRule(t *testing.T, f *fixture, event, text string) Record {
+// ruleCapture is a rule the user stated, noticed (turn_completed) or ordered (explicit_remember).
+func ruleCapture(t *testing.T, f *fixture, eventType, event, text string) CaptureItem {
 	t.Helper()
 	at := time.Now().UTC().Add(-time.Minute)
-	out, err := f.svc.Capture(testCtx, f.human, CaptureInput{Scope: scopeA, Event: CaptureEvent{ID: event, Type: "explicit_remember", OriginProduct: "claude", SessionID: "s1", OccurredAt: &at}, Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"},
+	out, err := f.svc.Capture(testCtx, f.human, CaptureInput{Scope: scopeA, Event: CaptureEvent{ID: event, Type: eventType, OriginProduct: "claude", SessionID: "s1", OccurredAt: &at}, Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"},
 		Claims: []CaptureClaim{{Subject: "규칙", Text: text, Kind: "procedural", Basis: "explicit_user", Reason: "said so", Rule: "always"}}})
 	if err != nil || out.Items[0].CandidateID == "" {
 		t.Fatal(out, err)
 	}
-	c, err := f.svc.Repo.Get(testCtx, "memory_candidates", scopeA, out.Items[0].CandidateID)
+	return out.Items[0]
+}
+
+// approvedRule is a rule that waited and a person approved.
+func approvedRule(t *testing.T, f *fixture, event, text string) Record {
+	t.Helper()
+	c, err := f.svc.Repo.Get(testCtx, "memory_candidates", scopeA, ruleCapture(t, f, "turn_completed", event, text).CandidateID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +106,16 @@ func approvedRule(t *testing.T, f *fixture, event, text string) Record {
 		t.Fatal(err)
 	}
 	return m
+}
+
+// orderedRule is a rule the user ordered, in force without a review.
+func orderedRule(t *testing.T, f *fixture, event, text string) Record {
+	t.Helper()
+	item := ruleCapture(t, f, "explicit_remember", event, text)
+	if item.Status != "accepted" || item.MemoryID == "" {
+		t.Fatalf("%+v", item)
+	}
+	return f.get(f.human, colMemories, scopeA, item.MemoryID)
 }
 
 func enforcedRules(t *testing.T, f *fixture) []string {
@@ -116,13 +133,16 @@ func enforcedRules(t *testing.T, f *fixture) []string {
 }
 
 func TestRestoredRuleIsEnforcedAgain(t *testing.T) {
-	for name, pg := range map[string]bool{"fake": false, "postgres": true} {
+	for name, c := range map[string]struct {
+		pg   bool
+		rule func(*testing.T, *fixture, string, string) Record
+	}{"fake": {false, approvedRule}, "postgres": {true, approvedRule}, "ordered": {false, orderedRule}, "ordered, postgres": {true, orderedRule}} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
-			if pg {
+			if c.pg {
 				f.svc.Repo = isolatedPostgres(t)
 			}
-			first := approvedRule(t, f, "ev-1", "항상 커밋 전에 린트를 돌린다")
+			first := c.rule(t, f, "ev-1", "항상 커밋 전에 린트를 돌린다")
 			first = f.transition(f.human, colMemories, first.ID, ChangeInput{Scope: scopeA, ExpectedRevision: first.Revision, Status: "rejected"})
 			approvedRule(t, f, "ev-2", "항상 테스트를 먼저 쓴다") // retires the removed rule's directive
 			if _, err := f.svc.RestoreMemory(testCtx, f.human, first.ID, MemoryRestoreInput{Scope: scopeA, ExpectedRevision: first.Revision}); err != nil {
@@ -137,6 +157,39 @@ func TestRestoredRuleIsEnforcedAgain(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The same for a rule whose end date passed: a later date brings the memory back, and its rule with it.
+func TestLaterEndDateEnforcesTheRuleAgain(t *testing.T) {
+	eachRuleStore(t, func(t *testing.T, f *fixture) {
+		first := approvedRule(t, f, "ev-1", "항상 커밋 전에 린트를 돌린다")
+		at := time.Now().UTC().Add(400 * time.Millisecond)
+		first, err := f.svc.SetMemoryExpiry(testCtx, f.human, first.ID, MemoryExpiryInput{Scope: scopeA, ExpectedRevision: first.Revision, ExpiresAt: &at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Until(at) + 50*time.Millisecond)
+		approvedRule(t, f, "ev-2", "항상 테스트를 먼저 쓴다") // retires the expired rule's directive
+		if got := enforcedRules(t, f); len(got) != 1 {
+			t.Fatalf("enforced rules = %v", got)
+		}
+		later := time.Now().UTC().Add(time.Hour)
+		if _, err = f.svc.SetMemoryExpiry(testCtx, f.human, first.ID, MemoryExpiryInput{Scope: scopeA, ExpectedRevision: first.Revision, ExpiresAt: &later}); err != nil {
+			t.Fatal(err)
+		}
+		if got := enforcedRules(t, f); len(got) != 2 {
+			t.Fatalf("enforced rules = %v", got)
+		}
+	})
+}
+
+func eachRuleStore(t *testing.T, check func(*testing.T, *fixture)) {
+	t.Run("fake", func(t *testing.T) { check(t, newFixture(t)) })
+	t.Run("postgres", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Repo = isolatedPostgres(t)
+		check(t, f)
+	})
 }
 
 // A rule a person turned off stays off when its memory is removed and brought back.
@@ -163,12 +216,7 @@ func TestRestoreKeepsARuleThePersonTurnedOff(t *testing.T) {
 // A rule a person deleted stays deleted when its memory is removed and brought back, and the note
 // that keeps it so carries none of its text.
 func TestRestoreKeepsARuleThePersonDeleted(t *testing.T) {
-	t.Run("fake", func(t *testing.T) { checkRestoreKeepsDeletedRule(t, newFixture(t)) })
-	t.Run("postgres", func(t *testing.T) {
-		f := newFixture(t)
-		f.svc.Repo = isolatedPostgres(t)
-		checkRestoreKeepsDeletedRule(t, f)
-	})
+	eachRuleStore(t, checkRestoreKeepsDeletedRule)
 }
 
 func checkRestoreKeepsDeletedRule(t *testing.T, f *fixture) {

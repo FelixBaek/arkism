@@ -123,7 +123,12 @@ func ruleDirective(ctx context.Context, tx Tx, memory Record, d Decision) error 
 	if rule == "" || d.Role != roleHuman && !automated {
 		return nil
 	}
-	scope := projectScope(memory.Scope)
+	return adoptDirective(ctx, tx, memory, d)
+}
+
+// adoptDirective stores the active directive of a memory that carries a rule, linked to that memory.
+func adoptDirective(ctx context.Context, tx Tx, memory Record, d Decision) error {
+	rule, scope := ruleOf(memory), projectScope(memory.Scope)
 	if e := checkDirectiveCapacity(ctx, tx, scope, d.PrincipalID, ""); e != nil {
 		return e
 	}
@@ -142,12 +147,50 @@ func ruleDirective(ctx context.Context, tx Tx, memory Record, d Decision) error 
 	}
 	now := time.Now().UTC()
 	dir := Record{ID: ID(), Scope: scope, Kind: directiveKind, Status: "active", Revision: 1, Text: strings.TrimSpace(in.Rule), Tags: []string{},
-		Directive: &Directive{Title: in.Title, Priority: in.Priority, AppliesTo: in.AppliesTo, SourceScope: &memory.Scope, SourceRule: ruleOf(memory)}, Proposal: &Ref{Collection: colMemories, ID: memory.ID, Revision: memory.Revision},
+		Directive: &Directive{Title: in.Title, Priority: in.Priority, AppliesTo: in.AppliesTo, SourceScope: &memory.Scope, SourceRule: rule}, Proposal: &Ref{Collection: colMemories, ID: memory.ID, Revision: memory.Revision},
 		CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
 	if err := tx.Insert(ctx, colDirectives, dir); err != nil {
 		return err
 	}
 	return audit(ctx, tx, scope, d.PrincipalID, "create:directive", dir.ID)
+}
+
+// memoryRules are the directives of one memory.
+type memoryRules struct {
+	inForce bool    // an active one
+	kept    bool    // one that needs no change: active, or a person's to turn on
+	retired *Record // the one that retired with the memory
+}
+
+func rulesOfMemory(ctx context.Context, tx Tx, memory Record) (memoryRules, error) {
+	var out memoryRules
+	lister, scope := listerOf(ctx, tx), projectScope(memory.Scope)
+	if lister == nil {
+		return out, ErrUnavailable
+	}
+	for _, status := range []string{statusActive, "inactive"} {
+		if e := walkStatusRows(ctx, lister, scope, colDirectives, status, func(r Record) error {
+			if r.Directive == nil || r.Proposal == nil || r.Proposal.Collection != colMemories || r.Proposal.ID != memory.ID {
+				return nil
+			}
+			own := r.Directive.Independent
+			if !own && (r.Directive.SourceScope == nil || directiveSourceDrifted(memory, r)) {
+				return nil
+			}
+			switch {
+			case status == statusActive:
+				out.inForce, out.kept = true, true
+			case own:
+				out.kept = true
+			default:
+				out.retired = &r
+			}
+			return nil
+		}); e != nil {
+			return out, e
+		}
+	}
+	return out, nil
 }
 
 // reinstateRule enforces the rule of a memory a person brought back. The directive that retired with
@@ -157,34 +200,11 @@ func reinstateRule(ctx context.Context, tx Tx, memory Record, d Decision) error 
 	if ruleOf(memory) == "" {
 		return nil
 	}
-	lister, scope := listerOf(ctx, tx), projectScope(memory.Scope)
-	if lister == nil {
-		return ErrUnavailable
+	rules, e := rulesOfMemory(ctx, tx, memory)
+	if e != nil || rules.kept {
+		return e
 	}
-	var retired *Record
-	kept := false
-	for _, status := range []string{statusActive, "inactive"} {
-		if e := walkStatusRows(ctx, lister, scope, colDirectives, status, func(r Record) error {
-			if r.Directive == nil || r.Proposal == nil || r.Proposal.Collection != colMemories || r.Proposal.ID != memory.ID {
-				return nil
-			}
-			switch {
-			case r.Directive.Independent:
-				kept = true
-			case r.Directive.SourceScope == nil || directiveSourceDrifted(memory, r):
-			case status == statusActive:
-				kept = true
-			default:
-				retired = &r
-			}
-			return nil
-		}); e != nil {
-			return e
-		}
-	}
-	if kept {
-		return nil
-	}
+	scope, retired := projectScope(memory.Scope), rules.retired
 	if retired == nil {
 		if _, e := tx.Get(ctx, colJobs, scope, deletedRuleID(scope, memory.ID)); !errors.Is(e, ErrNotFound) {
 			return e

@@ -87,7 +87,7 @@ names ignore case. The desktop app shows the label on each memory and candidate 
 under 자세히 in the memory list.
 
 Memories and candidates written before this label existed are filled once when the database is set up (`--init-db`), in
-bounded batches (up to 30 seconds a run; a very large store finishes on the next `--init-db`): `pipeline_version` `claude-code-hook-v1` becomes `claude_code`/`hook`, `created_by`
+bounded batches (up to 30 seconds a run; a very large store finishes on the next `--init-db`): `pipeline_version` `claude-code-hook-v1` (or `-hook-v2`) becomes `claude_code`/`hook`, `created_by`
 `app:<id>` becomes `api_key` with the key's name, the PC capture service becomes `hook` on `pc`, and
 the capture event's product names the agent. Anything else stays unlabelled (`[]`), and no memory
 text changes.

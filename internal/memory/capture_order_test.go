@@ -49,6 +49,36 @@ func TestOrderToRememberIsSavedAtOnce(t *testing.T) {
 	}
 }
 
+// A hook up to 0.1.48 gives a whole batch the event of an order when one message holds the word ("이제
+// 기억해?"), so nothing it sends is an order: not a health detail, not a passing rule, and not the quota.
+func TestOldHooksGiveNoOrders(t *testing.T) {
+	f := newFixture(t)
+	f.instantService()
+	f.svc.CandidateDailyLimit = 2
+	personal, rule := explicit("나는 땅콩 알레르기가 있다"), explicit("커밋 메시지는 항상 한국어로 쓴다")
+	rule.Rule = "always"
+	in := orderInput("old hook", personal, rule, explicit("회의는 화요일 10시다"))
+	in.Generator = &Generator{Model: "m", PromptVersion: "capture-extract-v7", PipelineVersion: "claude-code-hook-v1"}
+	items := f.capture(f.agent, in)
+	for _, item := range items[:2] {
+		if item.Status != "candidate" || item.Reason != "review_required" {
+			t.Errorf("saved without an order: %+v", item)
+		}
+	}
+	if items[2].Reason != ErrCandidateQuota.Error() {
+		t.Errorf("an ordinary claim used the room kept for orders: %+v", items[2])
+	}
+	if len(activeMemories(f, scopeA)) != 0 || f.countStatus(colDirectives, statusActive) != 0 {
+		t.Fatal("something is in use")
+	}
+	in.Event.ID, in.Generator.PipelineVersion = "new hook", "claude-code-hook-v2"
+	for i, item := range f.capture(f.agent, in) {
+		if item.Status != "accepted" {
+			t.Errorf("claim %d: an order of a hook that knows one was left waiting: %+v", i, item)
+		}
+	}
+}
+
 func TestOrderToRememberStillWaits(t *testing.T) {
 	oneTime := explicit("이번 한 번만 main에 바로 푸시해도 된다")
 	inferred := explicit("사용자는 탭을 좋아하는 것 같다")
