@@ -6,8 +6,8 @@ package memory
 //   - 대화 보기 reuses the archive message reader (SearchSessionArchiveMessages):
 //     user/assistant text only, tool and system records never leave the server,
 //     secret-bearing messages are skipped and <private> spans are masked.
-//   - 지우기 removes the usage row through the generic Delete and turns every
-//     archive header of the session into an erased tombstone: chunk ciphertext
+//   - 지우기 removes the usage row, when there is one, through the generic Delete and turns
+//     every archive header of the session into an erased tombstone: chunk ciphertext
 //     is deleted, the projection is cleared and later collector commits of the
 //     same file are ignored. Memories and sources that cite the archive keep
 //     their text; their archive refs no longer resolve (state expired), exactly
@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -144,11 +145,15 @@ type SessionExportOutput struct {
 	Authority   string `json:"authority"`
 }
 
+// SessionDeleteInput names sessions by their rows in the session list, by one of their archives
+// (MemoryConversation.ArchiveID), or both: a conversation a memory came from need not be in that list.
 type SessionDeleteInput struct {
-	Scope Scope    `json:"scope"`
-	IDs   []string `json:"ids"`
+	Scope      Scope    `json:"scope"`
+	IDs        []string `json:"ids,omitempty"`
+	ArchiveIDs []string `json:"archive_ids,omitempty"`
 }
 
+// SessionDeleteOutput tells which of the given ids named a session that is now deleted, and which none.
 type SessionDeleteOutput struct {
 	Deleted  []string `json:"deleted"`
 	Missing  []string `json:"missing"`
@@ -197,22 +202,31 @@ func (s *Service) usageSessionRecord(ctx context.Context, token string, scope Sc
 // sessionArchivesForSession is the optional repository query for one
 // session's archive headers (device + origin + session id), any state.
 type sessionArchivesForSession interface {
-	SessionArchivesForSession(ctx context.Context, scope Scope, device, origin, sessionID string, limit int) ([]Record, error)
+	SessionArchivesForSession(ctx context.Context, scope Scope, device, origin, sessionID, after string, limit int) ([]Record, error)
 }
 
-func (p *Postgres) SessionArchivesForSession(ctx context.Context, scope Scope, device, origin, sessionID string, limit int) ([]Record, error) {
+func (p *Postgres) SessionArchivesForSession(ctx context.Context, scope Scope, device, origin, sessionID, after string, limit int) ([]Record, error) {
 	if checkScope(scope) != nil || limit < 1 || limit > sessionArchiveMaxLimit {
 		return nil, ErrInvalid
 	}
-	w := `doc->'session_archive'->>'session_id'=$6 AND doc->'session_archive'->>'device'=$7 AND doc->'session_archive'->>'origin'=$8`
-	return p.selectRecords(ctx, colSessionArchives, scope, w, []any{sessionID, device, origin}, "id ASC", limit)
+	w := `doc->'session_archive'->>'session_id'=$6 AND doc->'session_archive'->>'device'=$7 AND doc->'session_archive'->>'origin'=$8 AND id>$9`
+	return p.selectRecords(ctx, colSessionArchives, scope, w, []any{sessionID, device, origin, after}, "id ASC", limit)
 }
 
+// sessionArchiveHeaders are all archives of one session, its own logs first and then those of its helpers,
+// each oldest first.
 func (s *Service) sessionArchiveHeaders(ctx context.Context, scope Scope, u *UsageSession) ([]Record, error) {
 	var rows []Record
 	var err error
 	if q, ok := s.Repo.(sessionArchivesForSession); ok {
-		rows, err = q.SessionArchivesForSession(ctx, scope, u.Device, u.Agent, u.SessionID, sessionArchiveMaxLimit)
+		for after := ""; ; { // a session with many helpers has more than one page
+			page, e := q.SessionArchivesForSession(ctx, scope, u.Device, u.Agent, u.SessionID, after, sessionArchiveMaxLimit)
+			rows, err = append(rows, page...), e
+			if e != nil || len(page) < sessionArchiveMaxLimit {
+				break
+			}
+			after = page[len(page)-1].ID
+		}
 	} else {
 		rows, err = s.Repo.ListRecords(ctx, scope, colSessionArchives, 1<<20)
 	}
@@ -230,6 +244,9 @@ func (s *Service) sessionArchiveHeaders(ctx context.Context, scope Scope, u *Usa
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
+		if x, y := out[i].SessionArchive.Helper, out[j].SessionArchive.Helper; x != y {
+			return y
+		}
 		a, b := out[i].SessionArchive.ObservedAt, out[j].SessionArchive.ObservedAt
 		return a.Before(b) || a.Equal(b) && out[i].ID < out[j].ID
 	})
@@ -643,90 +660,163 @@ func sessionsMarkdown(sessions []sessionExportSession) string {
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// sessionDeletion is one session to delete: its archives and, where a server counts usage, its row.
+type sessionDeletion struct {
+	scope   Scope
+	id      string // usageSessionID, with a row or without one
+	key     string // usageSessionKey: the same after the space is renamed, unlike id
+	row     *Record
+	headers []Record
+}
+
+func (in SessionDeleteInput) valid() bool {
+	return validScope(in.Scope) && len(in.IDs)+len(in.ArchiveIDs) > 0 && len(in.IDs)+len(in.ArchiveIDs) <= sessionManageMaxIDs &&
+		(len(in.IDs) == 0 || validSessionIDs(in.IDs, sessionManageMaxIDs)) && (len(in.ArchiveIDs) == 0 || validSessionIDs(in.ArchiveIDs, sessionManageMaxIDs))
+}
+
 // DeleteSessions is 지우기: usage rows go through the generic Delete; their
 // archives become erased tombstones in one transaction with a deletion receipt.
 func (s *Service) DeleteSessions(ctx context.Context, token string, in SessionDeleteInput) (SessionDeleteOutput, error) {
 	if s.Repo == nil {
 		return SessionDeleteOutput{}, ErrUnavailable
 	}
-	if !validScope(in.Scope) || !validSessionIDs(in.IDs, sessionManageMaxIDs) {
+	if !in.valid() {
 		return SessionDeleteOutput{}, ErrInvalid
 	}
-	type target struct {
-		row     Record
-		headers []Record
-	}
 	out := SessionDeleteOutput{Deleted: []string{}, Missing: []string{}}
-	targets := []target{}
+	targets := []sessionDeletion{}
+	named := []string{}
 	var actor Decision
-	// Every permission is checked before anything is removed.
-	for _, id := range in.IDs {
-		d, err := s.authorize(ctx, token, "delete:"+colUsageSessions, in.Scope, id, "")
-		if err != nil {
-			return SessionDeleteOutput{}, err
-		}
-		if d.Role != "human" || actor.PrincipalID != "" && (d.PrincipalID != actor.PrincipalID || d.Role != actor.Role) {
-			return SessionDeleteOutput{}, ErrDenied
+	may := func(scope Scope, id string) error {
+		d, err := s.authorize(ctx, token, "delete:"+colUsageSessions, scope, id, "")
+		if err == nil && (d.Role != "human" || actor.PrincipalID != "" && (d.PrincipalID != actor.PrincipalID || d.Role != actor.Role)) {
+			err = ErrDenied
 		}
 		actor = d
-		row, err := s.Repo.Get(ctx, colUsageSessions, in.Scope, id)
-		if errors.Is(err, ErrNotFound) || err == nil && row.UsageSession == nil {
+		return err
+	}
+	// Every permission is checked before anything is removed.
+	for i, id := range slices.Concat(in.IDs, in.ArchiveIDs) {
+		if err := may(in.Scope, id); err != nil {
+			return SessionDeleteOutput{}, err
+		}
+		find := s.listedSession
+		if i >= len(in.IDs) {
+			find = s.archivedSession
+		}
+		t, err := find(ctx, in.Scope, id)
+		if errors.Is(err, ErrNotFound) {
 			out.Missing = append(out.Missing, id)
 			continue
 		}
 		if err != nil {
 			return SessionDeleteOutput{}, err
 		}
-		headers, err := s.sessionArchiveHeaders(ctx, in.Scope, row.UsageSession)
-		if err != nil {
+		if t.id != id {
+			if err := may(t.scope, t.id); err != nil {
+				return SessionDeleteOutput{}, err
+			}
+		}
+		if err := s.authorizeSessionArchiveDeletes(ctx, token, t.scope, t.headers, actor); err != nil {
 			return SessionDeleteOutput{}, err
 		}
-		if err := s.authorizeSessionArchiveDeletes(ctx, token, in.Scope, headers, actor); err != nil {
-			return SessionDeleteOutput{}, err
-		}
-		targets = append(targets, target{row, headers})
+		targets, named = append(targets, t), append(named, id)
 	}
-	for _, t := range targets {
-		erased := 0
-		err := s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
-			erased = 0
-			now := s.sessionArchiveNow()
-			for _, h := range t.headers {
-				n, err := eraseSessionArchive(ctx, tx, in.Scope, h.ID, now)
-				if err != nil {
-					return err
-				}
-				if n {
-					erased++
-					if err := audit(ctx, tx, in.Scope, actor.PrincipalID, "delete:"+colSessionArchives, h.ID); err != nil {
-						return err
-					}
-				}
-			}
-			key := usageSessionKey(*t.row.UsageSession) // the same after the space is renamed, unlike the row's id
-			receipt := usageSessionDeletionID(in.Scope, key)
-			if _, err := tx.Get(ctx, colJobs, in.Scope, receipt); err == nil {
-				return nil
-			} else if !errors.Is(err, ErrNotFound) {
-				return err
-			}
-			return tx.Insert(ctx, colJobs, Record{
-				ID: receipt, Scope: in.Scope, Kind: kindUsageSessionDeletion, Status: JobStatusDone, Revision: 1,
-				CreatedAt: now, UpdatedAt: now, CreatedBy: actor.PrincipalID, CreatedByType: actor.Role,
-				Target: &Ref{Collection: colUsageSessions, ID: key, Revision: t.row.Revision},
-			})
-		})
+	for i, t := range targets {
+		erased, err := s.deleteSession(ctx, token, actor, t)
+		out.Archives += erased
 		if err != nil {
 			return out, err
 		}
-		out.Archives += erased
-		// The index row goes through the generic deletion path (delete:usage_sessions, audit).
-		if err := s.Delete(ctx, token, colUsageSessions, t.row.ID, ChangeInput{Scope: in.Scope, ExpectedRevision: t.row.Revision}); err != nil && !errors.Is(err, ErrNotFound) {
-			return out, err
-		}
-		out.Deleted = append(out.Deleted, t.row.ID)
+		out.Deleted = append(out.Deleted, named[i])
 	}
 	return out, nil
+}
+
+// listedSession finds a session by its row; the answer names its scope and id also when there is none.
+func (s *Service) listedSession(ctx context.Context, scope Scope, id string) (sessionDeletion, error) {
+	t := sessionDeletion{scope: scope, id: id}
+	row, err := s.Repo.Get(ctx, colUsageSessions, scope, id)
+	if err == nil && row.UsageSession == nil {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return t, err
+	}
+	t.row, t.key = &row, usageSessionKey(*row.UsageSession)
+	t.headers, err = s.sessionArchiveHeaders(ctx, scope, row.UsageSession)
+	return t, err
+}
+
+// archivedSession finds the session of one archive, whether or not the session list has it.
+func (s *Service) archivedSession(ctx context.Context, scope Scope, id string) (sessionDeletion, error) {
+	for _, agent := range agentScopes(scope) { // where the reader of a memory's conversation looks (transcriptHeaders)
+		at := scope
+		at.AgentID = agent
+		h, err := s.Repo.Get(ctx, colSessionArchives, at, id)
+		if errors.Is(err, ErrNotFound) || err == nil && (!isSessionArchiveHeader(h) || h.PrivacyQuarantined) {
+			continue
+		}
+		if err != nil {
+			return sessionDeletion{}, err
+		}
+		u := UsageSession{Device: h.SessionArchive.Device, Agent: h.SessionArchive.Origin, SessionID: h.SessionArchive.SessionID}
+		if row, err := s.usageSessionRow(ctx, at, u); err == nil {
+			return s.listedSession(ctx, at, row.ID)
+		}
+		t, err := s.listedSession(ctx, at, usageSessionID(at, u))
+		if errors.Is(err, ErrNotFound) {
+			t.key = usageSessionKey(u)
+			t.headers, err = s.sessionArchiveHeaders(ctx, at, &u)
+		}
+		return t, err
+	}
+	return sessionDeletion{}, ErrNotFound
+}
+
+// deleteSession erases one session's archives, leaves the receipt that keeps it from coming back, and
+// removes its row. It returns how many archives it erased.
+func (s *Service) deleteSession(ctx context.Context, token string, actor Decision, t sessionDeletion) (int, error) {
+	erased := 0
+	err := s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
+		erased = 0
+		now := s.sessionArchiveNow()
+		for _, h := range t.headers {
+			n, err := eraseSessionArchive(ctx, tx, t.scope, h.ID, now)
+			if err != nil {
+				return err
+			}
+			if n {
+				erased++
+				if err := audit(ctx, tx, t.scope, actor.PrincipalID, "delete:"+colSessionArchives, h.ID); err != nil {
+					return err
+				}
+			}
+		}
+		receipt := usageSessionDeletionID(t.scope, t.key)
+		if _, err := tx.Get(ctx, colJobs, t.scope, receipt); err == nil {
+			return nil
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		target := &Ref{Collection: colUsageSessions, ID: t.key, Revision: 1} // the row it would have
+		if t.row != nil {
+			target.Revision = t.row.Revision
+		}
+		return tx.Insert(ctx, colJobs, Record{
+			ID: receipt, Scope: t.scope, Kind: kindUsageSessionDeletion, Status: JobStatusDone, Revision: 1,
+			CreatedAt: now, UpdatedAt: now, CreatedBy: actor.PrincipalID, CreatedByType: actor.Role, Target: target,
+		})
+	})
+	if err != nil || t.row == nil {
+		return erased, err
+	}
+	// The index row goes through the generic deletion path (delete:usage_sessions, audit).
+	err = s.Delete(ctx, token, colUsageSessions, t.row.ID, ChangeInput{Scope: t.scope, ExpectedRevision: t.row.Revision})
+	if errors.Is(err, ErrNotFound) {
+		err = nil
+	}
+	return erased, err
 }
 
 func (s *Service) authorizeSessionArchiveDeletes(ctx context.Context, token string, scope Scope, headers []Record, actor Decision) error {

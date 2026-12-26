@@ -11,8 +11,10 @@ import (
 
 // Keeping the conversation of a memory (contract):
 //
-//   - While an active memory cites a conversation, its text is not expired. A memory cites it through a
-//     source that names one of its messages or its session, or through its own session: tag.
+//   - While an active memory cites a conversation, its text is not expired. What a memory cites is what it is
+//     shown with (allConversationDrafts): the archives whose messages its sources name, else the session they
+//     name, else its own session: tag. A session stands for its own log: one of a helper the agent started
+//     runs out in the normal period.
 //   - Nothing is marked when a memory is saved. When a text comes due (archiveKeepRenew before its time) one
 //     lookup over the space tells which of the due ones are cited; those get archiveKeepLease more and
 //     KeptAt. The worker does it hourly and the expiry job before it deletes, so either alone is enough.
@@ -21,7 +23,7 @@ import (
 //   - The owner's switch (SessionArchiveSettings.KeepForMemories, on unless turned off) covers a workspace
 //     and project. Deleting a session, erasing content and a privacy quarantine never ask about memories.
 //   - A text that expired before may come back from the agent's own log (LostSessionArchives): only the
-//     header it had, only while a memory cites it, never one a person deleted.
+//     header and the very bytes it had, only while a memory cites it, never one a person deleted.
 
 const (
 	archiveKeepLease = 3 * 24 * time.Hour
@@ -33,58 +35,88 @@ const (
 	sessionArchiveDevicesMax = 8
 )
 
-// archiveCitations are the archive ids and session keys (sessionKey) of one space that an active memory cites.
-type archiveCitations struct{ archives, sessions map[string]bool }
+// archiveCitations is what the active memories of one space cite: archives by id, sessions by sessionKey with
+// the agents they are cited for, and the sessions whose own log is known (SessionArchiveData.described).
+type archiveCitations struct {
+	archives map[string]bool
+	sessions map[string][]string
+	own      map[string]bool
+}
 
 func (c archiveCitations) has(h Record) bool {
-	return c.archives[h.ID] || c.sessions[sessionKey(h.SessionArchive.SessionID)]
+	a := h.SessionArchive
+	key := sessionKey(a.SessionID)
+	return c.archives[h.ID] || !a.Helper && (a.described() || !c.own[key+"\x00"+a.Origin]) &&
+		slices.ContainsFunc(c.sessions[key], func(agent string) bool { return sameConversationAgent(a.Origin, agent) })
+}
+
+func (c archiveCitations) know(h Record) {
+	if a := h.SessionArchive; !a.Helper && a.described() {
+		c.own[sessionKey(a.SessionID)+"\x00"+a.Origin] = true
+	}
 }
 
 // archiveCitationStore is the optional repository query behind it.
 type archiveCitationStore interface {
-	ArchiveCitations(ctx context.Context, scope Scope, archives, sessions []string, now time.Time) (archiveCitations, error)
+	// CitingMemories reads the active memories of one user's space, whatever agent saved them, that may cite
+	// one of the archives or sessions, and their sources by id. allConversationDrafts then tells what they cite.
+	CitingMemories(ctx context.Context, scope Scope, archives, sessions []string, now time.Time) ([]Record, map[string]Record, error)
 	// ArchivesToKeep lists, across scopes, live headers whose time is near.
 	ArchivesToKeep(ctx context.Context, before time.Time, limit int) ([]Record, error)
 	LostArchives(ctx context.Context, scope Scope, devices []string, after string, limit int) ([]Record, error)
 }
 
-// ArchiveCitations reads the memories and sources of one user's space once each, whatever agent saved them.
-func (p *Postgres) ArchiveCitations(ctx context.Context, scope Scope, archives, sessions []string, now time.Time) (archiveCitations, error) {
-	out := archiveCitations{archives: map[string]bool{}, sessions: map[string]bool{}}
+// CitingMemories reads the memories and sources of the space once each. Its test of a source_ref lets
+// through every ref sourceRefSession could read one of the sessions from.
+func (p *Postgres) CitingMemories(ctx context.Context, scope Scope, archives, sessions []string, now time.Time) ([]Record, map[string]Record, error) {
 	if checkScope(scope) != nil {
-		return out, ErrInvalid
+		return nil, nil, ErrInvalid
 	}
 	// Each stored document is read once (doc #> '{}'); a document that repeats a field is not decompressed again.
 	rows, err := p.q().Query(ctx, `WITH m AS MATERIALIZED (
- SELECT CASE WHEN jsonb_typeof(d->'sources')='array' THEN d->'sources' END AS sources, CASE WHEN jsonb_typeof(d->'tags')='array' THEN d->'tags' END AS tags FROM (SELECT doc #> '{}' AS d FROM memory_records
+ SELECT row_number() OVER () AS n, d, CASE WHEN jsonb_typeof(d->'sources')='array' THEN d->'sources' END AS sources, CASE WHEN jsonb_typeof(d->'tags')='array' THEN d->'tags' END AS tags FROM (SELECT doc #> '{}' AS d FROM memory_records
   WHERE collection='memories' AND workspace_id=$1 AND project_id=$2 AND user_id=$3 AND status='active' OFFSET 0) r
  WHERE NOT COALESCE((d->>'privacy_quarantined')::boolean,false) AND NOT COALESCE((d->>'content_erased')::boolean,false)
   AND COALESCE((d->'expires_at'->>'$date')::timestamptz > $6,true)
 ), s AS MATERIALIZED (
- SELECT id, CASE WHEN jsonb_typeof(d->'archive_messages')='array' THEN d->'archive_messages' END AS messages, d->'source_conversation'->>'session_id' AS session FROM (SELECT id, doc #> '{}' AS d FROM memory_records
-  WHERE collection='sources' AND workspace_id=$1 AND project_id=$2 AND user_id=$3 AND status='active'
+ SELECT id, d, EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d->'archive_messages')='array' THEN d->'archive_messages' END) x WHERE x->>'archive_id'=ANY($4))
+  OR d->'source_conversation'->>'session_id'=ANY($5) OR substring(d->'source_conversation'->>'session_id' from $7)=ANY($5)
+  OR substring(d->>'source_ref' from $7)=ANY($5) OR string_to_array(d->>'source_ref',':') && $5::text[]
+  OR starts_with(d->>'source_ref',$8) AND split_part(substr(d->>'source_ref',length($8)+1),'#',1)=ANY($5) AS hit
+ FROM (SELECT id, doc #> '{}' AS d FROM memory_records WHERE collection='sources' AND workspace_id=$1 AND project_id=$2 AND user_id=$3 AND status='active'
   AND id IN (SELECT x->>'source_id' FROM m, jsonb_array_elements(m.sources) x) OFFSET 0) r
+), hits AS MATERIALIZED (
+ SELECT m.n FROM m, jsonb_array_elements(m.sources) x JOIN s ON s.id=x->>'source_id' WHERE s.hit
+ UNION SELECT m.n FROM m, jsonb_array_elements_text(m.tags) t WHERE t LIKE 'session:%' AND (substr(t,9)=ANY($5) OR substring(substr(t,9) from $7)=ANY($5))
 )
-SELECT 'archive', x->>'archive_id' FROM s, jsonb_array_elements(s.messages) x WHERE x->>'archive_id'=ANY($4)
-UNION SELECT 'session', session FROM s WHERE session=ANY($5) OR substring(session from $7)=ANY($5)
-UNION SELECT 'session', substr(t,9) FROM m, jsonb_array_elements_text(m.tags) t WHERE t LIKE 'session:%' AND (substr(t,9)=ANY($5) OR substring(substr(t,9) from $7)=ANY($5))`,
-		scope.WorkspaceID, scope.ProjectID, scope.UserID, archives, sessions, now, conversationUUID.String())
+SELECT false, jsonb_strip_nulls(jsonb_build_object('_id',d->'_id','scope',d->'scope','status',d->'status','sources',sources,'tags',tags,'saved_from',d->'saved_from'))::text FROM m WHERE n IN (SELECT n FROM hits)
+UNION ALL SELECT true, jsonb_strip_nulls(jsonb_build_object('_id',d->'_id','scope',d->'scope','status',d->'status','effective_at',d->'effective_at','expires_at',d->'expires_at','privacy_quarantined',d->'privacy_quarantined',
+ 'content_erased',d->'content_erased','origin_product',d->'origin_product','saved_from',d->'saved_from','source_ref',d->'source_ref','source_conversation',d->'source_conversation','archive_messages',d->'archive_messages'))::text
+FROM s WHERE id IN (SELECT x->>'source_id' FROM m, jsonb_array_elements(m.sources) x WHERE m.n IN (SELECT n FROM hits))`,
+		scope.WorkspaceID, scope.ProjectID, scope.UserID, archives, sessions, now, conversationUUID.String(), importQuoteSourcePrefix)
 	if err != nil {
-		return out, pgErr(err)
+		return nil, nil, pgErr(err)
 	}
 	defer rows.Close()
+	var memories []Record
+	sources := map[string]Record{}
 	for rows.Next() {
-		var kind, id string
-		if err := rows.Scan(&kind, &id); err != nil {
-			return out, ErrUnavailable
+		var source bool
+		var doc []byte
+		if err := rows.Scan(&source, &doc); err != nil {
+			return nil, nil, ErrUnavailable
 		}
-		if kind == "archive" {
-			out.archives[id] = true
+		r, err := pgDecode(doc)
+		if err != nil {
+			return nil, nil, err
+		}
+		if source {
+			sources[r.ID] = r
 		} else {
-			out.sessions[sessionKey(id)] = true
+			memories = append(memories, r)
 		}
 	}
-	return out, pgErr(rows.Err())
+	return memories, sources, pgErr(rows.Err())
 }
 
 // ArchivesToKeep reads the headers without their text. The latest come first: where no job expires them,
@@ -108,50 +140,72 @@ func (p *Postgres) LostArchives(ctx context.Context, scope Scope, devices []stri
 		[]any{after, devices}, "id ASC", limit)
 }
 
-// citedArchives tells which of the headers, all of one user's space, an active memory cites. A store
-// without the query reads the space's lists.
+// citedArchives tells what the active memories cite that could be one of the headers, all of one user's space.
 func (s *Service) citedArchives(ctx context.Context, scope Scope, headers []Record, now time.Time) (archiveCitations, error) {
-	var archives, sessions []string
-	for _, h := range headers {
-		archives, sessions = append(archives, h.ID), append(sessions, sessionKey(h.SessionArchive.SessionID))
-	}
-	out := archiveCitations{archives: map[string]bool{}, sessions: map[string]bool{}}
+	out := archiveCitations{archives: map[string]bool{}, sessions: map[string][]string{}, own: map[string]bool{}}
 	if len(headers) == 0 {
 		return out, nil
 	}
-	if q, ok := s.Repo.(archiveCitationStore); ok {
-		return q.ArchiveCitations(ctx, scope, archives, sortedUnique(sessions), now)
+	var archives, sessions []string
+	for _, h := range headers {
+		archives, sessions = append(archives, h.ID), append(sessions, sessionKey(h.SessionArchive.SessionID))
+		out.know(h)
 	}
-	memories, err := s.Repo.ListRecords(ctx, scope, colMemories, 1000)
+	sessions = sortedUnique(sessions)
+	memories, sources, err := s.citingMemories(ctx, scope, archives, sessions, now)
 	if err != nil {
 		return out, err
 	}
-	for _, m := range memories {
-		if !liveAt(m, now) || m.ContentErased {
-			continue
+	for id, r := range sources {
+		if !liveAt(r, now) || r.ContentErased {
+			delete(sources, id)
 		}
-		for _, t := range m.Tags {
-			if id, ok := cutSessionTag(t); ok {
-				out.sessions[sessionKey(id)] = true
+	}
+	var cited []string
+	for _, m := range memories {
+		for _, d := range allConversationDrafts(recordConversationSubject(m), sources) {
+			for _, id := range d.archives {
+				out.archives[id] = true
+			}
+			if key := sessionKey(d.session); len(d.archives) == 0 && key != "" && slices.Contains(sessions, key) {
+				out.sessions[key], cited = append(out.sessions[key], d.from.Agent), append(cited, key)
 			}
 		}
+	}
+	look := conversationLookup{}
+	if err := s.readConversationArchives(ctx, scope, nil, sortedUnique(cited), &look); err != nil {
+		return out, err
+	}
+	for _, h := range look.archives {
+		out.know(h)
+	}
+	return out, nil
+}
+
+// citingMemories is CitingMemories, or for a store without that query all memories of the space.
+func (s *Service) citingMemories(ctx context.Context, scope Scope, archives, sessions []string, now time.Time) ([]Record, map[string]Record, error) {
+	if q, ok := s.Repo.(archiveCitationStore); ok {
+		return q.CitingMemories(ctx, scope, archives, sessions, now)
+	}
+	memories, err := s.Repo.ListRecords(ctx, scope, colMemories, 1000)
+	if err != nil {
+		return nil, nil, err
+	}
+	memories = slices.DeleteFunc(memories, func(m Record) bool { return !liveAt(m, now) || m.ContentErased })
+	sources := map[string]Record{}
+	for _, m := range memories {
 		for _, ref := range m.Sources {
 			src, err := s.Repo.Get(ctx, "sources", scope, ref.SourceID)
 			if errors.Is(err, ErrNotFound) {
 				continue
 			}
 			if err != nil {
-				return out, err
+				return nil, nil, err
 			}
-			if src.Conversation != nil {
-				out.sessions[sessionKey(src.Conversation.SessionID)] = true
-			}
-			for _, message := range src.ArchiveMessages {
-				out.archives[message.ArchiveID] = true
-			}
+			sources[src.ID] = src
 		}
 	}
-	return out, nil
+	return memories, sources, nil
 }
 
 // keepCitedArchives decides for due headers of one space which stay: it renews the cited ones, starts the
@@ -266,6 +320,10 @@ type SessionArchiveLostItem struct {
 	Origin     string    `json:"origin"`
 	Format     string    `json:"format"`
 	ObservedAt time.Time `json:"observed_at"`
+	// SHA256 is the hash of the text that was here. Only that text comes back, not what the log has since.
+	SHA256 string `json:"sha256"`
+	// MessageCited: a memory names a message of this very log. Without it a helper's log is not wanted.
+	MessageCited bool `json:"message_cited,omitempty"`
 }
 
 type SessionArchiveLostOutput struct {
@@ -297,7 +355,7 @@ func (s *Service) LostSessionArchives(ctx context.Context, token string, in Sess
 	}
 	more := len(rows) > sessionArchiveLostScan
 	rows = rows[:min(len(rows), sessionArchiveLostScan)]
-	allowed, err := s.restorableArchives(ctx, in.Scope, rows)
+	allowed, cited, err := s.restorableArchives(ctx, in.Scope, rows)
 	if err != nil {
 		return out, err
 	}
@@ -307,7 +365,8 @@ func (s *Service) LostSessionArchives(ctx context.Context, token string, in Sess
 			return out, nil
 		}
 		if a := r.SessionArchive; allowed[r.ID] {
-			out.Items = append(out.Items, SessionArchiveLostItem{ID: r.ID, SessionID: a.SessionID, Device: a.Device, Origin: a.Origin, Format: a.Format, ObservedAt: a.ObservedAt})
+			out.Items = append(out.Items, SessionArchiveLostItem{ID: r.ID, SessionID: a.SessionID, Device: a.Device, Origin: a.Origin, Format: a.Format, ObservedAt: a.ObservedAt,
+				SHA256: a.SHA256, MessageCited: cited.archives[r.ID]})
 		}
 	}
 	if more {
@@ -328,14 +387,15 @@ func (s *Service) lostArchiveRows(ctx context.Context, in SessionArchiveLostInpu
 	return rows, err
 }
 
-// restorableArchives tells which of the expired headers of one space may get their text back.
-func (s *Service) restorableArchives(ctx context.Context, scope Scope, rows []Record) (map[string]bool, error) {
+// restorableArchives tells which of the expired headers of one space may get their text back, and what is cited.
+func (s *Service) restorableArchives(ctx context.Context, scope Scope, rows []Record) (map[string]bool, archiveCitations, error) {
 	out := map[string]bool{}
+	var cited archiveCitations
 	rows = slices.DeleteFunc(slices.Clone(rows), func(r Record) bool {
 		return !isSessionArchiveHeader(r) || r.ContentErased || r.PrivacyQuarantined
 	})
 	if len(rows) == 0 {
-		return out, nil
+		return out, cited, nil
 	}
 	var settings SessionArchiveSettings
 	err := s.sessionArchiveTransaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -344,19 +404,19 @@ func (s *Service) restorableArchives(ctx context.Context, scope Scope, rows []Re
 		return e
 	})
 	if err != nil || !settings.KeepForMemories {
-		return out, err
+		return out, cited, err
 	}
-	cited, err := s.citedArchives(ctx, scope, rows, s.sessionArchiveNow())
+	cited, err = s.citedArchives(ctx, scope, rows, s.sessionArchiveNow())
 	if err != nil {
-		return out, err
+		return out, cited, err
 	}
 	for _, r := range rows {
 		a := r.SessionArchive
-		if cited.has(r) && !s.usageSessionDeleted(ctx, scope, usageSessionID(UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID})) {
+		if cited.has(r) && !s.usageSessionDeleted(ctx, scope, UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID}) {
 			out[r.ID] = true
 		}
 	}
-	return out, nil
+	return out, cited, nil
 }
 
 // mayRestoreArchive answers for a commit that asks to restore its header, before the transaction that would.
@@ -368,15 +428,15 @@ func (s *Service) mayRestoreArchive(ctx context.Context, in SessionArchiveCommit
 	if err != nil {
 		return false, err
 	}
-	allowed, err := s.restorableArchives(ctx, in.Scope, []Record{header})
-	return allowed[in.ID], err
+	allowed, cited, err := s.restorableArchives(ctx, in.Scope, []Record{header})
+	return allowed[in.ID] && (!in.Helper || cited.archives[in.ID]), err
 }
 
 // restoreSessionArchive gives an expired header its text back. CommitSessionArchive asked restorableArchives
-// before the transaction and checked the identity of the log.
-func (s *Service) restoreSessionArchive(ctx context.Context, tx Tx, in SessionArchiveCommitInput, d Decision, header Record, restorable bool, now, observed time.Time) (SessionArchiveCommitOutput, error) {
+// before the transaction and checked the identity of the log and that the bytes are those of the header.
+func (s *Service) restoreSessionArchive(ctx context.Context, tx Tx, in SessionArchiveCommitInput, d Decision, header Record, restorable bool, now time.Time) (SessionArchiveCommitOutput, error) {
 	old := header.SessionArchive
-	if !restorable || header.PrivacyQuarantined || observed.Before(old.ObservedAt) {
+	if !restorable || header.PrivacyQuarantined {
 		return SessionArchiveCommitOutput{}, ErrConflict
 	}
 	manifest, err := s.verifySessionArchiveChunks(ctx, tx, in.Scope, in.ID, in.Chunks, in.SHA256)
@@ -384,8 +444,8 @@ func (s *Service) restoreSessionArchive(ctx context.Context, tx Tx, in SessionAr
 		return SessionArchiveCommitOutput{}, err
 	}
 	metadata, expires, previous := *old, now.Add(archiveKeepLease), header.Revision
-	metadata.ObservedAt, metadata.Chunks, metadata.SHA256, metadata.KeptAt = observed, manifest, in.SHA256, &now
-	metadata.describe(in.SessionArchiveAbout, observed)
+	metadata.Chunks, metadata.KeptAt = manifest, &now
+	metadata.describe(in.SessionArchiveAbout, old.ObservedAt)
 	header.SessionArchive, header.Text, header.Status = &metadata, in.Text, statusActive
 	header.ExpiresAt, header.Revision, header.UpdatedAt = &expires, previous+1, now
 	if err := tx.Replace(ctx, colSessionArchives, header, previous); err != nil {

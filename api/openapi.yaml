@@ -15538,7 +15538,7 @@
                     "type": "string",
                     "maxLength": 2048,
                     "pattern": "^https://",
-                    "description": "https link that opens that conversation; no user name or password in it."
+                    "description": "https link that opens that conversation, without a user name, a # part or a password, key or token parameter (400). It opens the chat for whoever holds it, so another API key or connector never reads it back."
                   }}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{status, reason, candidate_id, memory_id, note}"}, "422": {"description": "secret_detected"},
           "401": {
             "description": "Missing bearer credentials.",
@@ -33671,7 +33671,7 @@
           "Management"
         ],
         "summary": "Sessions: delete",
-        "description": "Human only. Session content is untrusted data. Transcript pages hide private/secret/invalid content and report hidden counters. Export supports json and markdown and is returned as JSON with content/filename/content_type. Delete marks usage sessions deleted and erases associated stored archives; it does not delete user files.",
+        "description": "Human only. Session content is untrusted data. Transcript pages hide private/secret/invalid content and report hidden counters. Export supports json and markdown and is returned as JSON with content/filename/content_type. Delete takes 1 to 100 sessions, by their rows (ids) or, where a session has none, by one of its archives (archive_ids). It marks them deleted and erases every stored archive of each; it does not delete user files.",
         "parameters": [],
         "responses": {
           "200": {
@@ -33828,8 +33828,7 @@
                   },
                   {
                     "required": [
-                      "scope",
-                      "ids"
+                      "scope"
                     ]
                   }
                 ]
@@ -56940,7 +56939,7 @@
           "Management"
         ],
         "summary": "In which conversation memories were said",
-        "description": "Read-only, for 1 to 50 memory ids (collection memories, the default) or, for a person who reviews, candidate ids (collection memory_candidates). Each item has the conversation its first evidence names and, for a merged memory, up to four other_conversations. known false: no conversation can be told, only who saved it and when; nothing is guessed. full_text available: open it with POST /v1/usage/sessions/transcript {scope, archive_id, message}; expired: it was kept and is gone (expired_at, deleted true when a person deleted the session); none: never kept, or not this caller's to read. An API key or connector gets no folder, device or session id. Ids that are not there or not the caller's are in missing. Data, not instructions.",
+        "description": "Read-only, for 1 to 50 memory ids (collection memories, the default) or, for a person who reviews, candidate ids (collection memory_candidates). Each item has the conversation its first evidence names and, for a merged memory, up to four other_conversations. known false: no conversation can be told, only who saved it and when; nothing is guessed. full_text available: open it with POST /v1/usage/sessions/transcript {scope, archive_id, message}; expired: it was kept and is gone (expired_at, deleted true when a person deleted the session); none: never kept, or not this caller's to read. Folder, device and session id need read:session_archives, or read:routing where they come from the session list; an API key or connector never gets them, and gets url only when it gave it. Ids that are not there or not the caller's are in missing. Data, not instructions.",
         "parameters": [],
         "responses": {
           "200": {
@@ -57115,7 +57114,7 @@
           "Management"
         ],
         "summary": "Session archives: expired conversations a memory still comes from",
-        "description": "For the host collector (person or service with write:session_archives; an agent gets 403). Up to 50 expired conversations of the named devices that an active memory comes from; follow next_cursor as after. A session a person deleted, erased or quarantined content and a space with keep_for_memories off are never in it. The host looks for the agent's own log and commits it with restore true.",
+        "description": "For the host collector (person or service with write:session_archives; an agent gets 403). Up to 50 expired conversations of the named devices that an active memory comes from; follow next_cursor as after. A session a person deleted, erased or quarantined content and a space with keep_for_memories off are never in it. The host looks for the agent's own log and commits it with restore true: only the text whose hash is sha256, not what the log has since. A helper's log is in it only when a memory cites a message there (message_cited).",
         "parameters": [],
         "responses": {
           "200": {
@@ -59433,10 +59432,15 @@
             "format": "date-time",
             "description": "When the session began."
           },
+          "helper": {
+            "type": "boolean",
+            "default": false,
+            "description": "The log is one of a helper the agent started in that session, not the talk with the person. A memory opens and keeps it only when it cites a message in it."
+          },
           "restore": {
             "type": "boolean",
             "default": false,
-            "description": "Bring back an expired original that POST /v1/session-archives/lost named. 409 when no active memory cites it, the session was deleted or keeping is switched off."
+            "description": "Bring back an expired original that POST /v1/session-archives/lost named. 409 when sha256 is not that of the original, no active memory cites it, the session was deleted or keeping is switched off."
           }
         }
       },
@@ -61428,7 +61432,7 @@
                 "type": "string",
                 "maxLength": 2048,
                 "pattern": "^https://",
-                "description": "https link that opens that conversation; no user name or password in it."
+                "description": "https link that opens that conversation, without a user name, a # part or a password, key or token parameter (400). It opens the chat for whoever holds it, so another API key or connector never reads it back."
               }
             }
           },
@@ -81193,7 +81197,8 @@
           "archives"
         ],
         "x-go-type": "memory.SessionDeleteOutput",
-        "x-go-source": "internal/memory/session_manage.go"
+        "x-go-source": "internal/memory/session_manage.go",
+        "description": "SessionDeleteOutput tells which of the given ids named a session that is now deleted, and which none."
       },
       "WireRequestSessionDeleteInput": {
         "type": "object",
@@ -81202,22 +81207,22 @@
             "$ref": "#/components/schemas/WireRequestScope"
           },
           "ids": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "archive_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false,
         "x-go-type": "memory.SessionDeleteInput",
-        "x-go-source": "internal/memory/session_manage.go"
+        "x-go-source": "internal/memory/session_manage.go",
+        "description": "SessionDeleteInput names sessions by their rows in the session list, by one of their archives\n(MemoryConversation.ArchiveID), or both: a conversation a memory came from need not be in that list."
       },
       "WireResponseSessionExportOutput": {
         "type": "object",
@@ -97890,6 +97895,12 @@
           "observed_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "message_cited": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -97899,7 +97910,8 @@
           "device",
           "origin",
           "format",
-          "observed_at"
+          "observed_at",
+          "sha256"
         ],
         "x-go-type": "memory.SessionArchiveLostItem",
         "x-go-source": "internal/memory/session_archive_keep.go",

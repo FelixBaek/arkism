@@ -21,11 +21,17 @@ const originSession = "5b1f6c1e-0a52-4c1e-9d53-0c7a2f1be001"
 // originArchive keeps one conversation of codex session sid with what its log says about it.
 func originArchive(t *testing.T, f *fixture, now time.Time, sid string, about SessionArchiveAbout, lines ...string) (string, SessionArchiveCommitInput) {
 	t.Helper()
+	return originLog(t, f, now, "origin-archive "+sid, sid, about, lines...)
+}
+
+// originLog keeps the log called name: a session has one of its own and one for each helper.
+func originLog(t *testing.T, f *fixture, now time.Time, name, sid string, about SessionArchiveAbout, lines ...string) (string, SessionArchiveCommitInput) {
+	t.Helper()
 	var raw []byte
 	for i, line := range lines {
 		raw = append(raw, jsonLine(map[string]string{"role": []string{"user", "assistant"}[i%2], "content": line})...)
 	}
-	id := ContentHash("origin-archive " + sid)
+	id := ContentHash(name)
 	in := SessionArchiveCommitInput{Scope: scopeA, ID: id, SessionID: sid, Device: "desk", Origin: "codex", Format: "jsonl", ObservedAt: now, SHA256: ContentHash(string(raw)), Text: "tail", SessionArchiveAbout: about}
 	originUpload(t, f, &in, raw)
 	if _, err := f.svc.CommitSessionArchive(testCtx, f.human, in); err != nil {
@@ -203,6 +209,13 @@ func TestConversationTitleAndLink(t *testing.T) {
 		"long link":       {"", "https://chat.example.com/" + strings.Repeat("a", conversationURLMax), ErrInvalid},
 		"secret in link":  {"", "https://chat.example.com/?t=" + secret, ErrSecretDetected},
 		"no host in link": {"", "https:///c/42", ErrInvalid},
+		"password part":   {"", "https://chat.example.com/c/42?pw=hunter2secret", ErrInvalid},
+		"token part":      {"", "https://chat.example.com/c/42?a=1&Access_Token=abc", ErrInvalid},
+		"escaped name":    {"", "https://chat.example.com/c/42?%70w=hunter2secret", ErrInvalid},
+		"key after #":     {"", "https://chat.example.com/c/42#key=c2VjcmV0LWtleS1mb3ItdGhpcy1jaGF0", ErrInvalid},
+		"escaped secret":  {"", "https://chat.example.com/?t=" + strings.Replace(secret, "g", "%67", 1), ErrSecretDetected},
+		"escaped twice":   {"", "https://chat.example.com/?t=" + strings.Replace(secret, "g", "%2567", 1), ErrSecretDetected},
+		"turned link":     {"", "https://chat.example.com/\u202ec/42", ErrInvalid},
 	} {
 		in := captureInput(scopeA, "bad-title", explicit("사용자는 산책을 좋아한다."))
 		in.Event.ConversationTitle, in.Event.ConversationURL = bad.title, bad.link
@@ -337,6 +350,95 @@ func TestConversationForAPIKey(t *testing.T) {
 	f.auth.actors[key] = actor(apiKeyPrincipalPrefix+"0123456789abcdef0123456789abcdef", "agent", true, "read", "search")
 	if c = originOf(t, f, key, id).Conversation; c.FullText != conversationAvailable || c.ArchiveID == "" || c.Folder != "" || c.Device != "" {
 		t.Fatalf("for a key with the right: %+v", c)
+	}
+}
+
+// An agent on this computer without the right to conversations or the session list: the same as an app reads.
+func TestConversationForAgentWithoutTheRights(t *testing.T) {
+	f, now := archiveSearchFixture(t, nil)
+	originArchive(t, f, *now, originSession, SessionArchiveAbout{Title: "가사 다듬기", Folder: "/home/u/projects/songbook"}, "후렴은 짧게")
+	id := originMemory(t, f, scopeA, originSession, "사용자는 짧은 후렴을 좋아한다.", nil)
+	sessionManageUsage(t, f, *now, "counted-session")
+	counted := originMemory(t, f, scopeA, "counted-session", "사용자는 코드를 표로 정리한다.", nil)
+	agent := testPrincipalToken("origin-agent")
+	see := func(rights ...string) (MemoryConversation, MemoryConversation) {
+		t.Helper()
+		f.auth.actors[agent] = actor("agent-1", "agent", true, append([]string{"read", "search"}, rights...)...)
+		return originOf(t, f, agent, id).Conversation, originOf(t, f, agent, counted).Conversation
+	}
+	a, b := see("!read:"+colSessionArchives, "!read:"+colRouting)
+	for _, c := range []MemoryConversation{a, b} {
+		if c.Title == "" || c.Project == "" || c.Folder != "" || c.Device != "" || c.SessionID != "" || c.UsageSessionID != "" || c.ArchiveID != "" {
+			t.Fatalf("without either right: %+v", c)
+		}
+	}
+	if _, b = see("!read:" + colSessionArchives); b.SessionID != "counted-session" || b.UsageSessionID == "" {
+		t.Fatalf("with the session list: %+v", b)
+	}
+	if a, b = see("!read:" + colRouting); a.SessionID != originSession || a.Device != "desk" || a.Folder == "" || b.UsageSessionID != "" {
+		t.Fatalf("with the conversations: %+v %+v", a, b)
+	}
+}
+
+// A chat link opens the chat for whoever holds it, so another app never gets it.
+func TestChatLinkGoesToItsOwnApp(t *testing.T) {
+	f, _ := archiveSearchFixture(t, nil)
+	link := "https://chat.example.com/c/42"
+	mine, other, agent := testPrincipalToken("link-mine"), testPrincipalToken("link-other"), testPrincipalToken("link-agent")
+	f.auth.actors[mine] = actor(apiKeyPrincipalPrefix+strings.Repeat("a", 32), "agent", true, "read", "search")
+	f.auth.actors[other] = actor(oauthPrincipalPrefix+strings.Repeat("b", 32), "agent", true, "read", "search")
+	f.auth.actors[agent] = actor("agent-1", "agent", true, "read", "search", "!read:"+colSessionArchives)
+	id := originMemory(t, f, scopeA, "", "사용자는 듀엣 가사를 쓴다.", func(in *CaptureInput) {
+		in.Event.ConversationTitle, in.Event.ConversationURL = "듀엣 가사", link
+	})
+	source := f.get(f.human, colMemories, scopeA, id).Sources[0].SourceID
+	originEdit(f, "sources", source, func(r *Record) { r.CreatedBy = apiKeyPrincipalPrefix + strings.Repeat("a", 32) })
+	for name, c := range map[string]struct{ token, want string }{
+		"its own key": {mine, link}, "another app": {other, ""}, "an agent without conversations": {agent, ""}, "the owner": {f.human, link},
+	} {
+		if got := originOf(t, f, c.token, id).Conversation; got.URL != c.want || got.Title != "듀엣 가사" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// A link saved before the check is not given out when it carries a credential.
+	originEdit(f, "sources", source, func(r *Record) {
+		c := *r.Conversation
+		c.URL = link + "?pw=hunter2secret"
+		r.Conversation = &c
+	})
+	if got := originOf(t, f, f.human, id).Conversation; got.URL != "" {
+		t.Fatalf("a link with a password: %q", got.URL)
+	}
+}
+
+func TestConversationTitleReadsInOrder(t *testing.T) {
+	if got := conversationTitle("invoice \u202egpj.exe\u2069 \u200fend"); got != "invoice gpj.exe end" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// The name of a home folder is the name of the account, not a project.
+func TestHomeFolderIsNoProject(t *testing.T) {
+	for path, want := range map[string]string{
+		"/home/u": "", "/home/u/": "", "/Users/Someone": "", "/root": "", `C:\Users\someone`: "", "c:/Users/someone": "", "/mnt/c/Users/someone": "", "/c/Users/someone": "",
+		"/home/u/songbook": "songbook", "/Users/someone/work/app": "app", `D:\code\site`: "site", "owner/repository": "repository", "/srv/home": "home", "/root/tool": "tool",
+	} {
+		if got := lastFolder(path); got != want {
+			t.Errorf("%q = %q, want %q", path, got, want)
+		}
+	}
+	for _, c := range []struct{ project, folder, want string }{
+		{"u", "/home/u", ""}, {"Someone", `C:\Users\someone`, ""}, {"", "/home/u", ""}, {"owner/tool", "/home/u", "tool"}, {"songbook", "/home/u/songbook", "songbook"}, {"arkism", "", "arkism"},
+	} {
+		if got := sessionProject(c.project, c.folder); got != c.want {
+			t.Errorf("%q in %q = %q, want %q", c.project, c.folder, got, c.want)
+		}
+	}
+	f, now := archiveSearchFixture(t, nil)
+	originArchive(t, f, *now, originSession, SessionArchiveAbout{Title: "짧은 이야기", Folder: "/home/someone"}, "안녕하세요")
+	id := originMemory(t, f, scopeA, originSession, "사용자는 인사를 먼저 한다.", nil)
+	if c := originOf(t, f, f.human, id).Conversation; c.Title != "짧은 이야기" || c.Project != "" || c.Folder != "/home/someone" {
+		t.Fatalf("in a home folder: %+v", c)
 	}
 }
 

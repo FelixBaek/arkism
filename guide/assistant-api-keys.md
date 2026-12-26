@@ -118,8 +118,10 @@ curl -sS "https://arkism.example.com/v1/assistant/memories?saved_from=codex" -H 
 ```
 
 Say in which conversation a fact was said, so the user can find it again: `conversation_title` (one line, at
-most 200 characters) and, when the app knows it, `conversation_url` (https only). A title or link with a
-password or key in it is refused (`422 secret_detected`).
+most 200 characters) and, when the app knows it, `conversation_url` (https, without a `#` part or a
+password, key or token parameter, else `400`). A title or link with a password or key in it is refused
+(`422 secret_detected`). The link opens the chat for whoever holds it, so only the user and the key or
+connector that gave it read it back.
 
 ```bash
 curl -sS https://arkism.example.com/v1/assistant/remember \
