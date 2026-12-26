@@ -3920,7 +3920,8 @@
                             "type": "string"
                           },
                           "actor_type": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "Role of the actor when it did this: human, agent, service, pipeline or classifier. Left out for most background work of the server (transport system) and on events stored before the type was kept."
                           },
                           "target": {
                             "type": "object",
@@ -4583,7 +4584,8 @@
                       "type": "string"
                     },
                     "actor_type": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Role of the actor when it did this: human, agent, service, pipeline or classifier. Left out for most background work of the server (transport system) and on events stored before the type was kept."
                     },
                     "target": {
                       "type": "object",
