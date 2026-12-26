@@ -697,24 +697,25 @@ func instCodexConfig(text, client, origin string) (string, error) {
 }
 
 // instCodexKept is what stays in our own section besides command and args: the user's keys and comments,
-// with enabled = true when they set none. A section that starts another program keeps nothing.
+// with enabled = true when they set none. A predecessor's section keeps nothing, and a server of the user's
+// own is refused, as instKeep does for the agents with a JSON config.
 func instCodexKept(section string) (string, error) {
 	const enabled = "enabled = true\n"
 	items, _, err := instTOMLItems(section)
 	if err != nil {
 		return "", err
 	}
-	ours, hasEnabled := false, false
-	var body strings.Builder
+	hasEnabled := false
+	var program, body strings.Builder
 	at := 0
 	for _, it := range items {
 		body.WriteString(section[at:it.start])
 		at = it.end
 		key := it.path[0]
 		switch {
-		case it.header, key == "args":
-		case key == "command":
-			ours = instClientIn(section[it.start:it.end])
+		case it.header:
+		case key == "command", key == "args", key == "url":
+			program.WriteString(section[it.start:it.end])
 		default:
 			hasEnabled = hasEnabled || key == "enabled"
 			body.WriteString(section[it.start:it.end])
@@ -722,7 +723,11 @@ func instCodexKept(section string) (string, error) {
 	}
 	body.WriteString(section[at:])
 	kept := strings.Trim(body.String(), "\n")
-	if !ours || kept == "" {
+	starts := program.String()
+	if starts != "" && !instClientIn(starts) && !instRetiredLine(starts) {
+		return "", errors.New("it has its own MCP server named skill-router")
+	}
+	if !instClientIn(starts) || kept == "" {
 		return enabled, nil
 	}
 	if kept += "\n"; !hasEnabled {
@@ -1270,7 +1275,11 @@ func instRetired(entry any) bool {
 	o, _ := entry.(host.Obj)
 	command, _ := o.Get("command")
 	args, _ := o.Get("args")
-	line := strings.ToLower(host.MustDumps([]any{command, args}, host.DumpOpts{}))
+	return instRetiredLine(host.MustDumps([]any{command, args}, host.DumpOpts{}))
+}
+
+func instRetiredLine(line string) bool {
+	line = strings.ToLower(line)
 	return strings.Contains(line, "skill_router.py") || strings.Contains(line, "arkism_windows.py")
 }
 

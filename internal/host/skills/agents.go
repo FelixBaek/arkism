@@ -977,12 +977,26 @@ func switchClaude(name string, enabled bool, stash map[string]any) error {
 	return saveStash(stash)
 }
 
+// codexKept is what the stash keeps of a Codex server: the entry as it is written, when the config file can take it
+// back, so that its working folder, time limits and list of tools stay. Otherwise it is what Codex itself says of it.
+func codexKept(name string, live any) any {
+	text, _, defs, err := codexFile.load()
+	cur, has := defs[name]
+	if err != nil || !has || !enabledOf(cur.canon) { // switching on must not bring back "enabled = false"
+		return live
+	}
+	if _, _, err := codexFile.outAndBack(text, name, cur); err != nil {
+		return live
+	}
+	return cur.kept()
+}
+
 func switchCodex(name string, enabled bool, stash map[string]any) error {
 	live := codexServers()
 	_, has := live[name]
 	if !enabled {
 		if has {
-			stashFor(stash, "codex")[name] = live[name]
+			stashFor(stash, "codex")[name] = codexKept(name, live[name])
 			if err := saveStash(stash); err != nil {
 				return err
 			}
