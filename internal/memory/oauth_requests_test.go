@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -61,7 +62,11 @@ func (c *oauthHTTP) requests(token string, s Scope) (int, []OAuthConnectRequest)
 }
 
 func (c *oauthHTTP) decide(token, id, decision, access string) int {
-	body, _ := json.Marshal(OAuthConnectDecisionInput{Scope: projectScope(scopeA), Decision: decision, Access: access})
+	return c.answer(token, id, OAuthConnectDecisionInput{Scope: projectScope(scopeA), Decision: decision, Access: access})
+}
+
+func (c *oauthHTTP) answer(token, id string, in OAuthConnectDecisionInput) int {
+	body, _ := json.Marshal(in)
 	req := httptest.NewRequest("POST", "/v1/oauth/requests/"+id+"/decide", strings.NewReader(string(body)))
 	req.Header.Set("Authorization", "Bearer "+token)
 	return c.do(req).Code
@@ -92,8 +97,6 @@ func TestOAuthRequestRoutesNeedAToken(t *testing.T) {
 	}
 }
 
-// The owner allows a waiting request in the app: the page shows the number the app shows, only its own
-// browser gets the code, once, and the grant is what was picked.
 // The page loads again when its person reloads it or comes back to a tab the phone had thrown away.
 func TestPostgresOAuthPageLoadedAgainWaitsForTheSameAnswer(t *testing.T) {
 	c := newOAuthHTTP(t)
@@ -114,6 +117,8 @@ func TestPostgresOAuthPageLoadedAgainWaitsForTheSameAnswer(t *testing.T) {
 	}
 }
 
+// The owner allows a waiting request in the app: the page shows the number the app shows, only its own
+// browser gets the code, once, and the grant is what was picked.
 func TestPostgresOAuthAllowedInTheApp(t *testing.T) {
 	c := newOAuthHTTP(t)
 	c.register()
@@ -135,7 +140,7 @@ func TestPostgresOAuthAllowedInTheApp(t *testing.T) {
 	if status := c.decide(agent, p.id, "approve", "write"); status != http.StatusForbidden || c.state(p, p.cookie) != "waiting" {
 		t.Fatalf("an agent approved: %d", status)
 	}
-	other := &http.Cookie{Name: oauthCSRFCookie, Value: "another-browser"}
+	other := &http.Cookie{Name: p.cookie.Name, Value: "another-browser"}
 	if status := c.decide(c.owner, p.id, "approve", "write"); status != 200 {
 		t.Fatalf("allow = %d", status)
 	}
@@ -217,13 +222,13 @@ func TestPostgresOAuthRequestRules(t *testing.T) {
 	}
 
 	named := c.authorizeURL(oauthS256(oauthHTTPVerifier), c.o.Resource, "") + "&workspace_id=" + scopeA.WorkspaceID + "&project_id=elsewhere"
-	if w := c.do(httptest.NewRequest("GET", named, nil)); !strings.Contains(w.Body.String(), "elsewhere</bdi>") {
-		t.Fatal("the page does not name the space")
+	if w := c.do(httptest.NewRequest("GET", named, nil)); !strings.Contains(w.Body.String(), "<li>"+consentEnglish.OpenSpace+" <strong><bdi>"+scopeA.WorkspaceID+" / elsewhere</bdi>") {
+		t.Fatal("the page does not say which space to open")
 	}
 	if _, items := c.requests(c.owner, scopeA); len(items) != 0 {
 		t.Fatalf("a request for another space is shown: %+v", items)
 	}
-	elsewhere := c.o.waiting.list(Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: "elsewhere"}, c.o.now())
+	elsewhere := c.o.waiting.list(Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: "elsewhere"}, "", false, c.o.now())
 	if len(elsewhere) != 1 || c.decide(c.owner, elsewhere[0].ID, "approve", "") != http.StatusNotFound {
 		t.Fatalf("a request for another space was allowed here: %+v", elsewhere)
 	}
@@ -271,7 +276,8 @@ func TestPostgresOAuthTokenFormAndAppShareTheRequest(t *testing.T) {
 	}
 }
 
-// Anyone can open the page: one address holds three requests, and past the total the page falls back to the token form.
+// Anyone can open the page: one address holds three requests. In a full room the network that holds the
+// most makes place; when each holds one the page falls back to the token form until the owner refuses some.
 func TestPostgresOAuthRequestFlood(t *testing.T) {
 	c := newOAuthHTTP(t)
 	c.register()
@@ -283,16 +289,30 @@ func TestPostgresOAuthRequestFlood(t *testing.T) {
 	if _, items := c.requests(c.owner, scopeA); len(items) != oauthWaitingEach || c.state(first, first.cookie) != "ended" {
 		t.Fatalf("%d requests of one address", len(items))
 	}
-	for n := 0; len(c.o.waiting.items) < oauthWaitingMax; n++ {
-		if c.o.waiting.open(OAuthClient{Name: "x"}, oauthRequest{RedirectURI: c.redirect}, Scope{}, "address-"+ID(), c.o.now()) == "" || n > oauthWaitingMax {
-			t.Fatal("refused before the limit")
+	fill := func(n int) string {
+		return c.o.waiting.open(OAuthClient{Name: "x"}, oauthRequest{RedirectURI: c.redirect}, Scope{}, fmt.Sprintf("10.0.%d.1", n), c.o.now())
+	}
+	for n := range oauthWaitingMax - 1 { // two more than there are places left: two of the three above go
+		if fill(n) == "" {
+			t.Fatal("turned away although one address holds three")
 		}
+	}
+	if n := len(c.o.waiting.items); n != oauthWaitingMax || fill(200) != "" {
+		t.Fatalf("%d requests wait, one of each network, and one more was let in", n)
 	}
 	r := httptest.NewRequest("GET", c.authorizeURL(oauthS256(oauthHTTPVerifier), c.o.Resource, ""), nil)
 	r.RemoteAddr = "198.51.100.9:1"
 	w := c.do(r)
 	if body := w.Body.String(); w.Code != 200 || strings.Contains(body, `id="waiting"`) || strings.Contains(body, "<script") || !strings.Contains(body, consentEnglish.NoApp[:20]) || !strings.Contains(body, `name="owner_token"`) {
 		t.Fatalf("past the limit = %d %s", w.Code, body)
+	}
+	_, items := c.requests(c.owner, scopeA)
+	if len(items) != oauthWaitingMax || c.decide(c.owner, items[5].ID, "deny", "") != 200 || fill(200) == "" {
+		t.Fatal("a refused request keeps its place")
+	}
+	// Whoever already holds a place in the full room only replaces their own.
+	if fill(200) == "" || len(c.o.waiting.list(Scope{}, "", false, c.o.now())) != oauthWaitingMax {
+		t.Fatal("a second request of one network took somebody else's place")
 	}
 	// Opening pages is limited per address too.
 	c.o.open = newOAuthLimit(0, time.Hour)
@@ -373,5 +393,113 @@ func TestPostgresOAuthStoredClientWithALookAlikeHost(t *testing.T) {
 	w := c.do(httptest.NewRequest("GET", c.authorizeURL(oauthS256(oauthHTTPVerifier), c.o.Resource, ""), nil))
 	if w.Code != http.StatusBadRequest || w.Header().Get("Location") != "" || len(c.o.waiting.items) != 0 || strings.Contains(w.Body.String(), "laude.ai") {
 		t.Fatalf("look-alike host = %d %s", w.Code, w.Body)
+	}
+}
+
+// Ten addresses of one network fill the room; the owner, coming from another, still gets in.
+func TestOAuthFullRoomMakesPlace(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	room := oauthWaitingRoom{items: map[string]*oauthWaiting{}}
+	open := func(address string, named Scope) string {
+		now = now.Add(time.Millisecond)
+		return room.open(OAuthClient{Name: "x"}, oauthRequest{RedirectURI: "https://a.example/cb"}, named, address, now)
+	}
+	var flood []string
+	for n := range oauthWaitingMax {
+		flood = append(flood, open(fmt.Sprintf("2001:db8:1:%d::/64", n/oauthWaitingEach), Scope{}))
+	}
+	owner := open("2001:db8:2::/64", Scope{})
+	if owner == "" || room.items[owner] == nil || room.items[flood[0]] != nil || len(room.items) != oauthWaitingMax {
+		t.Fatal("a flood from one network keeps the owner out")
+	}
+	for n := range 2 * oauthWaitingMax {
+		open(fmt.Sprintf("2001:db8:1:%x::/64", 100+n), Scope{})
+	}
+	if room.items[owner] == nil {
+		t.Fatal("the flood pushed the owner's request out")
+	}
+	// Requests for spaces nobody has open cannot be refused by the owner, so they give way.
+	room.items = map[string]*oauthWaiting{}
+	for n := range oauthWaitingMax {
+		open(fmt.Sprintf("10.0.%d.1", n), Scope{WorkspaceID: "nobody", ProjectID: "here"})
+	}
+	if open("10.1.0.1", Scope{WorkspaceID: "nobody", ProjectID: "here"}) != "" || open("10.1.0.1", Scope{}) == "" {
+		t.Fatal("requests that name a space hold the room")
+	}
+}
+
+// Two people with a space each: neither is shown the number of a request that names no space, so only the
+// one who sees the connection page can allow it, and it lands in their space.
+func TestPostgresOAuthRequestOfAnotherPerson(t *testing.T) {
+	c := newOAuthHTTP(t)
+	c.register()
+	bob, spaceB := testPrincipalToken("oauth-bob"), Scope{WorkspaceID: scopeB.WorkspaceID, ProjectID: scopeB.ProjectID}
+	p := c.open("arkism:read")
+	if _, items := c.requests(c.owner, scopeA); len(items) != 1 || items[0].Number == "" {
+		t.Fatalf("one person alone compares the number: %+v", items)
+	}
+	if err := c.p.ProvisionPrincipal(testCtx, PrincipalGrant{PrincipalID: "bob", Role: roleHuman, Token: bob, OrganizationID: spaceB.WorkspaceID, ProjectID: spaceB.ProjectID, Actions: []string{"*"}}); err != nil {
+		t.Fatal(err)
+	}
+	number := c.o.waiting.items[p.id].Number
+	for token, space := range map[string]Scope{c.owner: scopeA, bob: spaceB} {
+		if status, items := c.requests(token, space); status != 200 || len(items) != 1 || items[0].Number != "" {
+			t.Fatalf("the number is shown to several people: %d %+v", status, items)
+		}
+	}
+	wrong := "000 000"
+	if number == wrong {
+		wrong = "000 001"
+	}
+	allow := func(token string, space Scope, number string) int {
+		return c.answer(token, p.id, OAuthConnectDecisionInput{Scope: projectScope(space), Decision: "approve", Number: number})
+	}
+	if allow(bob, spaceB, "") != http.StatusBadRequest {
+		t.Fatal("allowed without the number")
+	}
+	for range oauthNumberTries - 1 {
+		if allow(bob, spaceB, wrong) != http.StatusBadRequest {
+			t.Fatal("a wrong number")
+		}
+	}
+	if _, items := c.requests(bob, spaceB); allow(bob, spaceB, number) != http.StatusNotFound || len(items) != 0 || c.state(p, p.cookie) != "waiting" {
+		t.Fatal("no limit on guessing the number")
+	}
+	if status := allow(c.owner, scopeA, strings.ReplaceAll(number, " ", "")); status != 200 {
+		t.Fatalf("the person who sees the page = %d", status)
+	}
+	if w := c.wait(p, p.cookie, "&poll=1"); !strings.Contains(w.Body.String(), scopeA.WorkspaceID+" / "+scopeA.ProjectID) {
+		t.Fatalf("the page does not say in which space: %s", w.Body)
+	}
+	if c.callback(c.wait(p, p.cookie, "")).Get("code") == "" {
+		t.Fatal("no code")
+	}
+	// A request that names a space is shown with its number to those who manage it, and to nobody else.
+	c.do(httptest.NewRequest("GET", c.authorizeURL(oauthS256(oauthHTTPVerifier), c.o.Resource, "")+"&workspace_id="+spaceB.WorkspaceID+"&project_id="+spaceB.ProjectID, nil))
+	_, mine := c.requests(bob, spaceB)
+	_, others := c.requests(c.owner, scopeA)
+	if len(mine) != 1 || mine[0].Number == "" || len(others) != 0 {
+		t.Fatalf("a request that names a space: %+v, %+v", mine, others)
+	}
+}
+
+// Two assistants connected at once in one browser: each page has its own cookie and gets its own answer.
+func TestPostgresOAuthTwoPagesInOneBrowser(t *testing.T) {
+	c := newOAuthHTTP(t)
+	c.register()
+	first, second := c.open("arkism:read"), c.open("arkism:read")
+	if first.cookie.Name == second.cookie.Name {
+		t.Fatal("the second page takes the first one's cookie")
+	}
+	for _, p := range []oauthOpenPage{first, second} {
+		if status := c.decide(c.owner, p.id, "approve", ""); status != 200 {
+			t.Fatalf("allow = %d", status)
+		}
+		r := httptest.NewRequest("GET", "/oauth/authorize?request="+p.id, nil)
+		r.AddCookie(first.cookie)
+		r.AddCookie(second.cookie)
+		if c.callback(c.do(r)).Get("code") == "" {
+			t.Fatal("no code")
+		}
 	}
 }

@@ -51,7 +51,7 @@ const (
 	oauthMaxClients  = 500
 	oauthScopeRead   = "arkism:read"
 	oauthScopeWrite  = "arkism:write"
-	oauthCSRFCookie  = "arkism_oauth_csrf"
+	oauthCSRFCookie  = "arkism_oauth_csrf" // see oauthCookie
 	oauthFormMax     = 16 << 10
 	oauthRedirectMax = 2048
 )
@@ -494,8 +494,10 @@ func (s *Service) oauthAuthorizePage(w http.ResponseWriter, r *http.Request, o *
 			named = Scope{}
 		}
 	}
-	if now := o.now(); o.open.allow(r, now) {
-		req.Waiting = o.waiting.open(client, req, named, oauthClientAddress(r), now)
+	// Each address has its allowance, without a ceiling for all of them: the room is bounded itself, and a
+	// ceiling is what a few addresses could use up to keep everybody else's requests out of the app.
+	if address, now := oauthClientAddress(r), o.now(); o.open.each.allow(address, now) {
+		req.Waiting = o.waiting.open(client, req, named, address, now)
 	}
 	o.consentForm(w, http.StatusOK, t, client, req, consentInput{scope: oauthDefaultSpace(named)}, "")
 }
@@ -520,12 +522,11 @@ func (o *OAuthServer) consentForm(w http.ResponseWriter, status int, t consentTe
 		return
 	}
 	req.Nonce, req.Expires = nonce, o.now().Add(oauthConsentTTL).Unix()
-	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: nonce, Path: "/oauth/authorize", MaxAge: int(oauthConsentTTL / time.Second),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}) // browsers keep Secure cookies on loopback http too
 	waiting, ok := o.waiting.bind(req.Waiting, nonce, o.now())
 	if !ok {
 		req.Waiting = ""
 	}
+	http.SetCookie(w, oauthCookie(req.Waiting, nonce, int(oauthConsentTTL/time.Second)))
 	view := newConsentView(t, client, req, o.sign(req))
 	view.Waiting = waiting
 	if view.Nonce, err = oauthRandom(); err != nil {
@@ -553,7 +554,7 @@ func (o *OAuthServer) readConsent(r *http.Request, t consentText) (consentInput,
 		return in, t.Unreadable
 	}
 	req, ok := o.verify(r.PostForm.Get("request"))
-	cookie, err := r.Cookie(oauthCSRFCookie)
+	cookie, err := r.Cookie(oauthCookie(req.Waiting, "", 0).Name)
 	if !ok || err != nil || req.Nonce == "" || !hmac.Equal([]byte(cookie.Value), []byte(req.Nonce)) {
 		return in, t.Expired
 	}
@@ -577,7 +578,7 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 	}
 	if !in.approve {
 		o.waiting.drop(in.req.Waiting)
-		o.spendConsent(w)
+		o.spendConsent(w, in.req.Waiting)
 		o.redirectError(w, r, in.req.RedirectURI, in.req.State, "access_denied")
 		return
 	}
@@ -586,7 +587,7 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 		var err error
 		if code, err = s.issueOAuthCode(r.Context(), store, in); err == nil {
 			o.waiting.drop(in.req.Waiting)
-			o.spendConsent(w)
+			o.spendConsent(w, in.req.Waiting)
 			o.redirectCode(w, r, in.req, code)
 			return
 		}
@@ -596,17 +597,28 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 	}
 	client, err := store.OAuthClientByID(r.Context(), in.req.ClientID)
 	if err != nil {
-		o.spendConsent(w)
+		o.spendConsent(w, in.req.Waiting)
 		oauthPage(w, status, consentView{Text: t, Problem: problem})
 		return
 	}
 	o.consentForm(w, status, t, client, in.req, in, problem)
 }
 
+// oauthCookie holds the nonce of one page. A page that waits for the app has a cookie of its own, named
+// after its request, so two pages open in one browser do not end each other. Browsers keep Secure cookies
+// on loopback http too.
+func oauthCookie(waiting, nonce string, maxAge int) *http.Cookie {
+	name := oauthCSRFCookie
+	if waiting != "" {
+		name += "_" + waiting
+	}
+	return &http.Cookie{Name: name, Value: nonce, Path: "/oauth/authorize", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}
+}
+
 // spendConsent drops the page's nonce: it is single use, so a second submit of the same page starts
 // over. A form shown again carries a new one.
-func (o *OAuthServer) spendConsent(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: "", Path: "/oauth/authorize", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+func (o *OAuthServer) spendConsent(w http.ResponseWriter, waiting string) {
+	http.SetCookie(w, oauthCookie(waiting, "", -1))
 }
 
 func consentProblem(err error, in consentInput, t consentText) (int, string) {

@@ -1319,7 +1319,7 @@ export class ArkismClient {
     return this.request("POST", `/oauth/register`, undefined, body);
   }
   /** GET /oauth/authorize — Owner consent page for an OAuth client (authorization code with PKCE S256) */
-  getOauthAuthorize(query: { "request"?: string; "poll"?: string; "response_type": string; "client_id": string; "redirect_uri": string; "code_challenge": string; "code_challenge_method": string; "state"?: string; "scope"?: string; "resource"?: string; "workspace_id"?: string; "project_id"?: string }): Promise<{ "state": "waiting" | "answered" | "ended" }> {
+  getOauthAuthorize(query: { "request"?: string; "poll"?: string; "response_type": string; "client_id": string; "redirect_uri": string; "code_challenge": string; "code_challenge_method": string; "state"?: string; "scope"?: string; "resource"?: string; "workspace_id"?: string; "project_id"?: string }): Promise<{ "state": "waiting" | "answered" | "ended"; "space"?: string }> {
     return this.request("GET", `/oauth/authorize`, query, undefined);
   }
   /** POST /oauth/authorize — Approve with the owner token, or cancel, on the consent page */
@@ -1351,7 +1351,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/oauth/requests`, query, undefined);
   }
   /** POST /v1/oauth/requests/{id}/decide — Allow or refuse a waiting assistant (owner only) */
-  postV1OauthRequestsIdDecide(id: string, body: { "scope": Scope; "decision": "approve" | "deny"; "access"?: "read" | "write" }): Promise<{ "id": string; "decision": "approve" | "deny"; "access"?: "read" | "write" }> {
+  postV1OauthRequestsIdDecide(id: string, body: { "scope": Scope; "decision": "approve" | "deny"; "access"?: "read" | "write"; "number"?: string }): Promise<{ "id": string; "decision": "approve" | "deny"; "access"?: "read" | "write" }> {
     return this.request("POST", `/v1/oauth/requests/${encodeURIComponent(id)}/decide`, undefined, body);
   }
   /** GET /livez — Process liveness only */

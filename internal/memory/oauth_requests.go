@@ -12,8 +12,12 @@ package memory
 //     the address is worth nothing without it.
 //   - The answer goes through the same database function as the token form (oauth_issue_code), so only a
 //     human principal who may manage connections in the space, and holds what it hands out, can allow one.
-//   - Anyone can open the page, so requests are few per address and in total. A request the owner did not
-//     start is one to refuse; the app says so, and the number is how the owner tells them apart.
+//   - Anyone can open the page, so requests are few per address and in total, and in a full room the
+//     network that holds the most makes place. A request the owner did not start is one to refuse; the app
+//     says so, and the number is how the owner tells them apart.
+//   - Where several people may allow connections, a request that names no space is nobody's yet. The app
+//     then does not show its number: whoever allows it types the number from their own page. Refusing
+//     stays open to all of them, because it only makes the assistant start again.
 
 import (
 	"context"
@@ -22,6 +26,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -32,13 +37,16 @@ import (
 const (
 	oauthWaitingMax  = 30 // open requests in all; a new one is then answered on the page only
 	oauthWaitingEach = 3  // open requests of one address; the oldest makes room
+	oauthNumberTries = 5  // wrong numbers one person may type for one request
 )
+
+var errOAuthNumber = invalidf("number: not the one on the connection page")
 
 // OAuthConnectRequest is one assistant waiting for the owner's answer, as the app shows it. The name is
 // what the assistant calls itself; the address the answer is sent to is what tells who it is.
 type OAuthConnectRequest struct {
 	ID           string    `json:"id"`
-	Number       string    `json:"number"` // also on the consent page, for the owner to compare
+	Number       string    `json:"number"` // also on the consent page, for the owner to compare; empty when it has to be typed
 	ClientName   string    `json:"client_name"`
 	RedirectHost string    `json:"redirect_host"`
 	RedirectURI  string    `json:"redirect_uri"`
@@ -57,10 +65,12 @@ type OAuthConnectRequestList struct {
 }
 
 // OAuthConnectDecisionInput is the owner's answer. Access is what an approval allows, read when empty.
+// Number is needed to approve a request whose number the list left out.
 type OAuthConnectDecisionInput struct {
 	Scope    Scope  `json:"scope"`
 	Decision string `json:"decision"`
 	Access   string `json:"access,omitempty"`
+	Number   string `json:"number,omitempty"`
 }
 
 // OAuthConnectDecisionResult repeats what was decided.
@@ -90,6 +100,8 @@ type oauthWaiting struct {
 	address string
 	nonce   string // the cookie of the browser that opened the page
 	state   oauthWaitingState
+	space   Scope          // where it was answered
+	tries   map[string]int // wrong numbers by person
 	code    string
 	ends    time.Time
 }
@@ -128,19 +140,20 @@ func (m *oauthWaitingRoom) live(now time.Time) []*oauthWaiting {
 func (m *oauthWaitingRoom) open(client OAuthClient, req oauthRequest, named Scope, address string, now time.Time) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	open := m.live(now)
-	var same []*oauthWaiting
+	var waits []*oauthWaiting // an answered request only waits for its page and takes no place
 	numbers := map[string]bool{}
-	for _, w := range open {
+	for _, w := range m.live(now) {
 		numbers[w.Number] = true
-		if w.address == address && w.state == oauthWaits {
-			same = append(same, w)
+		if w.state <= oauthAnswers {
+			waits = append(waits, w)
 		}
 	}
-	if len(same) >= oauthWaitingEach {
-		delete(m.items, same[0].ID)
-	} else if len(open) >= oauthWaitingMax {
+	leaves, ok := oauthRoomFor(waits, address, named != Scope{})
+	if !ok {
 		return ""
+	}
+	if leaves != nil {
+		delete(m.items, leaves.ID)
 	}
 	number, err := oauthNumber(numbers)
 	if err != nil {
@@ -153,6 +166,59 @@ func (m *oauthWaitingRoom) open(client OAuthClient, req oauthRequest, named Scop
 			RedirectURI: req.RedirectURI, Loopback: loopbackRedirectHost(req.RedirectURI), Access: req.Access,
 			WorkspaceID: named.WorkspaceID, ProjectID: named.ProjectID, CreatedAt: now.UTC(), ExpiresAt: ends.UTC()}}
 	return id
+}
+
+// oauthRoomFor picks the request that makes place for a new one from address, nil when there is place;
+// false when there is none. In a full room the network that would hold the most gives its oldest, so whoever
+// opens many pages pushes out their own. When every network holds one, a request that names a space, which
+// the owner sees only with that space open, makes place for one that does not. waits is oldest first.
+func oauthRoomFor(waits []*oauthWaiting, address string, named bool) (*oauthWaiting, bool) {
+	same, held, from := 0, map[string]int{}, oauthNetwork(address)
+	for _, w := range waits {
+		held[oauthNetwork(w.address)]++
+		if w.address == address {
+			same++
+		}
+	}
+	oldest := func(match func(*oauthWaiting) bool) (*oauthWaiting, bool) {
+		i := slices.IndexFunc(waits, func(w *oauthWaiting) bool { return w.state == oauthWaits && match(w) })
+		if i < 0 {
+			return nil, false
+		}
+		return waits[i], true
+	}
+	if same >= oauthWaitingEach {
+		return oldest(func(w *oauthWaiting) bool { return w.address == address })
+	}
+	if len(waits) < oauthWaitingMax {
+		return nil, true
+	}
+	most, n := from, held[from]+1
+	for _, w := range waits {
+		if network := oauthNetwork(w.address); held[network] > n {
+			most, n = network, held[network]
+		}
+	}
+	if n > 1 {
+		return oldest(func(w *oauthWaiting) bool { return oauthNetwork(w.address) == most })
+	}
+	return oldest(func(w *oauthWaiting) bool { return !named && w.WorkspaceID != "" })
+}
+
+// oauthNetwork is the network of a client address (oauthClientAddress), what one renter usually gets
+// whole: /24, or /48 for IPv6.
+func oauthNetwork(address string) string {
+	bits := 48
+	p, err := netip.ParsePrefix(address) // an IPv6 client is counted by its /64
+	if err != nil {
+		a, err := netip.ParseAddr(address)
+		if err != nil {
+			return address
+		}
+		p, bits = netip.PrefixFrom(a, a.BitLen()), 24
+	}
+	network, _ := p.Addr().Prefix(bits)
+	return network.String()
 }
 
 // oauthNumber is six digits in two groups, unlike any other that waits.
@@ -220,28 +286,42 @@ func (m *oauthWaitingRoom) drop(id string) {
 	delete(m.items, id)
 }
 
-func (m *oauthWaitingRoom) list(scope Scope, now time.Time) []OAuthConnectRequest {
+// list is what who can answer with scope open. With typed the numbers to be typed are left out.
+func (m *oauthWaitingRoom) list(scope Scope, who string, typed bool, now time.Time) []OAuthConnectRequest {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := []OAuthConnectRequest{}
 	for _, w := range m.live(now) {
-		if w.state == oauthWaits && w.inSpace(scope) {
-			out = append(out, w.OAuthConnectRequest)
+		if w.state != oauthWaits || !w.inSpace(scope) || w.tries[who] >= oauthNumberTries {
+			continue
 		}
+		item := w.OAuthConnectRequest
+		if typed && w.WorkspaceID == "" {
+			item.Number = ""
+		}
+		out = append(out, item)
 	}
 	return out
 }
 
-// claim holds a waiting request for one answer; a second answer finds none.
-func (m *oauthWaitingRoom) claim(id string, scope Scope, now time.Time) (oauthRequest, bool) {
+// claim holds a waiting request for one answer; a second answer finds none. With typed the person must
+// have sent the number of a request that names no space.
+func (m *oauthWaitingRoom) claim(id string, scope Scope, who, number string, typed bool, now time.Time) (oauthRequest, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	w := m.items[id]
-	if w == nil || w.state != oauthWaits || !now.Before(w.ends) || !w.inSpace(scope) {
-		return oauthRequest{}, false
+	if w == nil || w.state != oauthWaits || !now.Before(w.ends) || !w.inSpace(scope) || w.tries[who] >= oauthNumberTries {
+		return oauthRequest{}, ErrNotFound
 	}
-	w.state = oauthAnswers
-	return w.req, true
+	if typed && w.WorkspaceID == "" && strings.ReplaceAll(number, " ", "") != strings.ReplaceAll(w.Number, " ", "") {
+		if w.tries == nil {
+			w.tries = map[string]int{}
+		}
+		w.tries[who]++
+		return oauthRequest{}, errOAuthNumber
+	}
+	w.state, w.space = oauthAnswers, scope
+	return w.req, nil
 }
 
 // settle ends a claim. An answer stays long enough for the page to collect it; oauthWaits gives the
@@ -270,19 +350,22 @@ func (s *Service) oauthWaitPage(w http.ResponseWriter, r *http.Request, o *OAuth
 		return
 	}
 	nonce := ""
-	if cookie, err := r.Cookie(oauthCSRFCookie); err == nil {
+	if cookie, err := r.Cookie(oauthCookie(id, "", 0).Name); err == nil {
 		nonce = cookie.Value
 	}
 	if r.URL.Query().Get("poll") != "" {
-		state := "ended"
+		answer := map[string]string{"state": "ended"}
 		if found, ok := o.waiting.look(id, nonce, now); ok {
-			state = "answered"
+			answer["state"] = "answered"
 			if found.state < oauthApproved {
-				state = "waiting"
+				answer["state"] = "waiting"
+			}
+			if found.state == oauthApproved { // the page names the space before it goes on
+				answer["space"] = found.space.WorkspaceID + " / " + found.space.ProjectID
 			}
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, map[string]string{"state": state})
+		writeJSON(w, http.StatusOK, answer)
 		return
 	}
 	found, ok := o.waiting.collect(id, nonce, now)
@@ -292,23 +375,36 @@ func (s *Service) oauthWaitPage(w http.ResponseWriter, r *http.Request, o *OAuth
 	}
 	switch found.state {
 	case oauthApproved:
-		o.spendConsent(w)
+		o.spendConsent(w, id)
 		o.redirectCode(w, r, found.req, found.code)
 	case oauthDenied:
-		o.spendConsent(w)
+		o.spendConsent(w, id)
 		o.redirectError(w, r, found.req.RedirectURI, found.req.State, "access_denied")
 	default:
 		o.consentForm(w, http.StatusOK, t, OAuthClient{ID: found.req.ClientID, Name: found.ClientName}, found.req, consentInput{scope: oauthDefaultSpace(Scope{WorkspaceID: found.WorkspaceID, ProjectID: found.ProjectID})}, "")
 	}
 }
 
-func (s *Service) oauthListRequests(w http.ResponseWriter, r *http.Request, o *OAuthServer, _ OAuthStore) {
-	respond(w, OAuthConnectRequestList{Items: o.waiting.list(projectScope(scopeQuery(r)), o.now()), Authority: AuthorityDataOnly}, nil)
+func oauthPerson(ctx context.Context) string {
+	if a, ok := ctx.Value(httpActorKey{}).(*httpActor); ok {
+		return a.principal
+	}
+	return ""
+}
+
+func (s *Service) oauthListRequests(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
+	typed, err := store.OAuthSharedApproval(ContextWithPostgresToken(r.Context(), bearer(r)))
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	items := o.waiting.list(projectScope(scopeQuery(r)), oauthPerson(r.Context()), typed, o.now())
+	respond(w, OAuthConnectRequestList{Items: items, Authority: AuthorityDataOnly}, nil)
 }
 
 func (in *OAuthConnectDecisionInput) valid() bool {
 	return validScope(projectScope(in.Scope)) && (in.Decision == oauthDecisionApprove || in.Decision == oauthDecisionDeny) &&
-		(in.Access == "" || in.Access == "read" || in.Access == "write")
+		(in.Access == "" || in.Access == "read" || in.Access == "write") && len(in.Number) <= 16
 }
 
 // oauthDecideRequest is the owner's answer from the app. Like oauthOwnerRevoke it decodes first.
@@ -331,19 +427,21 @@ func (s *Service) oauthDecideRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) answerOAuthRequest(ctx context.Context, store OAuthStore, token, id string, in OAuthConnectDecisionInput) (OAuthConnectDecisionResult, error) {
-	o, scope := s.OAuth, projectScope(in.Scope)
+	o, scope, who, typed := s.OAuth, projectScope(in.Scope), oauthPerson(ctx), false
 	out := OAuthConnectDecisionResult{ID: id, Decision: in.Decision}
-	req, ok := o.waiting.claim(id, scope, o.now())
-	if !ok {
-		return out, ErrNotFound
+	var err error
+	if in.Decision == oauthDecisionApprove {
+		if typed, err = store.OAuthSharedApproval(ContextWithPostgresToken(ctx, token)); err != nil {
+			return out, err
+		}
+	}
+	req, err := o.waiting.claim(id, scope, who, in.Number, typed, o.now())
+	if err != nil {
+		return out, err
 	}
 	if in.Decision == oauthDecisionDeny {
 		o.waiting.settle(id, oauthDenied, "", o.now())
-		actor := ""
-		if a, ok := ctx.Value(httpActorKey{}).(*httpActor); ok {
-			actor = a.principal
-		}
-		s.oauthAudit(ctx, token, OAuthGrant{ID: "client:" + req.ClientID, WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID}, actor, "oauth:deny")
+		s.oauthAudit(ctx, token, OAuthGrant{ID: "client:" + req.ClientID, WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID}, who, "oauth:deny")
 		return out, nil
 	}
 	out.Access = "read"

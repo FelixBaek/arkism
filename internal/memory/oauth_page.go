@@ -10,7 +10,8 @@ import (
 // The consent page, in Korean or English by the browser's language. It is never framed
 // (frame-ancestors 'none'), loads no remote resource, is never cached, and sends no referrer, so the
 // code in the redirect and the token typed into it reach no third party. Its one script, allowed by a
-// nonce, asks this server whether the owner has answered in the app; it never sees the code.
+// nonce, asks this server whether the owner has answered in the app and in which space; it never sees
+// the code.
 
 type consentView struct {
 	Text       consentText
@@ -42,7 +43,7 @@ type consentText struct {
 	Token, Workspace, Project, Access, Read, Write, Note, Approve, Deny               string
 
 	// answering in the app
-	InApp, OpenApp, FindRequest, Compare, Number, SpaceNamed, SpaceOpen, Waits, Ends, NoApp, WithToken, Cancel string
+	InApp, OpenApp, OpenSpace, FindRequest, Compare, Number, SpaceNamed, SpaceOpen, Waits, Allowed, Ends, NoApp, WithToken, Cancel string
 
 	// problems
 	UnknownClient, BadRedirect, NotStarted, Unreadable, Expired, TooMany, Missing, BadScope, Refused, NotRecorded string
@@ -62,14 +63,16 @@ var consentEnglish = consentText{
 
 	InApp:       "Allow it in the Arkism app",
 	OpenApp:     "Open the Arkism app you are signed in to.",
+	OpenSpace:   "Switch the app to this space:",
 	FindRequest: "Go to Settings › Connection and find this request. Review shows it too.",
-	Compare:     "Press Allow only if the number there is the same.",
+	Compare:     "Press Allow only if the number there is the same. If the app asks for a number, type the one below.",
 	Number:      "Number",
 	SpaceNamed:  "Space:",
 	SpaceOpen:   "Space: the one open in the app when you allow it",
 	Waits:       "Waiting for your answer. This page goes on by itself.",
+	Allowed:     "Allowed. Space:",
 	Ends:        "The request ends after 10 minutes.",
-	NoApp:       "Too many requests are waiting to send this one to the app. Try again in about 10 minutes, or approve below.",
+	NoApp:       "Too many requests are waiting to send this one to the app. Refuse the ones you did not start in the app under Settings › Connection and connect again, or try again in about 10 minutes.",
 	WithToken:   "Can't use the app? Approve with the owner token",
 	Cancel:      "Cancel",
 
@@ -99,14 +102,16 @@ var consentKorean = consentText{
 
 	InApp:       "Arkism 앱에서 허용해 주세요",
 	OpenApp:     "로그인해 둔 Arkism 앱을 열어요.",
+	OpenSpace:   "앱에서 이 공간으로 바꿔요:",
 	FindRequest: "설정 › 연결에서 이 요청을 찾아요. 검토에도 나와요.",
-	Compare:     "번호가 같을 때만 허용하기를 눌러요.",
+	Compare:     "번호가 같을 때만 허용하기를 눌러요. 앱이 번호를 물으면 아래 번호를 입력해요.",
 	Number:      "확인 번호",
 	SpaceNamed:  "공간:",
 	SpaceOpen:   "공간: 허용할 때 앱에 열려 있는 공간",
 	Waits:       "답을 기다리고 있어요. 허용하면 저절로 넘어가요.",
+	Allowed:     "허용했어요. 공간:",
 	Ends:        "이 요청은 10분 뒤에 끝나요.",
-	NoApp:       "기다리는 요청이 너무 많아서 앱으로 보내지 못했어요. 10분쯤 뒤에 다시 시도하거나 아래에서 승인해 주세요.",
+	NoApp:       "기다리는 요청이 너무 많아서 앱으로 보내지 못했어요. 앱의 설정 › 연결에서 직접 시작하지 않은 요청을 거절하고 다시 연결하거나, 10분쯤 뒤에 다시 시도해 주세요.",
 	WithToken:   "앱을 쓸 수 없나요? 주인 토큰으로 승인하기",
 	Cancel:      "취소",
 
@@ -152,9 +157,9 @@ ol{padding-left:1.3rem;margin:.5rem 0}h2{font-size:1.1rem;margin:0}summary{curso
 {{if .Waiting.ID}}<p>{{if .Waiting.WorkspaceID}}{{.Text.SpaceNamed}} <bdi>{{.Waiting.WorkspaceID}} / {{.Waiting.ProjectID}}</bdi>{{else}}{{.Text.SpaceOpen}}{{end}}</p>{{end}}</div>
 {{if .Loopback}}<div class="box warn">{{.Text.Loopback}}</div>{{end}}
 {{if .Waiting.ID}}<div class="box" id="waiting" data-wait="{{.WaitURL}}"><h2>{{.Text.InApp}}</h2>
-<ol><li>{{.Text.OpenApp}}</li><li>{{.Text.FindRequest}}</li><li>{{.Text.Compare}}</li></ol>
+<ol><li>{{.Text.OpenApp}}</li>{{if .Waiting.WorkspaceID}}<li>{{.Text.OpenSpace}} <strong><bdi>{{.Waiting.WorkspaceID}} / {{.Waiting.ProjectID}}</bdi></strong></li>{{end}}<li>{{.Text.FindRequest}}</li><li>{{.Text.Compare}}</li></ol>
 <div>{{.Text.Number}}</div><div class="number">{{.Waiting.Number}}</div>
-<div role="status">{{.Text.Waits}}</div><div>{{.Text.Ends}}</div>
+<div role="status" id="state" data-allowed="{{.Text.Allowed}}">{{.Text.Waits}}</div><div>{{.Text.Ends}}</div>
 <form method="post" action="/oauth/authorize"><input type="hidden" name="request" value="{{.Request}}">
 <button type="submit" name="decision" value="deny">{{.Text.Cancel}}</button></form></div>
 {{else}}<div class="box warn">{{.Text.NoApp}}</div>{{end}}
@@ -183,7 +188,16 @@ ol{padding-left:1.3rem;margin:.5rem 0}h2{font-size:1.1rem;margin:0}summary{curso
     asking = true; clearTimeout(timer);
     try {
       const answer = await fetch(url + "&poll=1", { cache: "no-store" });
-      if (answer.ok && (await answer.json()).state !== "waiting") { location.replace(url); return; }
+      const now = answer.ok ? await answer.json() : { state: "waiting" };
+      if (now.state !== "waiting") {
+        if (now.space) { // say where the assistant was let in before going on
+          const line = document.getElementById("state");
+          line.textContent = line.dataset.allowed + " " + now.space;
+          await new Promise((done) => setTimeout(done, 1500));
+        }
+        location.replace(url);
+        return;
+      }
     } catch (_) { /* offline for a moment: asked again */ }
     asking = false; timer = setTimeout(ask, 3000);
   };

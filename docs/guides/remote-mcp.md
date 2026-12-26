@@ -114,11 +114,23 @@ opens Arkism's consent page, which shows a six-digit number and waits. Then:
 3. Compare the number and the address the answer goes to. The name is only what the assistant calls itself.
 4. Choose read only or read and write, and press **Allow**. The consent page goes on by itself.
 
-Refuse a request you did not start, whatever its name says. The assistant gets the space that is open
-in the app; a connector URL that names a space is shown in that space only. A request ends after ten
-minutes, is answered once, and only the browser that opened it can take the answer to the assistant.
-One address can have three requests waiting and the server thirty. Waiting requests are kept in memory,
-so a restart of the memory server ends them. Allowing and refusing are both in the access records.
+Refuse a request you did not start, whatever its name says, and read the host name to its end: the part just
+before the first `/` tells whose it is. The assistant gets the space that is open in the app; the
+connection page names it once you allowed. A sign-in address with `workspace_id` and `project_id` asks for
+that one space. Its page tells you which space to open in the app, and the request shows only there. The
+connector URL cannot name a space.
+
+When several people on the server may allow connections, the app shows such a request without its number
+and asks the person to type the one on their page. Five wrong numbers hide the request from whoever typed
+them. Anyone who may allow a request may also refuse it.
+
+A request ends after ten minutes, is answered once, and only the browser that opened it can take the
+answer to the assistant. One address can have three requests waiting and the server thirty. When all thirty
+places are taken, the network with the most requests loses its oldest one; refusing requests in the app
+frees their places at once, and **Refuse all** appears when more than three wait. Waiting requests are kept
+in memory, so a restart of the memory server ends them. Allowing and refusing are both in the access records.
+
+A return address must be plain ASCII: a client with an international host name registers its `xn--` form.
 
 Without the app, open **Can't use the app?** on the page and paste the owner token there. It is checked
 once and never stored or handed to the assistant.
