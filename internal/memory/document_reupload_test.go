@@ -98,13 +98,18 @@ func TestSameTextUnderAnotherNameIsAccepted(t *testing.T) {
 	}
 }
 
-// Where a space keeps no document text, every document still has its own evidence.
+// Where a space keeps no document text, every document still has its own evidence, a text sent
+// without an id too.
 func TestDocumentsWithoutStoredTextDoNotCollide(t *testing.T) {
-	f, _ := wikiFixture(t, factsAnswer("semantic", docFactTest), factsAnswer("semantic", docFactColor))
+	f, _ := wikiFixture(t, factsAnswer("semantic", docFactTest), factsAnswer("semantic", docFactColor), factsAnswer("semantic", docFactOld), factsAnswer("semantic", docFactNew))
 	putSettings(t, f, scopeA, SpaceConfigInput{StoreDocumentText: ptr(false)})
 	first, second := uploadNamed(t, f, "a.txt", docFactTest), uploadNamed(t, f, "b.txt", docFactColor)
 	if first.SourceID == second.SourceID || second.CandidatesCreated != 1 {
 		t.Fatalf("first %+v second %+v", first, second)
+	}
+	sent, err := f.svc.Ingest(testCtx, f.human, IngestInput{Scope: scopeA, Items: []IngestItem{{Content: docFactOld}, {Content: docFactNew}}})
+	if err != nil || len(sent.Items) != 2 || sent.Items[0].SourceID == "" || sent.Items[0].SourceID == sent.Items[1].SourceID {
+		t.Fatalf("ingest %+v %v", sent, err)
 	}
 }
 

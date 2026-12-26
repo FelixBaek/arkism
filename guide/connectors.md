@@ -62,6 +62,9 @@ connected.
    fail, the run ends with their error.
 4. Delete the documents of removed items. A scheduled run (the worker) may not
    delete; those items wait as `pending_deletes` until the owner's next run.
+   Deleting one erases the text of all its versions and what was made from it,
+   approved memories too. When another document holds the same text (a mail that
+   arrived twice, a copy of a page), that text and its memories stay with it.
    An item that comes back later (restored from the trash, or connected again
    after `remove_documents`) is imported again. A text a person deleted in
    Arkism is not: the item is skipped with the reason `source_deleted`.

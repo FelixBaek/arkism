@@ -193,7 +193,11 @@ func init() {
 			}
 			page := connectorPage{Removed: res.Removed, Cursor: res.Cursor, More: res.More}
 			for _, it := range res.Items {
-				page.Items = append(page.Items, ConnectorRef{ID: it.ID, Title: it.Title, URL: "https://docs.invalid/d/" + it.ID})
+				ref := ConnectorRef{ID: it.ID, Title: it.Title}
+				if !strings.HasPrefix(it.ID, "mail-") { // a mail has no link
+					ref.URL = "https://docs.invalid/d/" + it.ID
+				}
+				page.Items = append(page.Items, ref)
 			}
 			return page, nil
 		},

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -290,5 +291,90 @@ func TestPostgresConnectorSyncGoesOnAcrossRuns(t *testing.T) {
 	q := url.Values{"workspace_id": {scope.WorkspaceID}, "project_id": {scope.ProjectID}, "status": {"candidate"}, "limit": {"100"}}
 	if code := c.call("owner", "GET", "/v1/memory_candidates?"+q.Encode(), nil, &waiting); code != http.StatusOK || len(waiting.Items) != 8 {
 		t.Fatalf("candidates %d %d", code, len(waiting.Items))
+	}
+}
+
+// evidence lists the texts of the space's evidence that a person can still read.
+func (c *connectorDB) evidence(principal string, scope Scope) []string {
+	c.t.Helper()
+	rows, err := c.svc.Repo.ListRecords(ContextWithPostgresToken(context.Background(), c.token[principal]), scope, "sources", 100)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	out := []string{}
+	for _, r := range rows {
+		if live(r) && !r.PrivacyQuarantined {
+			out = append(out, r.Text)
+		}
+	}
+	return out
+}
+
+// Two items with the same text have one evidence. What was made from it stays until the last of
+// them is gone, and then the evidence of every version goes.
+func TestPostgresConnectorKeepsWhatAnotherItemHolds(t *testing.T) {
+	c := newConnectorDB(t)
+	scope := connectorDBScope("proj-a")
+	c.chunks("owner", scope)
+	c.connect("owner", scope)
+	ctx := ContextWithPostgresToken(context.Background(), c.token["owner"])
+	run := func(step string, want ConnectorStats) {
+		t.Helper()
+		if got := c.sync("owner", scope); got.Stats != want {
+			t.Fatalf("%s: %+v, want %+v", step, got, want)
+		}
+	}
+	waiting := func() []Record {
+		t.Helper()
+		rows, err := c.svc.Repo.ListRecordsByStatus(ctx, scope, "memory_candidates", "candidate", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.DeleteFunc(rows, func(r Record) bool { return r.PrivacyQuarantined })
+	}
+	c.docs.put("mail-1", "Release plan", "Project Falcon ships on Fridays.")
+	c.docs.put("mail-2", "Release plan", "Project Falcon ships on Fridays.")
+	run("the same mail twice", ConnectorStats{Imported: 2})
+	first := waiting()
+	if len(first) != 1 || len(c.evidence("owner", scope)) != 1 {
+		t.Fatalf("waiting %+v, evidence %q", first, c.evidence("owner", scope))
+	}
+	c.docs.drop("mail-1")
+	run("one copy gone", ConnectorStats{Removed: 1})
+	if got := waiting(); len(got) != 1 || got[0].ID != first[0].ID || len(c.evidence("owner", scope)) != 1 {
+		t.Fatalf("one copy gone: waiting %+v, evidence %q", got, c.evidence("owner", scope))
+	}
+	memory, err := c.svc.ReviewCandidate(ctx, c.token["owner"], first[0].ID, CandidateReviewInput{Scope: scope, ExpectedRevision: first[0].Revision, Action: "approve"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.docs.put("mail-3", "Release plan", "Project Falcon ships on Fridays.")
+	run("a third copy", ConnectorStats{Imported: 1})
+	c.docs.drop("mail-3")
+	run("the third copy gone", ConnectorStats{Removed: 1})
+	if m, err := c.svc.Repo.Get(ctx, "memories", scope, memory.ID); err != nil || m.PrivacyQuarantined || m.Status != statusActive {
+		t.Fatalf("the memory went with a copy: %+v %v", m, err)
+	}
+	c.docs.put("mail-2", "Release plan", "Project Falcon ships on Mondays.")
+	run("the last copy edited", ConnectorStats{Updated: 1})
+	c.docs.drop("mail-2")
+	run("the last copy gone", ConnectorStats{Removed: 1})
+	if m, err := c.svc.Repo.Get(ctx, "memories", scope, memory.ID); err == nil && !m.PrivacyQuarantined || len(waiting()) != 0 || len(c.evidence("owner", scope)) != 0 {
+		t.Fatalf("after the last copy: memory %+v %v, waiting %+v, evidence %q", m, err, waiting(), c.evidence("owner", scope))
+	}
+}
+
+// Where a space keeps no document text, two items without a link still have their own evidence.
+func TestPostgresConnectorItemsWithoutStoredTextDoNotShare(t *testing.T) {
+	c := newConnectorDB(t)
+	scope := connectorDBScope("proj-a")
+	if code := c.call("owner", "PATCH", "/v1/spaces/org-a/proj-a/config", SpaceConfigInput{ExtractionMode: ptr(spaceExtractChunks), StoreDocumentText: ptr(false)}, nil); code != http.StatusOK {
+		t.Fatal("space settings", code)
+	}
+	c.connect("owner", scope)
+	c.docs.put("mail-1", "Release plan", "Project Falcon ships on Fridays.")
+	c.docs.put("mail-2", "Tabs", "The team indents with tabs.")
+	if got := c.sync("owner", scope); got.Stats != (ConnectorStats{Imported: 2}) || len(c.evidence("owner", scope)) != 2 {
+		t.Fatalf("%+v, evidence %q", got, c.evidence("owner", scope))
 	}
 }

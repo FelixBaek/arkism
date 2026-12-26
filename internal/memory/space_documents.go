@@ -216,7 +216,7 @@ func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Deci
 		return docRestoreMerged, nil
 	}
 	if len(fresh) > 0 {
-		if err = s.storeExtractSources(ctx, token, scope, "file:"+doc.Label, fresh, !settings.keepsDocumentText()); err != nil {
+		if err = s.storeExtractSources(ctx, token, scope, docID, "file:"+doc.Label, fresh, !settings.keepsDocumentText()); err != nil {
 			return "", err
 		}
 	}

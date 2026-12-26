@@ -374,8 +374,14 @@ func asDoc(v any) (doc any) {
 	return doc
 }
 
-// docContains is jsonb @> for objects of plain values.
+// docContains is jsonb @> for objects of plain values and lists of them.
 func docContains(doc, want any) bool {
+	if list, ok := want.([]any); ok {
+		have, _ := doc.([]any)
+		return !slices.ContainsFunc(list, func(v any) bool {
+			return !slices.ContainsFunc(have, func(h any) bool { return docContains(h, v) })
+		})
+	}
 	fields, ok := want.(map[string]any)
 	if !ok {
 		return reflect.DeepEqual(doc, want)
