@@ -131,7 +131,7 @@ func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInp
 		item.Status, item.Reason = "candidate", "merge_proposed"
 		return item
 	}
-	if in.activation == activationInstant {
+	if in.activation == activationInstant && heldReason(held) == "review_required" { // what orderHeld found waits here too
 		if ok, _ := s.activateInstantly(ctx, token, scope, cand, false); ok {
 			item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", cand.ID
 			return item

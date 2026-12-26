@@ -241,14 +241,17 @@ func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInp
 	}
 	order := cand
 	order.Tags = asOrdered(cand.Tags)
-	if why := orderRefusal(order); why != "" {
-		if held := heldReason(why); held != "review_required" {
-			out.Reason = held
-		}
-		return out, true, nil
+	why := orderRefusal(order)
+	if held := heldReason(why); held != "review_required" {
+		out.Reason = held
+		return out, true, s.leaveToPerson(ctx, scope, cand)
 	}
-	if c.Rule == "" && ruleOf(cand) != "" && !statedByUser(cand) {
-		return item, false, nil // the AI's guess of a rule keeps waiting beside what the user said
+	// A rule only the AI saw, or one its caller may not write, keeps waiting beside the plain words the user ordered.
+	if c.Rule == "" && ruleOf(cand) != "" && (needsPerson(cand) || !statedByUser(cand)) && !openQuestion(cand) && !slices.Contains(cand.Tags, dreamUndoneTag) {
+		return item, false, nil
+	}
+	if why != "" {
+		return out, true, nil
 	}
 	ok, why := s.activateInstantly(ctx, token, scope, order, true)
 	if ok {
@@ -260,6 +263,23 @@ func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInp
 	return out, true, nil
 }
 
+// leaveToPerson marks a claim the AI had noticed once an order for the same words was held: the user was told
+// that they decide, so the dream may not.
+func (s *Service) leaveToPerson(ctx context.Context, scope Scope, cand Record) error {
+	if needsPerson(cand) || orderedByUser(cand) {
+		return nil
+	}
+	return s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		r, err := tx.Get(ctx, "memory_candidates", scope, cand.ID)
+		if err != nil || r.Status != "candidate" {
+			return err
+		}
+		r.Tags, r.UpdatedAt = append(slices.Clone(r.Tags), needsPersonTag), time.Now().UTC()
+		r.Revision++
+		return tx.Replace(ctx, "memory_candidates", r, r.Revision-1)
+	})
+}
+
 // carryHolds keeps a claim that is captured anew beside the waiting record of its words from getting past
 // what holds that one: a person took it back, or it waits on an open question.
 func carryHolds(c *CaptureClaim, cand Record) {
@@ -267,7 +287,9 @@ func carryHolds(c *CaptureClaim, cand Record) {
 	if slices.Contains(cand.Tags, dreamUndoneTag) {
 		c.labels = append(c.labels, dreamUndoneTag)
 	}
-	if openQuestion(cand) || needsPerson(cand) {
+	if openQuestion(cand) {
+		c.labels = append(c.labels, openQuestionTag)
+	} else if needsPerson(cand) {
 		c.labels = append(c.labels, needsPersonTag)
 	}
 }

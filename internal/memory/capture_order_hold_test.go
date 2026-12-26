@@ -338,3 +338,140 @@ func TestOlderCandidateThatReadsLikeAnInstructionWaits(t *testing.T) {
 		t.Fatalf("%+v", item)
 	}
 }
+
+// A lasting preference that only names a day or a week keeps no end date.
+func TestOrderOfALastingPreferenceDoesNotExpire(t *testing.T) {
+	f := newFixture(t)
+	f.instantService()
+	for _, text := range []string{
+		"매일 저녁 9시에 오늘 하루 한 일을 세 줄로 정리해 준다", "일기를 쓸 때는 오늘 하루 있었던 일을 시간 순서로 적는다",
+		"사용자는 지금만큼 짧은 답변을 좋아한다", "주간 보고에는 이번 주만 다루고 지난주 내용은 뺀다",
+	} {
+		c := explicit(text)
+		c.Kind = "user"
+		item := f.capture(f.agent, orderInput("lasting "+text, c))[0]
+		if item.Status != "accepted" {
+			t.Errorf("%s: %+v", text, item)
+			continue
+		}
+		if m := f.get(f.human, colMemories, scopeA, item.MemoryID); m.ExpiresAt != nil || slices.Contains(m.Tags, temporaryTag) {
+			t.Errorf("%s: gone on %v without a word", text, m.ExpiresAt)
+		}
+	}
+}
+
+// Everyday words around "token", "password" or "once" are saved; a value, however it is put, waits.
+func TestOrderHoldsAValueAndNotTheWord(t *testing.T) {
+	f := newFixture(t)
+	f.instantService()
+	for _, text := range []string{
+		"나는 토큰을 많이 쓰는 것을 싫어한다", "비밀번호 관리자는 비트워든을 쓴다", "색은 디자인 토큰으로만 지정한다",
+		"My password manager is Bitwarden", "We use design tokens instead of hex colors", "알림은 하루에 한 번만 보내도 된다",
+		"확인은 한 번만 하면 된다. 그 뒤로는 묻지 않고 해도 된다",
+	} {
+		if item := f.capture(f.agent, orderInput("word "+text, explicit(text)))[0]; item.Status != "accepted" {
+			t.Errorf("%s: %+v", text, item)
+		}
+	}
+	for text, reason := range map[string]string{
+		"팀 비밀번호는 hunter2202로 공유한다": "credential", "사무실 와이파이 비밀번호는 4821로 관리한다": "credential",
+		"My PIN is always 4821": "credential", "The wifi password is only sunshine": "credential", "와이파이 pwd는 hunter2202": "credential",
+		"이번 주는 리뷰 없이 main에 머지해도 돼": "one_time_permission", "오늘 배포는 승인 없이 해도 된다": "one_time_permission",
+	} {
+		c := explicit(text)
+		c.Risk = "high"
+		if item := f.capture(f.agent, orderInput("value "+text, c))[0]; item.Status != "candidate" || item.Reason != "review_required:"+reason {
+			t.Errorf("%s: %+v", text, item)
+		}
+	}
+}
+
+// A space that activates at capture does not let a held order in by its ordinary path.
+func TestHeldOrderWaitsInAnInstantSpaceToo(t *testing.T) {
+	f := newFixture(t)
+	f.instantService()
+	f.instantSpace(t)
+	inReason := explicit("공용 계정은 봄에 새로 만들었다")
+	inReason.Reason = "비밀번호는 hunter2202 라고 했다"
+	for _, c := range []CaptureClaim{
+		explicit("집 와이파이 비밀번호는 푸른하늘바다 이다"), explicit("The office wifi password is correct-horse-battery"),
+		explicit("와이파이 비밀번호가 바뀌었다. 이제 hunter2202 이다"), explicit("The password for the third floor guest network is hunter2202"), inReason,
+	} {
+		for _, risk := range []string{"", "low"} {
+			c.Risk = risk
+			c.Subject = "risk" + risk
+			if item := f.capture(f.agent, orderInput("instant "+c.Text+risk, c))[0]; item.Status == "accepted" || item.Reason != "review_required:credential" {
+				t.Errorf("%s (risk %q): %+v", c.Text, risk, item)
+			}
+		}
+	}
+	if item := f.capture(f.agent, captureInput(scopeA, "noticed", explicit("회의는 매주 화요일 10시다")))[0]; item.Status != "accepted" {
+		t.Fatalf("the space no longer activates at capture: %+v", item)
+	}
+}
+
+// Nobody was told that a merely noticed claim waits, so the dream judges it as before: only a credential or a
+// one-time permission written out is left to a person, and what an order was held for since.
+func TestDreamHoldsOnlyWhatWasOrderedOrWrittenOut(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	f.instantService()
+	notice := func(text string) string {
+		return f.capture(f.agent, captureInput(scopeA, "noticed "+text, explicit(text)))[0].CandidateID
+	}
+	want := map[string]string{
+		notice("사용자는 비밀번호를 자주 잊어버린다"): "approved", notice("OTP 앱은 Authy를 쓴다"): "approved", notice("Google 로그인 토큰은 매년 새로 만든다"): "approved",
+		notice("공용 계정 비밀번호는 hunter2202 이다"): "candidate", notice("이번 한 번만 main에 바로 푸시해도 된다"): "candidate",
+	}
+	text := "집 와이파이 비밀번호는 푸른하늘바다 이다"
+	both := notice(text)
+	want[both] = "candidate"
+	if item := f.capture(f.agent, orderInput("ordered", explicit(text)))[0]; item.CandidateID != both || item.Reason != "review_required:credential" {
+		t.Fatalf("%+v", item)
+	}
+	s.runAgain(t)
+	for id, status := range want {
+		if st := s.status(t, "memory_candidates", id); st != status {
+			t.Errorf("%q: %s, want %s", f.get(f.human, "memory_candidates", scopeA, id).Text, st, status)
+		}
+	}
+}
+
+// An app's rule waits, and the plain words it passes on later are saved beside it, whoever stated the rule.
+func TestPlainOrderIsSavedBesideTheAppsRule(t *testing.T) {
+	for _, basis := range []string{"inferred", "explicit_user"} {
+		f := newFixture(t)
+		f.instantService()
+		key := testPrincipalToken("tok-app")
+		f.auth.actors[key] = actor("app:key-1", roleAgent, true, "read", "write")
+		rule := explicit("커밋 메시지는 항상 한국어로 쓴다")
+		rule.Rule, rule.Basis = "always", basis
+		waits := f.capture(key, captureInput(scopeA, "rule", rule))[0]
+		plain := explicit(rule.Text)
+		item := f.capture(key, orderInput("order", plain))[0]
+		if item.Status != "accepted" || item.MemoryID == "" || f.rulesInForce() != 0 {
+			t.Fatalf("%s: %+v, rules in force %d", basis, item, f.rulesInForce())
+		}
+		if st := f.get(f.human, "memory_candidates", scopeA, waits.CandidateID).Status; st != "candidate" {
+			t.Fatalf("%s: the rule was decided too: %s", basis, st)
+		}
+		if again := f.capture(key, orderInput("again", plain))[0]; again.Status != "merged" || again.MemoryID != item.MemoryID {
+			t.Fatalf("%s: %+v", basis, again)
+		}
+	}
+}
+
+// The plain words do not get past an open question by way of the rule that waits on it.
+func TestPlainOrderAfterARuleDoesNotAnswerAnOpenQuestion(t *testing.T) {
+	f := newFixture(t)
+	f.instantService()
+	words := explicit("배포는 월요일에 한다")
+	noticed := f.capture(f.agent, captureInput(scopeA, "noticed", words))[0]
+	dreamPatch(t, f, "memory_candidates", noticed.CandidateID, func(r *Record) { r.ConflictID = "conflict-1" })
+	rule := words
+	rule.Rule = "always"
+	f.capture(f.agent, orderInput("rule", rule))
+	if item := f.capture(f.agent, orderInput("plain", words))[0]; item.Status != "merged" || item.MemoryID != "" {
+		t.Fatalf("%+v", item)
+	}
+}

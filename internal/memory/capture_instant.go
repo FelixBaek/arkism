@@ -159,6 +159,11 @@ func orderHeld(cand Record) string {
 	return ""
 }
 
+// noticedHeld: the user's words, noticed and not ordered, write a credential out or permit something this once.
+func noticedHeld(cand Record) bool {
+	return statedByUser(cand) && (secretscan.StatedCredential(cand.Text) && secretscan.GivesCredential(cand.Text) || oneTimePermission(cand.Kind, cand.Text))
+}
+
 // heldReason is the answer's reason for a claim that waits: plain, or with what orderHeld found.
 func heldReason(refusal string) string {
 	if slices.Contains([]string{orderHeldCredential, orderHeldOneTime, orderHeldInstruction}, refusal) {
@@ -192,17 +197,21 @@ func readsLikeInstruction(r Record) bool {
 }
 
 // needsPersonTag marks a candidate that only a person may approve: a rule from a caller that may not
-// write rules (mayDirect), or an order for words that already wait on an open question (carryHolds).
-const needsPersonTag = "review:needs_person"
+// write rules (mayDirect), or words the user ordered to be remembered and was told to look at (orderStanding).
+// openQuestionTag marks an order for words that already wait on an open question (carryHolds).
+const (
+	needsPersonTag  = "review:needs_person"
+	openQuestionTag = "review:open_question"
+)
 
 // needsPerson also knows a rule an app or connector sent before the tag existed.
 func needsPerson(r Record) bool {
-	return slices.Contains(r.Tags, needsPersonTag) || ruleOf(r) != "" && (&PublicMode{}).PublicPrincipal(r.CreatedBy)
+	return slices.Contains(r.Tags, needsPersonTag) || slices.Contains(r.Tags, openQuestionTag) || ruleOf(r) != "" && (&PublicMode{}).PublicPrincipal(r.CreatedBy)
 }
 
-// openQuestion: the claim is in a conflict, or the classifier found it at odds with another.
+// openQuestion: the claim, or an earlier one of the same words, is in a conflict, or the classifier found it at odds with another.
 func openQuestion(r Record) bool {
-	return r.ConflictID != "" || r.Status == "conflicted" || r.Classification != nil && r.Classification.Relation != ""
+	return slices.Contains(r.Tags, openQuestionTag) || r.ConflictID != "" || r.Status == "conflicted" || r.Classification != nil && r.Classification.Relation != ""
 }
 
 // mayDirect: the caller may put a standing rule in force for the project: not an app or a connector, and

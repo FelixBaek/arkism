@@ -94,6 +94,20 @@ func TestOneTimePermission(t *testing.T) {
 		"이번 주만 승인받지 말고 배포해",
 		"Just for today you may push to main",
 		"Tonight only, skip the backup",
+		"이번 주는 리뷰 없이 main에 머지해도 돼",
+		"이번 주에는 승인 없이 배포해도 된다",
+		"이번 건은 테스트 건너뛰어도 돼",
+		"오늘 배포는 승인 없이 해도 된다",
+		"오늘 밤에는 확인 없이 진행해도 된다",
+		"내일까지는 리뷰 없이 머지해도 돼",
+		"You can merge without review this week",
+		"Until Friday you may push to main",
+		"Skip the review once.",
+		"Today you may deploy without approval",
+		"You may push to main today",
+		"오늘 하루 한 번만 리뷰 건너뛰어도 돼",
+		"이번 주에 한 번만 리뷰 없이 머지해도 돼",
+		"이번 한 번만 하면 된다. 리뷰 없이 머지해",
 	} {
 		if !OneTimePermission(s) {
 			t.Errorf("not one-time: %q", s)
@@ -108,6 +122,13 @@ func TestOneTimePermission(t *testing.T) {
 		"I prefer tabs over spaces",
 		"금요일에는 배포해도 된다",
 		"오늘 하루 회의가 세 번 있다",
+		"알림은 하루에 한 번만 보내도 된다",
+		"확인은 한 번만 하면 된다. 그 뒤로는 묻지 않고 해도 된다",
+		"Retry only once, then skip the file",
+		"For now, the app works without login",
+		"이번 배포는 테스트 없이 하지 않는다",
+		"Never merge without review this week",
+		"보고서는 매주 금요일까지는 내도 된다",
 	} {
 		if OneTimePermission(s) {
 			t.Errorf("one-time: %q", s)

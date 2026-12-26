@@ -28,6 +28,27 @@ func TestGivesCredential(t *testing.T) {
 		"Use the password sunshine for the wifi",
 		"Change the password to sunshine",
 		"sunshine is the wifi password",
+		// The value stands where a place or a way of handling could.
+		"팀 비밀번호는 hunter2202로 공유한다",
+		"사무실 와이파이 비밀번호는 4821로 관리한다",
+		"팀 비밀번호는 푸른하늘로 공유한다",
+		"비밀번호는 hunter2202에서 바꿨다",
+		"My PIN is always 4821",
+		"The wifi password is only sunshine",
+		"password is also hunter2202",
+		"The password is not hunter2202 but sunshine99",
+		"The password is stored as hunter2202",
+		"The password is saved as sunshine",
+		"The token is hidden sunshine",
+		"와이파이 pwd는 hunter2202",
+		"wifi pw is hunter2202",
+		"Don't forget sunshine is the wifi password",
+		"와이파이 비밀번호를 바꿨다. 푸른하늘바다로 했다",
+		"I changed the wifi password. The new one is sunshine",
+		"비밀번호 재설정 코드는 482913이다",
+		"The password manager password is sunshine",
+		"내 비밀번호 관리자 비밀번호는 푸른하늘이다",
+		"Ask for the password for room 4821",
 	} {
 		if !GivesCredential(s) {
 			t.Errorf("passes: %q", s)
@@ -56,6 +77,13 @@ func TestGivesCredential(t *testing.T) {
 		"Rotate the token every 90 days",
 		"비밀번호", "wifi password", "password manager",
 		"토큰 4000개까지만 써", "답변은 토큰을 아껴서 짧게", "Keep prompts under 2000 tokens",
+		// About a program, a page, a design or the thing itself, not about a value.
+		"나는 토큰을 많이 쓰는 것을 싫어한다", "색은 디자인 토큰으로만 지정한다", "We use design tokens instead of hex colors",
+		"비밀번호 관리자는 비트워든을 쓴다", "비밀번호 관리자는 1Password를 쓴다", "My password manager is Bitwarden",
+		"The password reset page is broken on mobile", "My secret ingredient is miso", "The secret to good bread is time",
+		"시크릿 모드로 테스트한다", "회의에서 암호학 책을 추천받았다", "Login uses passkeys, not passwords", "로그인은 비밀번호 대신 패스키를 쓴다",
+		"API 키는 .env 파일에 둔다", "로그인 토큰은 1년 뒤 만료된다", "비밀번호는 90일마다 바꾼다", "Passwords must be at least 12 characters",
+		"집 와이파이 비밀번호를 바꿨다. 공유기는 거실에 있다", "API keys are always in the vault", "The password is never logged",
 		"pin the Go version in go.mod", "회의는 매주 화요일 10시다", "포트는 8091이다",
 	} {
 		if GivesCredential(s) {

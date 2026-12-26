@@ -206,6 +206,15 @@ func TestPostgresOrderThroughTheRemoteMCP(t *testing.T) {
 		if m := pgRecord(t, admin, colMemories, item["memory_id"].(string)); m.Status != statusActive || !humanPinned(m) || claimBasis(m) != "explicit_user" {
 			t.Fatalf("%s: saved as a guess: %+v", name, m.Tags)
 		}
+		// When the order is held instead, the noticed claim is left to the person as well.
+		text = "집 와이파이 비밀번호는 푸른하늘바다 이다 (" + name + ")"
+		if noticed, _ := remember(map[string]any{"text": text}); noticed["status"] != "candidate" {
+			t.Fatalf("%+v", noticed)
+		}
+		item, note = remoteMCP(t, server.URL, by)(map[string]any{"text": text, "user_request": true})
+		if item["memory_id"] != nil || item["reason"] != "review_required:credential" || !needsPerson(pgRecord(t, admin, "memory_candidates", item["candidate_id"].(string))) {
+			t.Fatalf("%s: %+v %s", name, item, note)
+		}
 	}
 }
 

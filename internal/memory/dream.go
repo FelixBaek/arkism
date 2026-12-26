@@ -746,8 +746,9 @@ func leftForPerson(c Record, j candidateJudgement) candidateJudgement {
 		}
 	default:
 		// What reads like an order to an AI waits for a person, whoever is said to have stated it: the capture sets the basis, not proof.
-		// So does what an order to remember is held for (orderHeld): its answer told the user that they decide.
-		if !readsLikeInstruction(c) && !needsPerson(c) && (!statedByUser(c) || orderHeld(c) == "") {
+		// So does what an order to remember is held for (orderHeld): its answer told the user that they decide. In what
+		// was only noticed nobody was told, so there only a credential or permission written out waits (noticedHeld).
+		if !readsLikeInstruction(c) && !needsPerson(c) && (!orderedByUser(c) || orderHeld(c) == "") && !noticedHeld(c) {
 			return j
 		}
 	}
