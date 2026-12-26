@@ -49,7 +49,7 @@ printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/
 | `arkism-capture@에이전트.timer` | `arkism capture drain` | 1분 | 마지막 대화는 다음에 에이전트를 쓸 때까지 기다리고, 7일이 지나면 버려져요. |
 | `arkism-agents.timer` | `arkism agents sync` | 1분 | MCP·플러그인 스위치가 적용되지 않고, 앱에 에이전트·모델·코드 리뷰·마지막 분석이 나오지 않아요. |
 | `arkism-reflect.timer` | `arkism capture reflect` | 3시간 | 끝난 대화에서 교훈을 뽑지 않아요. |
-| `arkism-hourly.timer` | `arkism capture review`, `usage-index --execute`, `session-archive expire --execute`, `skill-checks scan` | 1시간 | 후보의 위험도, 사용량, 원문 정리, 스킬 점수가 새로 나오지 않아요. |
+| `arkism-hourly.timer` | `arkism capture review`, `usage-index --execute`, `session-archive expire --execute`, `skill-checks scan` | 1시간 | 후보의 위험도, 사용량, 원문 정리, 스킬 점수가 새로 나오지 않아요. 기억이 나온 대화를 에이전트 기록에서 다시 가져오지도 않아요. |
 | `arkism-daily.timer` | `arkism maintain run`, `arkism digests run` | 하루 | 정리 제안과 주제 요약이 나오지 않아요. |
 | `arkism-logs@에이전트.timer` | `arkism capture logs`, `arkism capture drain` | 1분 | 서버에서 직접 쓰는 Gemini CLI·Grok·DeepSeek의 대화를 모으지 않아요. |
 

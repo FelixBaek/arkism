@@ -26,14 +26,17 @@ import (
 //     known=false. A title is the session's own or the one the caller gave, never made from the text.
 //   - One batch costs a fixed number of queries, by id or over the headers and session rows of the
 //     one space (resolveConversations).
-//   - An app's credential (API key, connector) reads who, title, project name and time: no device, folder or
-//     session id. An archive id goes only to a caller that may read session archives already.
+//   - An agent writes a log of its own for each helper it starts, under the same session id. A memory of the
+//     session opens the talk with the person, never a helper's log, unless its evidence names a message there.
+//   - Device, folder, session id and archive id go only to a caller that may read session archives, or the
+//     session list where they come from its row; an app's credential (API key, connector) never gets the
+//     first three. A chat link opens the chat for whoever holds it: an app's credential gets only its own.
 
 const (
-	conversationSourcesMax = 8  // evidence looked at per memory
-	conversationsMax       = 5  // conversations one memory names
-	conversationBatchMax   = 50 // memories one MemoryConversations call takes
-	conversationRowsMax    = 500
+	conversationSourcesMax = 8   // evidence looked at per memory
+	conversationsMax       = 5   // conversations one memory names
+	conversationBatchMax   = 50  // memories one MemoryConversations call takes
+	conversationRowsMax    = 5   // archives, or session rows, looked at per session
 	conversationTitleMax   = 200 // characters
 	conversationURLMax     = 2048
 
@@ -102,8 +105,10 @@ func recordConversationSubject(r Record) conversationSubject {
 
 // conversationViewer is what the caller may see of a conversation.
 type conversationViewer struct {
-	archives bool // may read session archives
-	remote   bool // an app's credential: no device, folder or session id
+	principal string
+	archives  bool // may read session archives
+	sessions  bool // may read the session list
+	remote    bool // an app's credential: no device, folder or session id
 }
 
 func remoteCredential(principal string) bool {
@@ -111,13 +116,28 @@ func remoteCredential(principal string) bool {
 }
 
 func (s *Service) conversationViewer(ctx context.Context, token string, scope Scope, d Decision) (conversationViewer, error) {
-	v := conversationViewer{remote: remoteCredential(d.PrincipalID)}
-	_, err := s.authorize(ctx, token, "read:"+colSessionArchives, scope, "", "")
-	if err != nil && !skippable(err) {
-		return v, err
+	v := conversationViewer{principal: d.PrincipalID, remote: remoteCredential(d.PrincipalID)}
+	for _, right := range []struct {
+		action, id string
+		has        *bool
+	}{{"read:" + colSessionArchives, "", &v.archives}, {"read:" + colRouting, routingID(scope), &v.sessions}} {
+		_, err := s.authorize(ctx, token, right.action, scope, right.id, "")
+		if err != nil && !skippable(err) {
+			return v, err
+		}
+		*right.has = err == nil
 	}
-	v.archives = err == nil
 	return v, nil
+}
+
+// link is the chat link this caller may have: its own, or one saved by another when it is no app's
+// credential and may read conversations anyway.
+func (v conversationViewer) link(d conversationDraft) string {
+	if d.url == "" || !validConversationURL(d.url) || containsSecret(plainLink(d.url)) ||
+		!slices.Contains(d.urlBy, v.principal) && (v.remote || !v.archives) {
+		return ""
+	}
+	return d.url
 }
 
 // conversationDraft is what the evidence says about one conversation, before its archive and session are read.
@@ -126,6 +146,7 @@ type conversationDraft struct {
 	session  string // the agent's session id, as written
 	title    string
 	url      string
+	urlBy    []string // the principals that gave the link
 	archives []string
 	message  *ArchiveMessageRef
 	at       *time.Time
@@ -184,19 +205,45 @@ func sameConversationAgent(a, b string) bool {
 	return a == "" || b == "" || a == b
 }
 
-// conversationTitle is a title safe to show: one line, no secret, no <private> span, bounded.
+// turnsText: a character that changes the direction the text around it is shown in.
+func turnsText(r rune) bool { return unicode.Is(unicode.Bidi_Control, r) }
+
+// conversationTitle is a title safe to show: one line that reads in the order it was written, no secret, no
+// <private> span, bounded.
 func conversationTitle(title string) string {
-	title = strings.Join(strings.FieldsFunc(redactSessionPrivate(title), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	title = strings.Map(func(r rune) rune {
+		if turnsText(r) {
+			return -1
+		}
+		return r
+	}, redactSessionPrivate(title))
+	title = strings.Join(strings.FieldsFunc(title, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if title == "" || !utf8.ValidString(title) || containsSecret(title) {
 		return ""
 	}
 	return runeCutString(title, conversationTitleMax)
 }
 
-// lastFolder is the last name of a folder path or owner/repository.
+// homeFolder is a person's own folder, whose name is that of the account.
+var homeFolder = regexp.MustCompile(`(?i)^(?:(?:/var)?/root|(?:[/\\]+(?:mnt[/\\]+[a-z]|[a-z]|wsl[^/\\]*[/\\]+[^/\\]+)|[a-z]:)?[/\\]+(?:home|users)[/\\]+[^/\\]+)$`)
+
+// lastFolder is the last name of a folder path or owner/repository, "" for a home folder.
 func lastFolder(path string) string {
 	path = strings.TrimRight(path, `/\`)
+	if homeFolder.MatchString(path) {
+		return ""
+	}
 	return conversationTitle(path[strings.LastIndexAny(path, `/\`)+1:])
+}
+
+// sessionProject is the project of a session row that ran in folder. The host sends the folder's last name
+// as the project, which for a home folder is the account.
+func sessionProject(project, folder string) string {
+	folder = strings.TrimRight(folder, `/\`)
+	if homeFolder.MatchString(folder) && strings.EqualFold(project, folder[strings.LastIndexAny(folder, `/\`)+1:]) {
+		return ""
+	}
+	return cmp.Or(lastFolder(project), lastFolder(folder))
 }
 
 // checkConversationInput checks what a caller says about its conversation. A bad value is refused rather
@@ -209,22 +256,47 @@ func checkConversationInput(title, link string) error {
 		return invalidf("conversation_title: it holds a <private> span, which is never stored")
 	}
 	if link != "" && !validConversationURL(link) {
-		return invalidf("conversation_url: an https link of at most %d characters without a user name", conversationURLMax)
+		return invalidf("conversation_url: an https link of at most %d characters without a user name, a # part or a password, key or token parameter", conversationURLMax)
 	}
-	if containsSecret(title) || containsSecret(link) {
+	if containsSecret(title) || containsSecret(plainLink(link)) {
 		return ErrSecretDetected
 	}
 	return nil
 }
 
+// linkSecretNames are parameters whose value lets in whoever holds the link.
+var linkSecretNames = regexp.MustCompile(`(?i)^(?:pw|pwd|pass|passwd|password|passcode|passphrase|pin|auth|authorization|authkey|bearer|jwt|sid|sig|signature|key|.*(?:token|secret|credential|session_?id|api_?key|access_?key))$`)
+
+// plainLink is a link with its percent escapes read, however often it was escaped, and the link itself.
+func plainLink(link string) string {
+	plain := link
+	for range 3 {
+		next, err := url.PathUnescape(plain)
+		if err != nil || next == plain {
+			break
+		}
+		plain = next
+	}
+	return link + "\n" + plain
+}
+
 func validConversationURL(link string) bool {
 	if len(link) > conversationURLMax || !utf8.ValidString(link) || strings.IndexFunc(link, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '<' || r == '>' || r == '"' || r == '\\'
+		return unicode.IsSpace(r) || unicode.IsControl(r) || turnsText(r) || r == '<' || r == '>' || r == '"' || r == '\\' || r == '#'
 	}) >= 0 {
 		return false
 	}
 	u, err := url.Parse(link)
-	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Opaque == ""
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	for name := range query {
+		if linkSecretNames.MatchString(name) {
+			return false
+		}
+	}
+	return err == nil
 }
 
 // conversationLookup is one batch while it is resolved.
@@ -232,7 +304,7 @@ type conversationLookup struct {
 	sources  map[string]Record
 	archives map[string]Record   // by id
 	sessions map[string][]Record // archive headers by session key
-	usage    map[string]Record   // by id
+	usage    map[string]Record   // by usageSessionKey
 	usageOf  map[string][]Record // by session key
 }
 
@@ -272,7 +344,8 @@ func (s *Service) resolveConversations(ctx context.Context, token string, scope 
 			if h := look.header(d, now); h != nil {
 				a := h.SessionArchive
 				headers[i][j] = h
-				usage = append(usage, usageSessionID(UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID}))
+				u := UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID}
+				usage = append(usage, usageSessionID(h.Scope, u), usageSessionKey(u)) // an older server's row has the key as its id
 			}
 		}
 	}
@@ -325,10 +398,18 @@ func (s *Service) conversationSources(ctx context.Context, token string, scope S
 	return out, nil
 }
 
-// conversationDrafts gathers what the evidence of one memory says, one draft per conversation.
+// conversationDrafts are the conversations a memory is shown with.
 func conversationDrafts(m conversationSubject, sources map[string]Record) []conversationDraft {
+	m.sources = m.sources[:min(len(m.sources), conversationSourcesMax)]
+	out := allConversationDrafts(m, sources)
+	return out[:min(len(out), conversationsMax)]
+}
+
+// allConversationDrafts gathers what the evidence of one memory says, one draft per conversation. It is
+// also what decides which conversations a memory cites, and so keeps (session_archive_keep.go).
+func allConversationDrafts(m conversationSubject, sources map[string]Record) []conversationDraft {
 	var out []conversationDraft
-	for _, ref := range m.sources[:min(len(m.sources), conversationSourcesMax)] {
+	for _, ref := range m.sources {
 		if r, ok := sources[ref.SourceID]; ok {
 			out = mergeConversationDraft(out, sourceDraft(r))
 		}
@@ -361,7 +442,7 @@ func conversationDrafts(m conversationSubject, sources map[string]Record) []conv
 			out[0].from = m.savedFrom[0]
 		}
 	}
-	return out[:min(len(out), conversationsMax)]
+	return out
 }
 
 // named: the evidence tells which conversation it was.
@@ -377,6 +458,9 @@ func sourceDraft(r Record) conversationDraft {
 	d.from.Agent = cmp.Or(d.from.Agent, savedFromAgent(r.OriginProduct))
 	if c := r.Conversation; c != nil {
 		d.session, d.title, d.url = c.SessionID, c.Title, c.URL
+		if c.URL != "" {
+			d.urlBy = []string{r.CreatedBy}
+		}
 	}
 	d.session = cmp.Or(d.session, sourceRefSession(r.SourceRef))
 	for i, ref := range r.ArchiveMessages {
@@ -390,16 +474,27 @@ func sourceDraft(r Record) conversationDraft {
 	return d
 }
 
+// sameConversation: both name one session, archive or link, or neither names any and they came the same way.
+func sameConversation(x, d conversationDraft) bool {
+	switch {
+	case d.session != "" && sessionKey(x.session) == sessionKey(d.session), d.url != "" && x.url == d.url,
+		slices.ContainsFunc(d.archives, func(id string) bool { return slices.Contains(x.archives, id) }):
+		return true
+	case d.session+x.session+d.url+x.url != "" || len(d.archives)+len(x.archives) > 0:
+		return false
+	}
+	return x.title == d.title && x.from == d.from
+}
+
 // mergeConversationDraft adds d unless the list already has its conversation; that one then learns what it lacks.
 func mergeConversationDraft(list []conversationDraft, d conversationDraft) []conversationDraft {
 	for i := range list {
 		x := &list[i]
-		same := d.session != "" && sessionKey(x.session) == sessionKey(d.session) ||
-			slices.ContainsFunc(d.archives, func(id string) bool { return slices.Contains(x.archives, id) }) ||
-			d.url != "" && x.url == d.url || !d.named() && !x.named() && x.from == d.from ||
-			d.session == "" && x.session == "" && len(d.archives)+len(x.archives) == 0 && d.url == "" && x.url == "" && d.title != "" && x.title == d.title && x.from == d.from
-		if !same {
+		if !sameConversation(*x, d) {
 			continue
+		}
+		if x.url == "" || x.url == d.url {
+			x.urlBy = append(x.urlBy, d.urlBy...)
 		}
 		x.session, x.title, x.url = cmp.Or(x.session, d.session), cmp.Or(x.title, d.title), cmp.Or(x.url, d.url)
 		if len(x.archives) == 0 {
@@ -431,6 +526,19 @@ var conversationSession = map[string]string{
 	colUsageSessions:   `d->'usage_session'->>'session_id'`,
 }
 
+// conversationOrder puts first the rows of one session that header and usageRow would choose.
+var conversationOrder = map[string]string{
+	colSessionArchives: `COALESCE((d->'session_archive'->>'helper')::boolean,false),(d->'session_archive' ?| '{title,folder,started_at}') DESC,(d->>'status'='active') DESC,
+(d->'session_archive'->>'title' IS NOT NULL) DESC,(d->'session_archive'->'observed_at'->>'$date')::timestamptz DESC`,
+	colUsageSessions: `(COALESCE(d->'usage_session'->>'title','')<>'') DESC`,
+}
+
+// conversationAgentOf is where each collection keeps the agent.
+var conversationAgentOf = map[string]string{
+	colSessionArchives: `d->'session_archive'->>'origin'`,
+	colUsageSessions:   `d->'usage_session'->>'agent'`,
+}
+
 // agentScopes are the agents whose archives and session rows belong to a memory of scope: its own agent,
 // and the space itself, where the host collects them.
 func agentScopes(scope Scope) []string {
@@ -441,25 +549,31 @@ func agentScopes(scope Scope) []string {
 }
 
 // ConversationRows reads by id where only ids are asked. By session it reads the collection's rows of the
-// space, each stored document once (doc #> '{}'): row security keeps the document index from being used.
+// space, each stored document once (doc #> '{}'): row security keeps the document index from being used. One
+// session may have hundreds of logs, so each session and agent gives its first conversationRowsMax only and
+// never takes the place of another.
 func (p *Postgres) ConversationRows(ctx context.Context, collection string, scope Scope, ids, sessions []string) ([]Record, error) {
 	part, ok := conversationParts[collection]
 	session := conversationSession[collection]
 	if !ok || checkScope(scope) != nil || session == "" && len(sessions) > 0 {
 		return nil, ErrInvalid
 	}
-	rowsOf, match := "", session+"=ANY($7) OR substring("+session+" from $9)=ANY($7)" // written as its log names it, see sessionKey
-	if len(sessions) == 0 {
-		rowsOf, match = " AND id=ANY($6)", "cardinality($7::text[])=0 AND $9::text IS NOT NULL"
-	}
 	agents := agentScopes(scope)
 	if collection == colMemories || collection == "memory_candidates" {
 		agents = []string{scope.AgentID}
 	}
+	args := []any{collection, scope.WorkspaceID, scope.ProjectID, scope.UserID, agents, ids}
+	const stored = `(SELECT id,doc #> '{}' AS d FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=ANY($5)`
+	from := stored + ` AND id=ANY($6) OFFSET 0) r`
+	if len(sessions) > 0 {
+		named := `substring(` + session + ` from $8)` // written as its log names it, see sessionKey
+		from = `(SELECT id,d,row_number() OVER (PARTITION BY COALESCE(` + named + `,` + session + `),` + conversationAgentOf[collection] + ` ORDER BY ` + conversationOrder[collection] + `,id) AS n
+FROM ` + stored + ` OFFSET 0) s WHERE id=ANY($6) OR ` + session + `=ANY($7) OR ` + named + `=ANY($7)) r WHERE n<=$9 OR id=ANY($6)`
+		args = append(args, sessions, conversationUUID.String(), conversationRowsMax)
+	}
 	rows, err := p.q().Query(ctx, `SELECT jsonb_strip_nulls(jsonb_build_object('_id',d->'_id','scope',d->'scope','kind',d->'kind','status',d->'status','revision',d->'revision',
 'created_at',d->'created_at','updated_at',d->'updated_at','expires_at',d->'expires_at','content_erased',d->'content_erased','privacy_quarantined',d->'privacy_quarantined',`+part+`))::text
-FROM (SELECT id,doc #> '{}' AS d FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=ANY($5)`+rowsOf+` OFFSET 0) r
-WHERE id=ANY($6) OR `+match+` ORDER BY (d->'updated_at'->>'$date')::timestamptz DESC NULLS LAST,id LIMIT $8`, collection, scope.WorkspaceID, scope.ProjectID, scope.UserID, agents, ids, append([]string{}, sessions...), conversationRowsMax, conversationUUID.String())
+FROM `+from+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, pgErr(err)
 	}
@@ -544,15 +658,22 @@ func (s *Service) readConversationSessions(ctx context.Context, scope Scope, ids
 		if r.UsageSession == nil || !sameConversationSpace(r, scope) || r.PrivacyQuarantined || r.ContentErased {
 			continue
 		}
-		look.usage[r.ID] = r
+		look.usage[usageSessionKey(*r.UsageSession)] = r
 		key := sessionKey(r.UsageSession.SessionID)
 		look.usageOf[key] = append(look.usageOf[key], r)
 	}
 	return err
 }
 
-// header is the archive a draft's text would open from: one it cites, else one of its session, the ones
-// that still hold text first and then the newest.
+// described: the log said what it is about when it was collected, so it also said whether it is a helper's.
+// An archive from before that says nothing.
+func (d *SessionArchiveData) described() bool {
+	return d.Title != "" || d.Folder != "" || d.StartedAt != nil
+}
+
+// header is the archive a draft's text would open from: one it cites, else the session's own log, never one
+// of a helper. A log that says what it is goes before one from before logs did; then one that still holds
+// its text, one with a title, and the newest.
 func (l conversationLookup) header(d conversationDraft, now time.Time) *Record {
 	var rows []Record
 	for _, id := range d.archives {
@@ -560,9 +681,9 @@ func (l conversationLookup) header(d conversationDraft, now time.Time) *Record {
 			rows = append(rows, r)
 		}
 	}
-	if len(rows) == 0 && len(d.archives) == 0 && d.session != "" {
+	if len(d.archives) == 0 && d.session != "" {
 		for _, r := range l.sessions[sessionKey(d.session)] {
-			if sameConversationAgent(r.SessionArchive.Origin, d.from.Agent) {
+			if !r.SessionArchive.Helper && sameConversationAgent(r.SessionArchive.Origin, d.from.Agent) {
 				rows = append(rows, r)
 			}
 		}
@@ -571,8 +692,11 @@ func (l conversationLookup) header(d conversationDraft, now time.Time) *Record {
 		return nil
 	}
 	best := slices.MaxFunc(rows, func(a, b Record) int {
-		return cmp.Or(cmp.Compare(boolRank(archiveReadable(a, now)), boolRank(archiveReadable(b, now))),
-			a.SessionArchive.ObservedAt.Compare(b.SessionArchive.ObservedAt), cmp.Compare(a.ID, b.ID))
+		x, y := a.SessionArchive, b.SessionArchive
+		return cmp.Or(cmp.Compare(boolRank(x.described()), boolRank(y.described())),
+			cmp.Compare(boolRank(archiveReadable(a, now)), boolRank(archiveReadable(b, now))),
+			cmp.Compare(boolRank(x.Title != ""), boolRank(y.Title != "")),
+			x.ObservedAt.Compare(y.ObservedAt), cmp.Compare(a.ID, b.ID))
 	})
 	return &best
 }
@@ -591,7 +715,7 @@ func archiveReadable(r Record, now time.Time) bool {
 func (l conversationLookup) usageRow(d conversationDraft, h *Record) *Record {
 	if h != nil {
 		a := h.SessionArchive
-		if r, ok := l.usage[usageSessionID(UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID})]; ok {
+		if r, ok := l.usage[usageSessionKey(UsageSession{Device: a.Device, Agent: a.Origin, SessionID: a.SessionID})]; ok {
 			return &r
 		}
 		return nil
@@ -612,8 +736,8 @@ func (l conversationLookup) conversations(m conversationSubject, drafts []conver
 	var out []MemoryConversation
 	seen := map[string]bool{}
 	for i, d := range drafts {
-		c := l.conversation(d, headers[i], now)
-		if key := cmp.Or(c.UsageSessionID, c.ArchiveID, c.SessionID); key != "" {
+		c, key := l.conversation(d, headers[i], viewer, now)
+		if key != "" {
 			if seen[key] {
 				continue
 			}
@@ -638,16 +762,21 @@ func (l conversationLookup) conversations(m conversationSubject, drafts []conver
 	return out
 }
 
-func (l conversationLookup) conversation(d conversationDraft, h *Record, now time.Time) MemoryConversation {
-	c := MemoryConversation{Known: d.named(), Agent: d.from.Agent, App: d.from.App, Channel: d.from.Channel, Device: d.from.Host,
-		Title: conversationTitle(d.title), URL: d.url, SessionID: d.session, At: d.at, FullText: conversationNone}
-	if c.URL != "" && (!validConversationURL(c.URL) || containsSecret(c.URL)) {
-		c.URL = ""
+// conversation tells one conversation as viewer may see it, and a key that is the same for the same one.
+func (l conversationLookup) conversation(d conversationDraft, h *Record, viewer conversationViewer, now time.Time) (MemoryConversation, string) {
+	c := MemoryConversation{Known: d.named(), Agent: d.from.Agent, App: d.from.App, Channel: d.from.Channel,
+		Title: conversationTitle(d.title), URL: viewer.link(d), At: d.at, FullText: conversationNone}
+	key, folder := sessionKey(d.session), ""
+	if viewer.archives {
+		c.Device, c.SessionID = d.from.Host, d.session
 	}
 	if h != nil {
 		a := h.SessionArchive
-		c.Agent, c.SessionID, c.Device = cmp.Or(c.Agent, conversationAgent(a.Origin)), a.SessionID, a.Device
-		c.Title, c.Project, c.Folder = cmp.Or(conversationTitle(a.Title), c.Title), lastFolder(a.Folder), a.Folder
+		key, folder = cmp.Or(sessionKey(a.SessionID), h.ID), a.Folder
+		c.Agent, c.Title, c.Project = cmp.Or(c.Agent, conversationAgent(a.Origin)), cmp.Or(conversationTitle(a.Title), c.Title), lastFolder(a.Folder)
+		if viewer.archives {
+			c.SessionID, c.Device, c.Folder = a.SessionID, a.Device, a.Folder
+		}
 		if c.At == nil {
 			c.At = a.StartedAt
 		}
@@ -667,14 +796,18 @@ func (l conversationLookup) conversation(d conversationDraft, h *Record, now tim
 	}
 	if r := l.usageRow(d, h); r != nil {
 		u := r.UsageSession
-		c.Agent, c.SessionID, c.UsageSessionID = cmp.Or(c.Agent, conversationAgent(u.Agent)), u.SessionID, r.ID
-		c.Title, c.Project, c.Folder, c.Device = cmp.Or(conversationTitle(u.Title), c.Title), cmp.Or(lastFolder(u.Project), lastFolder(u.Folder), c.Project), cmp.Or(u.Folder, c.Folder), u.Device
+		key = sessionKey(u.SessionID)
+		c.Agent = cmp.Or(c.Agent, conversationAgent(u.Agent))
+		c.Title, c.Project = cmp.Or(conversationTitle(u.Title), c.Title), sessionProject(u.Project, cmp.Or(u.Folder, folder))
+		if viewer.sessions {
+			c.SessionID, c.UsageSessionID, c.Folder, c.Device = u.SessionID, r.ID, cmp.Or(u.Folder, c.Folder), u.Device
+		}
 		if c.At == nil {
 			at := u.StartedAt
 			c.At = &at
 		}
 	}
-	return c
+	return c, key
 }
 
 // limit leaves out what this caller may not have.

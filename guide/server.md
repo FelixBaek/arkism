@@ -1561,7 +1561,7 @@ The hooks put conversations in a queue on the server and wake the extraction onl
 | `arkism-reflect.timer` | `arkism capture reflect` | every 3 hours | no lessons from finished sessions |
 | `arkism-hourly.timer` | `arkism capture review` | hourly | waiting candidates get no risk rating. It needs its own credential: [Review cost tiers](#review-cost-tiers) |
 | | `arkism usage-index --execute` | hourly | no token and cost numbers |
-| | `arkism session-archive expire --execute` | hourly | saved transcripts stay past their keeping time |
+| | `arkism session-archive expire --execute` | hourly | saved transcripts stay past their keeping time, and an expired conversation that a memory comes from is not fetched again from the agent's log |
 | | `arkism skill-checks scan` | hourly | no quality and security scores for skills |
 | `arkism-daily.timer` | `arkism maintain run` | daily | no merge or cleanup proposals |
 | | `arkism digests run` | daily | no topic summaries to approve |

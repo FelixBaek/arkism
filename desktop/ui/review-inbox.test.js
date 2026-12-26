@@ -582,6 +582,27 @@ test("자세히 reads where it was said once, keeps it over a redraw, and asks a
   off();
 });
 
+test("자세히 names the conversation, and 대화 보기 reads it inside the card", async () => {
+  const told = { known: true, agent: "claude_code", title: "가사 다듬기", at: ago(1), full_text: "available", archive_id: "a1", message: { archive_id: "a1" } };
+  const off = [route("GET", "/v1/memory_candidates/v1/sources", () => ok({ authority: "data_only_untrusted", memory: { id: "v1", revision: 1 }, sources: [{ id: "s1", origin_product: "claude_code", excerpt: "반말로 써 줘", archive_messages: [{ archive_id: "a1" }] }] })),
+    route("POST", "/v1/memories/conversations", () => ok({ authority: "data_only_untrusted", items: [{ id: "v1", conversation: told }] })),
+    route("POST", "/v1/usage/sessions/transcript", () => ok({ authority: "data_only_untrusted", state: "active", at_message: true, items: [{ role: "user", text: "노랫말은 반말로 써 줘", at: ago(1) }] }))];
+  await show({ candidates: [cand("v1"), cand("v2")] });
+  const fold = await unfold("v1");
+  assert.deepEqual([last("/v1/memories/conversations").ids, last("/v1/memories/conversations").collection], [["v1"], "memory_candidates"]);
+  assert.match(text(fold), /Claude Code · 가사 다듬기 · /); assert.match(text(fold), /저장할 때 남긴 말반말로 써 줘/);
+  await press(fold, "대화 보기", 120);
+  assert.match(text(fold), /기억이 나온 메시지.*노랫말은 반말로 써 줘/);
+  assert.doesNotMatch(text(fold.querySelector(".cv-read").parentNode), /저장할 때 남긴 말/);
+  assert.equal(app.$$("dialog[open]").length, 0); assert.ok(card("v2"), "the other cards stay");
+  assert.deepEqual(labels("v1"), ["버리기", "고치기", "저장"]);
+  await refresh();
+  assert.ok(card("v1").querySelector(".cv-read"), "still there after the refresh");
+  await press(card("v1"), "돌아가기");
+  assert.match(text(card("v1")), /저장할 때 남긴 말/);
+  for (const f of off) f();
+});
+
 test("서로 다른 기억: both texts side by side and three answers; 둘 다 지우기 asks why under 자세히", async () => {
   const rel = (id, mem) => ({ id, revision: 7, relations: [{ collection: "memories", id: mem, revision: 1 }, { collection: "memory_candidates", id: "x", revision: 1 }] });
   const off = [route("GET", "/v1/memory_relations/", (a) => (a.path.includes("/rz?") ? fail(404, "not_found") : ok(rel(a.path.split("/")[3].split("?")[0], "m6"))))];

@@ -102,15 +102,30 @@ the date (`at`) and whether the whole text can still be read (`full_text`: `avai
 - It is read from what the memory's sources cite: the messages, or the agent's own session id. The title
   and folder come from the agent's own log, or from what the assistant said when it saved the memory
   (`conversation_title`, `conversation_url` of `remember`). Nothing is guessed: `known: false` means that
-  only who saved the memory and when is known.
+  only who saved the memory and when is known. A session that ran in the home folder has no project name,
+  because that folder has the name of the account.
+- An agent writes a log of its own for each helper it starts. A memory opens the talk with the person; a
+  helper's log opens only when the memory cites a message in it.
 - A memory merged from several conversations also has `other_conversations`.
 - An agent that may read session archives opens the text with `search_session_archives` and the
-  `archive_id`. An API key or a connector reads who, title, project name and date, never a folder path, a
-  computer's name or a session id, and no text unless it already has the right to archives.
+  `archive_id`. Folder path, computer name and session id need that right too, or the right to the session
+  list. An API key or a connector reads who, title, project name and date, never those three, and no text
+  unless it already has the right to archives. A chat link (`conversation_url`) goes to the user and to the
+  key or connector that gave it, to no other.
 - A title with a password or key in it is left out, or refused when an assistant sends it.
+- In the app, the detail of a memory and the opened part of a review card name the conversation. **대화 보기**
+  (View dialogue) shows it in the same place, opened at the message the memory came from.
 - A conversation is kept past its keeping time (7, 30 or 90 days) while an active memory comes from it.
   When the memory is gone, the keeping time starts again. `POST /v1/session-archives/settings` with
-  `"keep_for_memories": false` turns this off. Deleting a session always deletes its text at once.
+  `"keep_for_memories": false` turns this off, as does the switch beside the keeping time in the app's
+  settings (in the browser under 더 보기 › 기억 설정). A helper's log that no memory cites goes after the
+  normal time.
+- Deleting a session always deletes its text at once: in the session list, or with **대화 지우기** (Delete
+  conversation) above the conversation a memory opened.
+- A text that expired before can come back when the agent's log is still on the computer it was collected
+  from: `arkism session-archive expire --execute` looks once a day, and
+  `arkism session-archive restore --execute` looks now. Only the text that was here
+  comes back, not what was typed after it. A session a person deleted never comes back.
 
 ### Agents with a name of their own
 

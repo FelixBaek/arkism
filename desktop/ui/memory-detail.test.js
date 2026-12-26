@@ -41,7 +41,7 @@ async function setup({caps = {}, routes = {}, ...overrides} = {}) {
     overlapReview: () => false, reviewOverdue: () => false, idle: () => false,
     renderMemoryContext: () => el("div", "", "context"), renderModelGeneration: () => el("div", "", "model"),
     privacy: {memorySections: () => [el("section", "", "privacy")]},
-    originals: {sourceDetails: (box, record, response) => sources.push([record.id, response])},
+    originals: {sourceDetails: (box, record, response, failed, told) => { sources.push([record.id, response]); box.append(el("p", "", told ? "words only" : "whole source")); }},
     query: () => "scope=w", pin: (id, record) => pinned.push([id, record.revision]), go: (...to) => went.push(to),
     // the app's own helper says what went wrong; here it only has to end the same way
     reviewOnce: async (key, work) => { try { await work(); return true; } catch (error) { notices.push(`refused: ${error.message}`); return false; } },
@@ -98,6 +98,21 @@ test("memory detail lists history, offers revert, and hands sources to the evide
   const capture = h.calls.find(([route]) => route === "/v1/capture")[1];
   assert.equal(capture.claims[0].text, "newer");
   assert.ok(find(h.shell, "고치기"));
+});
+
+test("memory detail says where a memory was said and reads the conversation in the detail itself", async () => {
+  const asked = [], conversations = {read: async id => { asked.push(id); return [{title: "가사 다듬기"}]; },
+    lines: (list, view) => Object.assign(el("div", "cv-list", list[0].title), {view})};
+  const h = await setup({conversations});
+  await h.ctx.memoryDetail(memory);
+  assert.deepEqual(asked, ["m1"]);
+  const line = all(h.shell).find(node => node.className === "cv-list");
+  assert.ok(all(line.view.page).includes(line) && line.view.page !== line.parentNode, "the whole detail gives way, not the box around the line");
+  assert.equal(line.view.back, "돌아가기");
+  assert.match(texts(h.shell), /가사 다듬기\nwords only/);
+  const old = await setup({conversations: {read: async () => null}}); // an older server
+  await old.ctx.memoryDetail(memory);
+  assert.match(texts(old.shell), /whole source/);
 });
 
 test("memory detail shows approved causes and effects apart from the history", async () => {

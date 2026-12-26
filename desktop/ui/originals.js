@@ -39,21 +39,24 @@ window.ArkismOriginals = (ctx) => {
     }
     void load();
   }
-  // true once the sources are shown; failed: what to say when they could not be read
-  function sourceDetails(host, memory, response, failed = "어디서 왔는지 불러오지 못했어요. 다시 선택해 주세요.") {
+  // true once the sources are shown; failed: what to say when they could not be read; told: which conversation it was stands above
+  // (modules/conversationOrigin.mjs), so only the words kept with the memory are left to show
+  function sourceDetails(host, memory, response, failed = "어디서 왔는지 불러오지 못했어요. 다시 선택해 주세요.", told = false) {
     const owner = identity();
     const live = () => host.isConnected && owner === identity(); // the detail or card that shows it leaves the page with the next choice
     host.replaceChildren();
     if (!valid(response) || response.memory?.id !== memory.id || response.memory?.revision !== memory.revision || !Array.isArray(response.sources)) {
-      host.append(el("p", "meta", failed)); return false;
+      if (!told) host.append(el("p", "meta", failed));
+      return false;
     }
-    if (!response.sources.length) host.append(el("p", "meta", "남아 있는 대화가 없어요."));
+    if (!response.sources.length && !told) host.append(el("p", "meta", "남아 있는 대화가 없어요."));
     for (const source of response.sources) {
       // plain first: what was said, one line of where, 대화 보기; the runner's own fields wait under 자세히
+      if (told && !source.excerpt) continue;
       const row = el("section", "original-source");
-      row.append(el("p", "meta", "이 대화에서 이렇게 말했어요"), el("p", "original-excerpt", source.excerpt || "남은 내용이 없어요."));
-      row.append(el("p", "meta", `${origins[source.origin_product] || source.origin_product || "대화"} · ${date(source.collected_at)}`));
-      const refs = source.archive_messages || [];
+      row.append(el("p", "meta", told ? "저장할 때 남긴 말" : "이 대화에서 이렇게 말했어요"), el("p", "original-excerpt", source.excerpt || "남은 내용이 없어요."));
+      if (!told) row.append(el("p", "meta", `${origins[source.origin_product] || source.origin_product || "대화"} · ${date(source.collected_at)}`));
+      const refs = told ? [] : source.archive_messages || [];
       refs.forEach((ref, index) => {
         const panel = el("div", "original-reader"); panel.hidden = true;
         const trigger = button(`대화 보기${refs.length > 1 ? ` ${index + 1}` : ""}`, "small", null, () => {
@@ -63,7 +66,7 @@ window.ArkismOriginals = (ctx) => {
         });
         trigger.setAttribute("aria-expanded", "false"); row.append(trigger, panel);
       });
-      if (!refs.length) row.append(el("p", "meta", source.state === "erased" || source.deleted_at ? "대화 원문은 지워졌어요." : "대화 원문은 남아 있지 않아요."));
+      if (!told && !refs.length) row.append(el("p", "meta", source.state === "erased" || source.deleted_at ? "대화 원문은 지워졌어요." : "대화 원문은 남아 있지 않아요."));
       const more = el("details", "d-rules"); more.append(el("summary", "", "자세히"));
       if (source.origin_agent_id) more.append(el("p", "meta", `원래 실행 에이전트   ${source.origin_agent_id} · 실행기가 기록한 정보`));
       more.append(el("p", "meta", "위 문장은 저장할 때 남긴 발췌예요. 정확한 말은 대화에서 확인해 주세요."));

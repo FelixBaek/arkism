@@ -122,12 +122,15 @@ export function createMemoryDetail(deps) {
     drawHistory(null);
     rest.append(histRow, ...[deps.renderMemoryContext(m), deps.renderModelGeneration(m)].filter(Boolean));
     const g = deps.generation;
-    const [sources, lineage] = await Promise.all([
+    const [sources, lineage, told] = await Promise.all([
       deps.request(`/v1/memories/${encodeURIComponent(m.id)}/sources?${deps.query()}`).catch(() => null),
-      deps.request(`/v1/memories/${encodeURIComponent(m.id)}/lineage?${deps.query()}`).catch(() => null)
+      deps.request(`/v1/memories/${encodeURIComponent(m.id)}/lineage?${deps.query()}`).catch(() => null),
+      deps.conversations?.read(m.id)
     ]);
     if (g !== deps.generation || deps.state.selected !== m.id) return;
-    deps.originals.sourceDetails(quoteBox, m, sources);
+    const kept = told ? deps.el("div", "cv-kept") : quoteBox;
+    if (told) quoteBox.replaceChildren(deps.conversations.lines(told, { page: body, back: "돌아가기" }), kept);
+    deps.originals.sourceDetails(kept, m, sources, undefined, !!told);
     // 원인과 결과: approved causal links (a server without them simply sends none).
     const CAUSE = { caused_by: "이 기억의 원인", causes: "이 기억 때문에 생긴 일" };
     const causal = (lineage?.links || []).filter((l) => CAUSE[l.relation] && l.record?.text);

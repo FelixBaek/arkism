@@ -106,7 +106,7 @@
           "user_request": {"type": "boolean", "default": false, "description": "true only when the user told the assistant to remember this. The fact is then the user's own (explicit_user) and is active at once, personal details included; a credential, a permission for this one time and a text that reads like an order to the AI still wait for review."},
           "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
           "conversation_title": {"type": "string", "maxLength": 200, "description": "Title of the conversation this comes from as the user sees it, or a few words on what it is about. One line, no secrets. Fill it in, so the user can find the conversation again."},
-          "conversation_url": {"type": "string", "maxLength": 2048, "pattern": "^https://", "description": "https link that opens this conversation, only when you really know it"}
+          "conversation_url": {"type": "string", "maxLength": 2048, "pattern": "^https://", "description": "https link that opens this conversation, only when you really know it. No # part and no password, key or token in it."}
         }
       },
       "RememberResult": {
