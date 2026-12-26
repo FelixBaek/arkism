@@ -148,9 +148,23 @@ func hideSecrets(keys map[string]any, err error) error {
 	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
 	msg := err.Error()
 	for _, v := range values {
-		msg = strings.ReplaceAll(msg, v, "***")
+		quoted, _ := json.Marshal(v) // as it stands in a definition the CLI printed
+		msg = strings.ReplaceAll(strings.ReplaceAll(msg, v, "***"), strings.Trim(string(quoted), `"`), "***")
+	}
+	for _, v := range values {
+		msg = hideCutTail(msg, v)
 	}
 	return runtimeError{msg}
+}
+
+// hideCutTail hides the first part of a key that a message ends with: a long message is cut before it gets here.
+func hideCutTail(msg, key string) string {
+	for n := min(len(key), len(msg)); n > 3; n-- {
+		if strings.HasSuffix(msg, key[:n]) {
+			return msg[:len(msg)-n] + "***"
+		}
+	}
+	return msg
 }
 
 // hasKeys: the definition carries headers or environment variables, so its file is for the owner only.

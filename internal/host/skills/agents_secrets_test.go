@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -257,5 +258,78 @@ func TestFailedKeyHandoffLeavesOtherSwitchesAlone(t *testing.T) {
 	collectSecrets(d, now)
 	if add["status"] != "pending" || orMap(add["_secrets"])["TOKEN"] != "k" {
 		t.Fatal(add)
+	}
+}
+
+// The value of a key is written into the agent's own config and nowhere else. Not into the result of the add, also
+// when the agent's program prints what it was given (cut in the middle of the key); not into the check of the new
+// server, also when that prints its key and ends; not into the host's log, its output or its state files.
+func TestAKeysValueIsInNoReportAndNoLog(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+	a, home, _ := isolateAgents(t)
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	a.checksSupported = true
+	const key = "k-1234567890-SECRET-0987654321"
+	script := func(name, text string) string {
+		p := filepath.Join(home, name)
+		write(t, p, "#!/bin/sh\n"+text+"\n")
+		if err := os.Chmod(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	agentRun = runAgentCLI
+	claudeBin = script("claude", `echo "cannot add $4" >&2; exit 1`)
+	codexBin = filepath.Join(home, "no-codex")
+	leaky := script("leaky", `echo "bad token $NOTES_TOKEN"; echo "bad token $NOTES_TOKEN" >&2; exit 3`)
+	write(t, filepath.Join(home, ".gemini/settings.json"), "{}\n")
+	add := func(id, agent string, pad int) {
+		req := keyRequest(agent, map[string]any{"id": id, "command": []any{leaky, "-" + strings.Repeat("x", pad)}, "secret_names": []any{"NOTES_TOKEN"}})
+		a.requests = append(a.requests, req)
+		a.handoff = append(a.handoff, map[string]any{"id": id, "secrets": map[string]any{"NOTES_TOKEN": key}})
+	}
+	add("works", "gemini", 1)
+	add("printed", "claude_code", 1)
+	add("cut", "claude_code", 90-len(leaky)) // the 200th character of what the program prints is inside the key
+	var out bytes.Buffer
+	if code := agentsMain([]string{"sync"}, nil, &out, &out); code != 0 {
+		t.Fatal(code, out.String())
+	}
+	if got := mcpRead(t, filepath.Join(home, ".gemini/settings.json")); !strings.Contains(got, key) {
+		t.Fatal("the server did not get its key", got)
+	}
+	report := a.reports[len(a.reports)-1]
+	status := map[string]string{}
+	for _, r := range asList(report["results"]) {
+		status[str(asMap(r)["id"])] = str(asMap(r)["status"]) + " " + str(asMap(r)["error"])
+	}
+	if status["works"] != "done " || !strings.Contains(status["printed"], "***") || !strings.HasSuffix(status["cut"], "***") {
+		t.Fatal(status)
+	}
+	checks := map[string]any{}
+	for _, r := range asList(report["server_checks"]) {
+		checks[str(asMap(r)["name"])] = asMap(r)["reason"]
+	}
+	if checks["notes"] != whyStopped {
+		t.Fatal("the new server was not asked", checks)
+	}
+	texts := map[string]string{"report": fmtJSON(a.reports), "output": out.String()}
+	for _, dir := range []string{host.CaptureState, agentsState} {
+		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				texts[p] = mcpRead(t, p)
+			}
+			return nil
+		})
+	}
+	if texts[filepath.Join(host.CaptureState, "metrics.jsonl")] == "" || texts[addResultsPath()] == "" {
+		t.Fatal("the log or the kept results are missing", sortedKeys(texts))
+	}
+	for where, text := range texts {
+		if strings.Contains(text, key[:4]) {
+			t.Errorf("%s holds the key or its first part: %s", where, text)
+		}
 	}
 }
