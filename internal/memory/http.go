@@ -395,7 +395,7 @@ func flowErrorResponse(e error) (string, int) {
 	return "", 0
 }
 
-// featureErrorResponse maps the errors of features with their own codes (flows, imports, connectors).
+// featureErrorResponse maps the errors of features with their own codes (flows, imports, spaces, connectors).
 func featureErrorResponse(e error) (string, int) {
 	if code, status := flowErrorResponse(e); status != 0 {
 		return code, status
@@ -417,6 +417,12 @@ func featureErrorResponse(e error) (string, int) {
 	}
 	if errors.Is(e, ErrAgentHostOutdated) {
 		return "agent_host_outdated", http.StatusConflict
+	}
+	if errors.Is(e, errSpaceTooLarge) {
+		return "space_too_large", http.StatusConflict
+	}
+	if errors.Is(e, errSpaceSealed) {
+		return "space_sealed", http.StatusServiceUnavailable
 	}
 	return connectorErrorResponse(e)
 }

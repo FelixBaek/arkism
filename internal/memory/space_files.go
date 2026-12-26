@@ -10,9 +10,8 @@ import (
 )
 
 // Knowledge files and source attachments in a space bundle (parts "knowledge"
-// and "attachments"). They live in the space's user and agent sub-scopes, so
-// these two parts are the only ones that read past the project-level scope;
-// each line names its sub-scope and an import or clone restores it there.
+// and "attachments"). Each file names its level itself, as it did before the
+// other lines did (space_levels.go).
 // Only a person exports or restores them. Knowledge is private to the person
 // who supplied it, so only that person's files leave; an attachment marked
 // private leaves only for its creator and a restricted one never does. A
@@ -99,32 +98,25 @@ func (s *Service) spaceSubScopes(ctx context.Context, scope Scope, collection st
 	return subs, err
 }
 
-func (s *Service) emitSpaceFiles(ctx context.Context, token string, d Decision, scope Scope, name string, emit func(spaceBundleLine) error, report *SpaceReport) error {
-	col, each := colKnowledgeSources, s.spaceKnowledgeFile
+func (r *spaceReader) files(ctx context.Context, name string, emit func(spaceBundleLine) error) error {
+	each := r.s.spaceKnowledgeFile
 	if name == spaceSectionAttachments {
-		col, each = colArtifacts, s.spaceAttachment
+		each = r.s.spaceAttachment
 	}
-	subs, err := s.spaceSubScopes(ctx, scope, col)
-	if err != nil {
-		return err
-	}
-	// Other people's user scopes go into the bundle only for an administrator of the space.
-	gate := &subScopeGate{s: s, token: token, action: "read:memories", d: d, space: scope}
-	for _, sub := range subs {
-		if !gate.reaches(ctx, sub) {
-			report.skip(name, "other_user", 1)
-			continue
-		}
-		err = eachCatalogRecord(ctx, s.Repo, sub, col, func(r Record) error {
-			file, why := each(ctx, token, d, r)
+	return r.eachLevel(ctx, name, emit, func(level Scope, emit func(spaceBundleLine) error) error {
+		return eachCatalogRecord(ctx, r.s.Repo, level, spaceLevelCollection(name), func(rec Record) error {
+			if r.dry {
+				return nil
+			}
+			file, why := each(ctx, r.token, r.d, rec)
 			if ctx.Err() != nil {
 				return ErrUnavailable
 			}
 			if why != "" {
-				report.skip(name, why, 1)
+				r.report.skip(name, why, 1)
 				return nil
 			}
-			file.UserID, file.AgentID, file.CreatedAt = sub.UserID, sub.AgentID, r.CreatedAt
+			file.UserID, file.AgentID, file.CreatedAt = level.UserID, level.AgentID, rec.CreatedAt
 			for _, piece := range file.pieces() {
 				if err := emit(spaceBundleLine{Section: name, File: &piece}); err != nil {
 					return err
@@ -132,11 +124,7 @@ func (s *Service) emitSpaceFiles(ctx context.Context, token string, d Decision, 
 			}
 			return nil
 		})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	})
 }
 
 // spaceKnowledgeFile reads the current document text of one knowledge source the reader supplied.
@@ -188,13 +176,19 @@ func (s *Service) spaceAttachment(ctx context.Context, token string, d Decision,
 		Sensitivity: src.Sensitivity, OriginProduct: src.OriginProduct, SourceRef: src.SourceRef, CollectedAt: src.CollectedAt}, ""
 }
 
-// addFile restores one knowledge file or attachment into the same sub-scope of the target space.
+// addFile restores one knowledge file or attachment into its level of the target space.
 func (imp *spaceImporter) addFile(ctx context.Context, section string, f SpaceBundleFile) {
 	if imp.d.Role != roleHuman {
 		imp.report.skip(section, "not_human", 1)
 		return
 	}
-	scope := Scope{WorkspaceID: imp.scope.WorkspaceID, ProjectID: imp.scope.ProjectID, UserID: f.UserID, AgentID: f.AgentID}
+	scope, ok := imp.level(ctx, f.UserID, f.AgentID)
+	if !ok {
+		if f.Part <= 1 { // a split file counts once
+			imp.report.skip(section, skipOtherUser, 1)
+		}
+		return
+	}
 	var duplicate bool
 	var err error
 	if section == spaceSectionKnowledge {
@@ -203,11 +197,10 @@ func (imp *spaceImporter) addFile(ctx context.Context, section string, f SpaceBu
 		duplicate = out.Duplicate
 	} else {
 		var content []byte
-		var ok bool
 		if f, content, ok = imp.joinPiece(section, f); !ok {
 			return
 		}
-		err = imp.s.restoreSpaceAttachment(ctx, imp.token, imp.d, scope, f, content)
+		err = imp.s.restoreSpaceAttachment(ctx, imp.token, scope, f, content)
 	}
 	switch {
 	case err != nil:
@@ -276,7 +269,7 @@ type spacePiece struct {
 // text or JSON file goes through IngestFile; any other file gets a source and the
 // bytes attached as its original. The idempotency key comes from the original
 // source id and digest, so a second import of the same file returns the first copy.
-func (s *Service) restoreSpaceAttachment(ctx context.Context, token string, d Decision, scope Scope, f SpaceBundleFile, content []byte) error {
+func (s *Service) restoreSpaceAttachment(ctx context.Context, token string, scope Scope, f SpaceBundleFile, content []byte) error {
 	if len(content) == 0 {
 		return ErrInvalid
 	}
@@ -291,6 +284,11 @@ func (s *Service) restoreSpaceAttachment(ctx context.Context, token string, d De
 	if strings.TrimSpace(src.Text) == "" {
 		// A source needs text; a file source that had none is named by its format.
 		src.Text = "attachment " + f.MIME
+	}
+	// The right to the space is not the right to the level: ask for the level the file goes to.
+	d, err := s.authorize(ctx, token, "write:artifacts", scope, "", "")
+	if err != nil {
+		return err
 	}
 	rec, err := s.Create(ctx, token, "sources", src)
 	if err != nil {

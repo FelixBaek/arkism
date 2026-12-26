@@ -23,6 +23,7 @@ test.before(async () => {
         sent.push([url, auth]);
         if (away) return Promise.reject(new TypeError("Failed to fetch"));
         if (auth === "Bearer wrong") return Promise.resolve(new Response("{\"error\":\"unauthorized\"}", { status: 401 }));
+        if (url.includes("project_id=closed")) return Promise.resolve(new Response("{\"code\":\"access_denied\"}", { status: 403 }));
         return realFetch(url, init);
       };
       let fn;
@@ -73,7 +74,9 @@ test("a server that does not answer is said in words, with no raw browser text",
   assert.match(app.$("#unlock-error").textContent, /^서버 연결이 끊겼어요\. 서버 주소와 네트워크를 확인하세요\.$/);
 });
 
-test("a good token signs in to this origin, lives in sessionStorage only, and 연결 끊기 forgets it", async () => {
+const counts = () => [...app.$$(".rail-counts output"), ...app.$$(".nav-count")].map((n) => n.textContent).filter(Boolean);
+
+test("a good token signs in to this origin and lives in sessionStorage only", async () => {
   const user = app.$("#ssh-form").querySelectorAll("details input").at(-1);
   assert.equal(user.placeholder, "management:owner");
   user.value = "  project-owner  ";
@@ -92,7 +95,6 @@ test("a good token signs in to this origin, lives in sessionStorage only, and �
   const scope = JSON.parse(app.window.localStorage.getItem("arkism.scope"));
   assert.equal(scope.user_id, "project-owner");
   assert.ok(sent.some(([url]) => new URL(url).searchParams.get("user_id") === "project-owner"));
-  const counts = () => [...app.$$(".rail-counts output"), ...app.$$(".nav-count")].map((n) => n.textContent).filter(Boolean);
   assert.ok(pages.state.data.memories.length > 0 && counts().length > 0, "the signed-in screens hold records and counts");
   assert.equal(tokenInput().value.trim(), "good-token");
   // the server stops: the banner comes by itself, and its 지금 다시 연결 answers although nothing could be loaded
@@ -102,6 +104,21 @@ test("a good token signs in to this origin, lives in sessionStorage only, and �
   await app.click("#server-banner button", 50);
   assert.match(app.dom.text(app.$("#notice")), /아직 서버에 닿지 못했어요\./);
   away = false;
+});
+
+test("another space opens for the same account and stays after a reload; a refused one leaves the app where it was", async () => {
+  const at = () => [pages.state.scope.project_id, JSON.parse(app.window.localStorage.getItem("arkism.scope")).project_id];
+  sent.length = 0;
+  await pages.openSpace("orbit");
+  assert.deepEqual(at(), ["orbit", "orbit"]); assert.equal(pages.state.scope.user_id, "project-owner");
+  assert.ok(sent.filter(([url]) => url.includes("project_id=")).every(([url]) => url.includes("project_id=orbit")), "nothing more is read from the space it left");
+  await assert.rejects(pages.openSpace("closed"), /access_denied/);
+  assert.deepEqual(at(), ["orbit", "orbit"]);
+  await assert.rejects(pages.openSpace("closed", true), /access_denied/);
+  assert.deepEqual(at(), ["closed", "closed"], "a renamed space has no way back");
+});
+
+test("연결 끊기 forgets the token", async () => {
   sent.length = 0;
   pages.disconnect();
   await app.settle(50);

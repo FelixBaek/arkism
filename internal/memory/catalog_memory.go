@@ -26,11 +26,15 @@ func (s *Service) QueryMemoryCatalog(ctx context.Context, token string, in Catal
 	if _, err = decodeCatalogCursor(in, binding); err != nil {
 		return out, err
 	}
-	rows, err := s.memoryCatalogRows(ctx, token, in, candidates)
+	levels, err := s.catalogLevels(ctx, in, candidates)
 	if err != nil {
 		return out, err
 	}
-	usage, tools, err := s.memoryCatalogMetadata(ctx, token, in)
+	rows, err := s.memoryCatalogRows(ctx, token, in, levels, candidates)
+	if err != nil {
+		return out, err
+	}
+	usage, tools, err := s.memoryCatalogMetadata(ctx, token, in, levels)
 	if err != nil {
 		return out, err
 	}
@@ -40,37 +44,18 @@ func (s *Service) QueryMemoryCatalog(ctx context.Context, token string, in Catal
 	out.Items, out.NextCursor, err = catalogWindow(items, in, binding)
 	return out, err
 }
-func (s *Service) memoryCatalogRows(ctx context.Context, token string, in CatalogQueryInput, candidates bool) ([]Record, error) {
-	if candidates && in.State == "all" { // all waiting for review; a decided state is asked for by name
-		active := in
-		active.State = "candidate"
-		first, err := s.memoryCatalogRows(ctx, token, active, true)
-		if err != nil {
-			return nil, err
-		}
-		active.State = "conflicted"
-		second, err := s.memoryCatalogRows(ctx, token, active, true)
-		return append(first, second...), err
+
+// catalogLevels are the levels a query reads, its scope's own first.
+func (s *Service) catalogLevels(ctx context.Context, in CatalogQueryInput, candidates bool) ([]Scope, error) {
+	switch {
+	case !in.Levels:
+		return []Scope{in.Scope}, nil
+	case !candidates:
+		return s.personLevels(ctx, in.Scope, colMemories, memoryCatalogStatuses(in.State)...)
+	case in.State == "all":
+		return s.personLevels(ctx, in.Scope, "memory_candidates", "candidate", "conflicted")
 	}
-	if candidates {
-		return collectCatalogPages(ctx, func(cursor string) ([]Record, string, error) {
-			page, err := s.ListCandidates(ctx, token, ReviewInput{omitAdvice: true, Scope: in.Scope, Status: in.State, Limit: 100, Cursor: cursor})
-			return page.Items, page.NextCursor, err
-		})
-	}
-	rows := []Record{}
-	for _, status := range memoryCatalogStatuses(in.State) {
-		more, err := collectCatalogPages(ctx, func(cursor string) ([]Record, string, error) {
-			page, err := s.ListMemories(ctx, token, MemoryListInput{Scope: in.Scope, Status: status, IncludeInactive: status != statusActive,
-				Query: in.Query, TagsAll: in.TagsAll, FoldQuery: true, Limit: 100, Cursor: cursor})
-			return page.Items, page.NextCursor, err
-		})
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, more...)
-	}
-	return rows, nil
+	return s.personLevels(ctx, in.Scope, "memory_candidates", in.State)
 }
 
 // memoryCatalogStatuses are the memories a list shows; those of the last two lists can be restored.
@@ -82,6 +67,44 @@ func memoryCatalogStatuses(state string) []string {
 		return []string{memoryArchived, "expired"}
 	}
 	return []string{statusActive}
+}
+
+func (s *Service) memoryCatalogRows(ctx context.Context, token string, in CatalogQueryInput, levels []Scope, candidates bool) ([]Record, error) {
+	if candidates && in.State == "all" { // all waiting for review; a decided state is asked for by name
+		active := in
+		active.State = "candidate"
+		first, err := s.memoryCatalogRows(ctx, token, active, levels, true)
+		if err != nil {
+			return nil, err
+		}
+		active.State = "conflicted"
+		second, err := s.memoryCatalogRows(ctx, token, active, levels, true)
+		return append(first, second...), err
+	}
+	all := []Record{}
+	err := eachPersonLevel(in.Scope, levels, func(level Scope) error {
+		if candidates {
+			rows, err := collectCatalogPages(ctx, func(cursor string) ([]Record, string, error) {
+				page, err := s.ListCandidates(ctx, token, ReviewInput{omitAdvice: true, Scope: level, Status: in.State, Limit: 100, Cursor: cursor})
+				return page.Items, page.NextCursor, err
+			})
+			all = append(all, rows...)
+			return err
+		}
+		for _, status := range memoryCatalogStatuses(in.State) {
+			rows, err := collectCatalogPages(ctx, func(cursor string) ([]Record, string, error) {
+				page, err := s.ListMemories(ctx, token, MemoryListInput{Scope: level, Status: status, IncludeInactive: status != statusActive,
+					Query: in.Query, TagsAll: in.TagsAll, FoldQuery: true, Limit: 100, Cursor: cursor})
+				return page.Items, page.NextCursor, err
+			})
+			if err != nil {
+				return err
+			}
+			all = append(all, rows...)
+		}
+		return nil
+	})
+	return all, err
 }
 
 func catalogRepository(row Record) string {
@@ -153,11 +176,11 @@ func catalogRisk(row Record) int {
 	return 3
 }
 
-func (s *Service) memoryCatalogMetadata(ctx context.Context, token string, in CatalogQueryInput) (map[string]int, *AgentTools, error) {
+func (s *Service) memoryCatalogMetadata(ctx context.Context, token string, in CatalogQueryInput, levels []Scope) (map[string]int, *AgentTools, error) {
 	usage := map[string]int{}
 	var tools *AgentTools
 	if in.Sort == "used" || in.State == "idle" {
-		page, e := s.catalogUsage(ctx, token, in)
+		page, e := s.catalogUsage(ctx, token, in, levels)
 		if e != nil {
 			return nil, nil, e
 		}
@@ -241,13 +264,13 @@ var catalogUsageBudget = 3 * time.Second
 // catalogUsage reads usage counts for the catalog. "idle" decides membership by usage, so it must fail
 // with them; "used" only orders rows, so a slow or refused summary falls back to newest first instead of
 // leaving the whole list loading until the request deadline (#298: memory_usage ran into the 30 s limit).
-func (s *Service) catalogUsage(ctx context.Context, token string, in CatalogQueryInput) (UsageSummaryPage, error) {
+func (s *Service) catalogUsage(ctx context.Context, token string, in CatalogQueryInput, levels []Scope) (UsageSummaryPage, error) {
 	if in.State == "idle" {
-		return s.MemoryUsageSummary(ctx, token, in.Scope)
+		return s.memoryUsageLevels(ctx, token, in.Scope, levels)
 	}
 	short, cancel := context.WithTimeout(ctx, catalogUsageBudget)
 	defer cancel()
-	page, e := s.MemoryUsageSummary(short, token, in.Scope)
+	page, e := s.memoryUsageLevels(short, token, in.Scope, levels)
 	if e != nil && ctx.Err() == nil && !catalogActorChanged(ctx) {
 		return UsageSummaryPage{}, nil
 	}

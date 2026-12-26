@@ -175,7 +175,7 @@ func (s *Service) ImportDocuments(ctx context.Context, token string, in Document
 	}
 	imp := &spaceImporter{s: s, token: token, d: d, scope: in.Scope, conflict: in.Conflict, report: SpaceReport{Skipped: []SpaceSkip{}}}
 	for _, doc := range docs {
-		imp.addDocument(ctx, doc)
+		imp.addDocument(ctx, in.Scope, doc)
 	}
 	return imp.report, nil
 }

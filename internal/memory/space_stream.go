@@ -14,15 +14,18 @@ import (
 	"time"
 )
 
-// Streamed space bundles (format version 2). The manifest line comes first,
+// Streamed space bundles (format version 3). The manifest line comes first,
 // then one line per config, record or history row, then a trailer line
 // {"end": {sha256, sections, skipped}} whose sha256 covers every line between
 // the two. A cut transfer has no trailer and is refused. Writing pages the
 // store; reading checks one line at a time; neither holds the bundle in memory.
-// Version 1 bundles (sha256 and counts in the manifest) still import.
+// Each line names the level it came from (space_levels.go). Version 2 bundles,
+// which hold the shared level only, and version 1 bundles (sha256 and counts in
+// the manifest) still import.
 
 const (
 	spaceBundleVersionV1 = 1
+	spaceBundleVersionV2 = 2
 	// spaceStreamMaxBytes caps an uploaded (spooled) bundle; spaceLineMaxBytes one line of it.
 	spaceStreamMaxBytes = 1 << 30
 	spaceLineMaxBytes   = 4 << 20
@@ -31,7 +34,7 @@ const (
 
 var errSpaceLineTooLarge = errors.New("space bundle line too large")
 
-// SpaceBundleEnd is the trailer of a version 2 bundle.
+// SpaceBundleEnd is the trailer of a bundle of version 2 or later.
 type SpaceBundleEnd struct {
 	SHA256   string         `json:"sha256"`
 	Sections []SpaceSection `json:"sections"`
@@ -67,18 +70,20 @@ func countSpaceSkip(list []SpaceSkip, section, reason string, n int) []SpaceSkip
 	return append(list, SpaceSkip{Section: section, Reason: reason, Count: n})
 }
 
-// writeSpaceBundle streams the bundle of one space to w; it reads only that exact scope.
-// d is the reader's decision: settings are the ones that role may see; history,
-// knowledge files and attachments only a person gets.
+// writeSpaceBundle streams the bundle of one space to w.
+// d is the reader's decision: it picks the levels (space_levels.go) and the settings that role may
+// see; history, knowledge files and attachments only a person gets.
 func (s *Service) writeSpaceBundle(ctx context.Context, token string, d Decision, scope Scope, in SpaceExportInput, bundleID string, at time.Time, w io.Writer) (SpaceManifest, error) {
-	m := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: bundleID, Template: in.Template, Source: scope, CreatedAt: at, Sections: []SpaceSection{}, Skipped: []SpaceSkip{}}
+	r := s.newSpaceReader(token, d, scope, in.DocumentIDs, at)
+	m := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: bundleID, Template: in.Template, Source: scope, ExportedBy: d.PrincipalID, Covers: r.covers(ctx),
+		CreatedAt: at, Sections: []SpaceSection{}, Skipped: []SpaceSkip{}}
 	bw := bufio.NewWriter(w)
 	if err := json.NewEncoder(bw).Encode(spaceBundleLine{Manifest: &m}); err != nil {
 		return SpaceManifest{}, ErrUnavailable
 	}
 	h := sha256.New()
 	out := io.MultiWriter(bw, h)
-	sections, skipped, err := s.eachSpaceLine(ctx, token, d, scope, spaceSections(in), in.DocumentIDs, at, func(l spaceBundleLine) error {
+	sections, skipped, err := r.lines(ctx, spaceSections(in), func(l spaceBundleLine) error {
 		b, err := json.Marshal(l)
 		switch {
 		case err != nil:
@@ -104,17 +109,15 @@ func (s *Service) writeSpaceBundle(ctx context.Context, token string, d Decision
 	return m, nil
 }
 
-// eachSpaceLine emits the lines of every section in order and returns the per-section counts and skips.
-// docs, when set, narrows the documents section to those documents.
-func (s *Service) eachSpaceLine(ctx context.Context, token string, d Decision, scope Scope, sections, docs []string, now time.Time, emit func(spaceBundleLine) error) ([]SpaceSection, []SpaceSkip, error) {
+// lines emits the lines of every section in order and returns the per-section counts and skips.
+func (r *spaceReader) lines(ctx context.Context, sections []string, emit func(spaceBundleLine) error) ([]SpaceSection, []SpaceSkip, error) {
 	counts := []SpaceSection{}
-	report := SpaceReport{Skipped: []SpaceSkip{}}
 	for _, name := range sections {
 		n := 0
 		count := func(l spaceBundleLine) error {
 			err := emit(l)
 			if errors.Is(err, errSpaceLineTooLarge) {
-				report.skip(name, "too_large", 1)
+				r.report.skip(name, "too_large", 1)
 				return nil
 			}
 			if err == nil {
@@ -122,51 +125,71 @@ func (s *Service) eachSpaceLine(ctx context.Context, token string, d Decision, s
 			}
 			return err
 		}
-		if err := s.emitSpaceSection(ctx, token, d, scope, name, docs, now, count, &report); err != nil {
+		if err := r.section(ctx, name, count); err != nil {
 			return nil, nil, err
 		}
 		counts = append(counts, SpaceSection{Name: name, Count: n})
 	}
-	return counts, report.Skipped, nil
+	return counts, r.report.Skipped, nil
 }
 
-func (s *Service) emitSpaceSection(ctx context.Context, token string, d Decision, scope Scope, name string, docs []string, now time.Time, emit func(spaceBundleLine) error, report *SpaceReport) error {
-	repo := s.Repo
+func (r *spaceReader) section(ctx context.Context, name string, emit func(spaceBundleLine) error) error {
+	repo := r.s.Repo
 	switch {
 	case name == spaceSectionConfig:
-		return emitSpaceConfig(ctx, repo, scope, d.Role, emit)
-	case (slices.Contains(spaceHistory, name) || slices.Contains(spaceFiles, name) || name == spaceSectionDocuments) && d.Role != roleHuman:
-		report.skip(name, "not_human", 1)
+		return emitSpaceConfig(ctx, repo, r.space, r.d.Role, emit)
+	case (slices.Contains(spaceHistory, name) || slices.Contains(spaceFiles, name) || name == spaceSectionDocuments) && r.d.Role != roleHuman:
+		r.report.skip(name, "not_human", 1)
 		return nil
 	case slices.Contains(spaceFiles, name):
-		return s.emitSpaceFiles(ctx, token, d, scope, name, emit, report)
+		return r.files(ctx, name, emit)
 	case name == spaceSectionDocuments:
-		return s.emitSpaceDocuments(ctx, d, scope, docs, emit, report)
-	case name == colLLMRequests:
-		return emitLLMRequests(ctx, repo, scope, emit)
-	case name == "audit_events":
-		return eachCatalogRecord(ctx, repo, scope, name, func(r Record) error {
-			v := viewAuditEvent(r)
-			return emit(spaceBundleLine{Section: name, Audit: &v})
-		})
+		return r.documents(ctx, emit)
+	case slices.Contains(spaceHistory, name):
+		return r.history(ctx, name, emit)
 	case name == spaceSectionEntities:
-		return s.emitSpaceEntities(ctx, scope, now, emit, report)
+		return r.eachLevel(ctx, name, emit, func(level Scope, emit func(spaceBundleLine) error) error {
+			return r.s.emitSpaceEntities(ctx, level, r.now, emit, &r.report)
+		})
 	case !slices.Contains(spaceExportable, name):
-		report.skip(name, "not_exportable", 1)
+		r.report.skip(name, "not_exportable", 1)
 		return nil
 	case !slices.Contains(Collections, name):
-		report.skip(name, "unknown_collection", 1)
+		r.report.skip(name, "unknown_collection", 1)
 		return nil
 	}
-	return eachCatalogRecord(ctx, repo, scope, name, func(r Record) error {
-		if why := spaceRecordSkip(name, r, now); why != "" {
-			report.skip(name, why, 1)
-			return nil
-		}
-		return emit(spaceBundleLine{Section: name, Record: &SpaceBundleRecord{ID: r.ID, Kind: r.Kind, Status: r.Status,
-			Approved: name == colMemories, Text: r.Text, Summary: r.Summary, Keywords: r.Keywords, Tags: r.Tags, Entities: r.Entities,
-			MemoryContext: copyMemoryContext(r.MemoryContext), Directive: r.Directive, MentalModel: mentalModelDefinition(r), CreatedAt: r.CreatedAt, EffectiveAt: r.EffectiveAt, ExpiresAt: r.ExpiresAt}})
+	return r.eachLevel(ctx, name, emit, func(level Scope, emit func(spaceBundleLine) error) error {
+		return eachCatalogRecord(ctx, repo, level, name, func(rec Record) error {
+			if why := spaceRecordSkip(name, rec, r.now); why != "" {
+				r.report.skip(name, why, 1)
+				return nil
+			}
+			return emit(spaceRecordLine(name, rec))
+		})
 	})
+}
+
+func spaceRecordLine(name string, r Record) spaceBundleLine {
+	return spaceBundleLine{Section: name, Record: &SpaceBundleRecord{ID: r.ID, Kind: r.Kind, Status: r.Status,
+		Approved: name == colMemories, Text: r.Text, Summary: r.Summary, Keywords: r.Keywords, Tags: r.Tags, Entities: r.Entities,
+		MemoryContext: copyMemoryContext(r.MemoryContext), Directive: r.Directive, MentalModel: mentalModelDefinition(r), CreatedAt: r.CreatedAt, EffectiveAt: r.EffectiveAt, ExpiresAt: r.ExpiresAt}}
+}
+
+// history reads the shared level's audit rows or model-call traces.
+func (r *spaceReader) history(ctx context.Context, name string, emit func(spaceBundleLine) error) error {
+	var err error
+	if name == colLLMRequests {
+		err = emitLLMRequests(ctx, r.s.Repo, r.space, emit)
+	} else {
+		err = eachCatalogRecord(ctx, r.s.Repo, r.space, name, func(rec Record) error {
+			v := viewAuditEvent(rec)
+			return emit(spaceBundleLine{Section: name, Audit: &v})
+		})
+	}
+	if err != nil {
+		return err
+	}
+	return r.personalHistory(ctx, name)
 }
 
 func emitSpaceConfig(ctx context.Context, repo Repository, scope Scope, role string, emit func(spaceBundleLine) error) error {
@@ -225,7 +248,7 @@ func readSpaceBundle(r io.Reader, each func(spaceBundleLine) error) (SpaceManife
 		return SpaceManifest{}, ErrInvalid
 	}
 	m := *first.Manifest
-	if m.Format != spaceBundleFormat || m.FormatVersion != spaceBundleVersion && m.FormatVersion != spaceBundleVersionV1 || !validRunLabel(m.BundleID, 64) {
+	if m.Format != spaceBundleFormat || !slices.Contains([]int{spaceBundleVersionV1, spaceBundleVersionV2, spaceBundleVersion}, m.FormatVersion) || !validRunLabel(m.BundleID, 64) {
 		return SpaceManifest{}, ErrInvalid
 	}
 	h := sha256.New()
@@ -347,21 +370,23 @@ func (src spaceSource) lines() spaceLines {
 }
 
 // spaceImporter applies bundle lines to one space. Memory-like records go
-// through Capture in chunks of spaceImportChunk claims, each chunk one event
-// ("space-import:<bundle>:<n>"), so a re-import stores nothing twice.
+// through Capture in chunks of spaceImportChunk claims of one level, each chunk one event
+// ("space-import:<bundle>:<n>", counted per level), so a re-import stores nothing twice.
 type spaceImporter struct {
 	s        *Service
 	token    string
 	d        Decision
-	scope    Scope
+	scope    Scope // the shared level of the space
 	m        SpaceManifest
 	approved bool
+	gate     *subScopeGate // the levels the importing person may write (level)
 	// template keeps only settings and definitions; history accepts history rows (a clone inside the server).
 	template, history bool
 	conflict          string // document conflict policy (validDocConflict)
+	at                Scope  // the level of the claims below
 	claims            []CaptureClaim
 	origin            []bool
-	chunk             int
+	chunks            map[Scope]int
 	report            SpaceReport
 	// piece is a split attachment still waiting for its next part.
 	piece *spacePiece
@@ -383,34 +408,48 @@ func (s *Service) runSpaceImport(ctx context.Context, imp *spaceImporter, lines 
 
 func (imp *spaceImporter) add(ctx context.Context, line spaceBundleLine) error {
 	defs := slices.Contains(spaceDefinitions, line.Section) && slices.Contains(Collections, line.Section)
+	at, ok := imp.level(ctx, line.UserID, line.AgentID)
 	switch {
 	case line.Section == spaceSectionConfig && line.Config != nil:
 		imp.report.Config = imp.s.importSpaceConfig(ctx, imp.d, imp.scope, *line.Config)
 	case imp.template && !(defs && line.Record != nil):
 		imp.report.skip(line.Section, "template_only", 1)
+	case !ok:
+		imp.report.skip(line.Section, skipOtherUser, 1)
 	case line.Record != nil && slices.Contains(spaceCaptured, line.Section):
-		imp.claims = append(imp.claims, spaceClaim(imp.m.BundleID, line.Section, *line.Record))
-		imp.origin = append(imp.origin, line.Record.Approved)
-		if len(imp.claims) >= spaceImportChunk {
-			return imp.flush(ctx)
-		}
+		return imp.addClaim(ctx, at, line)
 	case line.Record != nil && defs:
-		imp.addDefinition(ctx, line)
+		imp.addDefinition(ctx, at, line)
 	default:
-		imp.addContent(ctx, line)
+		imp.addContent(ctx, at, line)
+	}
+	return nil
+}
+
+func (imp *spaceImporter) addClaim(ctx context.Context, at Scope, line spaceBundleLine) error {
+	if at != imp.at {
+		if err := imp.flush(ctx); err != nil {
+			return err
+		}
+	}
+	imp.at = at
+	imp.claims = append(imp.claims, spaceClaim(imp.m.BundleID, line.Section, *line.Record))
+	imp.origin = append(imp.origin, line.Record.Approved)
+	if len(imp.claims) >= spaceImportChunk {
+		return imp.flush(ctx)
 	}
 	return nil
 }
 
 // addContent takes the lines that carry no record: files, documents, entities and history.
-func (imp *spaceImporter) addContent(ctx context.Context, line spaceBundleLine) {
+func (imp *spaceImporter) addContent(ctx context.Context, at Scope, line spaceBundleLine) {
 	switch {
 	case line.File != nil && slices.Contains(spaceFiles, line.Section):
 		imp.addFile(ctx, line.Section, *line.File)
 	case line.Document != nil && line.Section == spaceSectionDocuments:
-		imp.addDocument(ctx, *line.Document)
+		imp.addDocument(ctx, at, *line.Document)
 	case line.Entity != nil && line.Section == spaceSectionEntities:
-		imp.s.importSpaceEntity(ctx, imp.token, imp.scope, *line.Entity, &imp.report)
+		imp.s.importSpaceEntity(ctx, imp.token, at, *line.Entity, &imp.report)
 	case (line.Audit != nil || line.LLMRequest != nil) && slices.Contains(spaceHistory, line.Section):
 		imp.addHistory(ctx, line)
 	default:
@@ -422,8 +461,15 @@ func (imp *spaceImporter) flush(ctx context.Context) error {
 	if len(imp.claims) == 0 {
 		return nil
 	}
-	err := imp.s.importSpaceChunk(ctx, imp.token, imp.scope, imp.m, imp.chunk, imp.claims, imp.origin, imp.approved, &imp.report)
-	imp.chunk++
+	if imp.chunks == nil {
+		imp.chunks = map[Scope]int{}
+	}
+	before := imp.report.Candidates
+	err := imp.s.importSpaceChunk(ctx, imp.token, imp.at, imp.m, imp.chunks[imp.at], imp.claims, imp.origin, imp.approved, &imp.report)
+	if imp.at.UserID != "" && imp.at.UserID != imp.d.PrincipalID {
+		imp.report.Others += imp.report.Candidates - before
+	}
+	imp.chunks[imp.at]++
 	imp.claims, imp.origin = imp.claims[:0], imp.origin[:0]
 	return err
 }

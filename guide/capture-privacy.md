@@ -40,7 +40,7 @@ Inspection recognizes plain UTF-8 JSON/JSONL, JSON strings nested inside records
 
 An archive outside these inspection limits waits instead of sending unchecked bytes. Large unstructured records retain their original bytes and are still scanned for private markers.
 
-These boundaries apply to new capture and retries. They do not erase existing backups, archives or memories. Use the app's deletion controls to remove previously saved data. Legacy marked archive text is refused as a source for new automatic checkpoint evidence.
+These boundaries apply to new capture and retries. They do not erase existing backups, archives or memories. To remove previously saved data, delete it in the app, or find it by a name or phrase under 설정 › 데이터와 개인정보 › 개인정보 지우기, which looks through every place the server keeps words in and says what it does not search. Legacy marked archive text is refused as a source for new automatic checkpoint evidence.
 
 ## Verification
 

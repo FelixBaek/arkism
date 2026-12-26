@@ -83,6 +83,14 @@ that denies an action stays. A list written from now on must name both actions t
 connections. A database with a paused recovery write gate and such a person or grant fails the upgrade
 until writes are resumed, as with version twenty.
 
+Version twenty-five (`0025_blob_reference_count`) adds one function that counts every attachment of a
+stored file, also those of other people, for the check that guards the file. Before it a file that two
+people kept could be neither opened nor kept again. No row is rewritten.
+
+Version twenty-six (`0026_space_grants`) adds functions that let a person who administers a space copy
+or rename it to a project name nobody uses, with the grants that belong to it. Only the schema owner can
+write grants otherwise, so both were refused on every install. No row is rewritten.
+
 ## Upgrade
 
 1. Keep a tested backup and its matching binary. Stop the API, worker, timers and

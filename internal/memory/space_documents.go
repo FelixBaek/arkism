@@ -59,22 +59,31 @@ func validDocIDs(ids []string) bool {
 	return true
 }
 
-// emitSpaceDocuments emits the space's documents, or only those in pick when it is set.
-func (s *Service) emitSpaceDocuments(ctx context.Context, d Decision, scope Scope, pick []string, emit func(spaceBundleLine) error, report *SpaceReport) error {
-	return eachCatalogRecord(ctx, s.Repo, scope, "jobs", func(r Record) error {
-		if r.Kind != fileExtractDocKind || len(pick) > 0 && !slices.Contains(pick, r.ID) {
-			return nil
-		}
-		doc, why := s.spaceDocument(ctx, d, scope, r)
-		if ctx.Err() != nil {
-			return ErrUnavailable
-		}
-		if why != "" {
-			report.skip(spaceSectionDocuments, why, 1)
-			return nil
-		}
-		return emit(spaceBundleLine{Section: spaceSectionDocuments, Document: &doc})
+// documents emits the documents of every level the reader reaches, or only the picked ones; a picked
+// document that is in none of them is reported.
+func (r *spaceReader) documents(ctx context.Context, emit func(spaceBundleLine) error) error {
+	missing := slices.Clone(r.docs)
+	err := r.eachLevel(ctx, spaceSectionDocuments, emit, func(level Scope, emit func(spaceBundleLine) error) error {
+		return eachCatalogRecord(ctx, r.s.Repo, level, colJobs, func(rec Record) error {
+			if rec.Kind != fileExtractDocKind || len(r.docs) > 0 && !slices.Contains(r.docs, rec.ID) {
+				return nil
+			}
+			missing = slices.DeleteFunc(missing, func(id string) bool { return id == rec.ID })
+			doc, why := r.s.spaceDocument(ctx, r.d, level, rec)
+			if ctx.Err() != nil {
+				return ErrUnavailable
+			}
+			if why != "" {
+				r.report.skip(spaceSectionDocuments, why, 1)
+				return nil
+			}
+			return emit(spaceBundleLine{Section: spaceSectionDocuments, Document: &doc})
+		})
 	})
+	if err == nil && len(missing) > 0 {
+		r.report.skip(spaceSectionDocuments, "not_found", len(missing))
+	}
+	return err
 }
 
 // spaceDocument reads the live chunks of one document back from its sources.
@@ -149,12 +158,12 @@ func validSpaceDocumentChunks(chunks []SpaceDocumentChunk) bool {
 
 // addDocument restores one document under the importing person. Unchanged
 // chunks of the same document are kept, so importing twice stores nothing new.
-func (imp *spaceImporter) addDocument(ctx context.Context, doc SpaceBundleDocument) {
+func (imp *spaceImporter) addDocument(ctx context.Context, at Scope, doc SpaceBundleDocument) {
 	if imp.d.Role != roleHuman {
 		imp.report.skip(spaceSectionDocuments, "not_human", 1)
 		return
 	}
-	got, err := imp.s.restoreSpaceDocument(ctx, imp.token, imp.d, imp.scope, doc, imp.conflict)
+	got, err := imp.s.restoreSpaceDocument(ctx, imp.token, imp.d, at, doc, imp.conflict)
 	switch {
 	case err != nil:
 		imp.report.skip(spaceSectionDocuments, captureErrorCode(err), 1)

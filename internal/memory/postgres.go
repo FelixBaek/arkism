@@ -452,10 +452,11 @@ func (p *Postgres) transactionWithIsolation(ctx context.Context, isolation pgx.T
 	if p.tx != nil {
 		return fn(ctx, p)
 	}
-	return p.runTransaction(ctx, isolation, nil, fn)
+	return p.runTransaction(ctx, isolation, nil, "", fn)
 }
 
-func (p *Postgres) runTransaction(ctx context.Context, isolation pgx.TxIsoLevel, gate *publicationGate, fn func(context.Context, Tx) error) error {
+// runTransaction takes a LOCK TABLE statement in lock before the transaction's snapshot, which then holds every row committed until the lock was granted.
+func (p *Postgres) runTransaction(ctx context.Context, isolation pgx.TxIsoLevel, gate *publicationGate, lock string, fn func(context.Context, Tx) error) error {
 	for i := 0; i < txAttempts; i++ {
 		if i > 0 && !txBackoff(ctx, i) {
 			return ErrUnavailable
@@ -464,7 +465,7 @@ func (p *Postgres) runTransaction(ctx context.Context, isolation pgx.TxIsoLevel,
 		if gate != nil && (i > 0 || gate.configured) {
 			scope = &gate.scope
 		}
-		err := p.transactionAttempt(ctx, isolation, scope, fn)
+		err := p.transactionAttempt(ctx, isolation, scope, lock, fn)
 		var transient transientTransactionError
 		if !errors.As(err, &transient) {
 			return err
@@ -474,7 +475,7 @@ func (p *Postgres) runTransaction(ctx context.Context, isolation pgx.TxIsoLevel,
 	return ErrUnavailable
 }
 
-func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLevel, gate *Scope, fn func(context.Context, Tx) error) error {
+func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLevel, gate *Scope, lock string, fn func(context.Context, Tx) error) error {
 	begin := p.pool.BeginTx
 	if gate != nil {
 		conn, release, err := p.lockSearchPublication(ctx, *gate)
@@ -489,6 +490,11 @@ func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLe
 		return ErrUnavailable
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if lock != "" {
+		if _, e = tx.Exec(ctx, lock); e != nil {
+			return pgErr(e)
+		}
+	}
 	if _, e = tx.Exec(ctx, `SELECT arkism.check_maintenance_access()`); e != nil {
 		return pgErr(e)
 	}

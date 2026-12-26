@@ -95,8 +95,8 @@ func (p *Postgres) checkSpaceErasable(ctx context.Context, space Scope) error {
 	}
 	var busy bool
 	err := p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3
- AND (lease_until > now() OR kind=$4 AND (doc#>>'{privacy_deletion,state}'=$5 OR doc#>>'{privacy_deletion,legal_hold_status}'=$5)))`,
-		colJobs, space.WorkspaceID, space.ProjectID, privacyDeletionKind, privacyHoldHeld).Scan(&busy)
+ AND (status=$6 AND lease_until > now() OR kind=$4 AND (doc#>>'{privacy_deletion,state}'=$5 OR doc#>>'{privacy_deletion,legal_hold_status}'=$5)))`,
+		colJobs, space.WorkspaceID, space.ProjectID, privacyDeletionKind, privacyHoldHeld, JobStatusRunning).Scan(&busy)
 	if err != nil {
 		return pgErr(err)
 	}

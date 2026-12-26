@@ -26,7 +26,8 @@ export function createAppConnection(deps) {
     on ? deps.$("#app").removeAttribute("aria-hidden") : deps.$("#app").setAttribute("aria-hidden", "true");
   }
 
-  function lock() {
+  // What the screens keep of the space they show.
+  function forget() {
     deps.skillPrefs?.reset();
     deps.catalogQuery.reset(); deps.collectionPaging.reset(); deps.virtualList.clear(); deps.similarity.reset(); deps.closeCatalogComparison?.();
     deps.memoryPages.reset(); deps.memoryResults.reset(); deps.maintenanceRecords.clear();
@@ -34,6 +35,10 @@ export function createAppConnection(deps) {
     deps.usage.reset();
     deps.knowledge.reset(); deps.overview.reset();
     deps.generation++;
+  }
+
+  function lock() {
+    forget();
     deps.state.token = "";
     deps.state.caps = null;
     leaveAccount();
@@ -61,6 +66,23 @@ export function createAppConnection(deps) {
     unlocked(true);
     await deps.loadAll(deps.state.caps);
     deps.pages.checkUpdate(true);
+  }
+
+  // The same account on another space of the workspace. renamed: the space it leaves has this new id, so there is no way back.
+  async function openSpace(project_id, renamed = false) {
+    const before = deps.state.scope;
+    const use = (scope) => {
+      deps.state.scope = scope;
+      forget();
+      deps.forgetAccount?.();
+      if (web()) deps.store("arkism.scope", JSON.stringify({ workspace_id: scope.workspace_id, project_id: scope.project_id, user_id: scope.user_id }));
+      return open();
+    };
+    try { await use({ ...before, project_id }); }
+    catch (err) {
+      if (!renamed) await use(before);
+      throw err;
+    }
   }
 
   // 서버 연결은 SSH 주소 하나로: 앱이 그 로그인으로 서버의 접속 정보(주소·토큰·범위)를 받아 오고
@@ -719,6 +741,7 @@ export function createAppConnection(deps) {
     get open() { return open; },
     // eslint-disable-next-line no-func-assign -- live port: another module may swap this function
     set open(value) { open = value; },
+    get openSpace() { return openSpace; },
     get readSSH() { return readSSH; },
     get serverBanner() { return serverBanner; },
     get reconnect() { return reconnect; },

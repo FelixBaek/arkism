@@ -161,7 +161,7 @@ window.ArkismMemoryTime = (ctx) => {
     const turn = loads.begin(), current = identity(); busy = true; error = ""; paint();
     const live = () => active() && turn.live() && current === identity();
     try {
-      const page = await request("/v1/memories/at", { method: "POST", body: JSON.stringify({ scope: state.scope, as_of: asOf, q: term, limit: 20, cursor: requested }) });
+      const page = await request("/v1/memories/at", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, as_of: asOf, q: term, limit: 20, cursor: requested }) });
       if (!live()) return;
       if (page?.authority !== "data_only_untrusted" || new Date(page.as_of).getTime() !== new Date(asOf).getTime() || !Array.isArray(page.items) || !Array.isArray(page.unknown) || typeof page.next_cursor !== "string" || (page.next_cursor && page.next_cursor === requested)) throw new Error("invalid_response");
       if (page.items.some((item) => typeof item.id !== "string" || typeof item.text !== "string") || page.unknown.some((item) => typeof item.id !== "string" || !["history_not_recorded", "content_unavailable"].includes(item.reason))) throw new Error("invalid_response");

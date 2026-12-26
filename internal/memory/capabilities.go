@@ -39,6 +39,8 @@ var humanOnlyActions = map[string]bool{
 
 type Capabilities struct {
 	AssistRequestLookup bool            `json:"assist_request_lookup"`
+	RecordLevels        bool            `json:"record_levels"`  // the memory, review and usage lists take the levels option
+	PrivacySearch       bool            `json:"privacy_search"` // personal data is searched for and erased across a space
 	Scope               Scope           `json:"scope"`
 	Principal           string          `json:"principal_id,omitempty"`
 	Role                string          `json:"role,omitempty"`
@@ -54,7 +56,7 @@ func (s *Service) Capabilities(ctx context.Context, token string, scope Scope) (
 	if s.Auth == nil || token == "" || !validScope(scope) || containsSecret(structuredText(scope)) {
 		return Capabilities{}, ErrDenied
 	}
-	out := Capabilities{Scope: scope, Actions: make(map[string]bool, len(capabilityCatalog)), Advisory: true, AssistRequestLookup: true}
+	out := Capabilities{Scope: scope, Actions: make(map[string]bool, len(capabilityCatalog)), Advisory: true, AssistRequestLookup: true, RecordLevels: true, PrivacySearch: true}
 	member := false
 	for _, capability := range capabilityCatalog {
 		d, err := s.probe(ctx, token, capability.Action, scope)
