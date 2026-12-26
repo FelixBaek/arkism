@@ -31,6 +31,21 @@ type yamlHookItem struct {
 	command    string
 }
 
+// take adds line i below the event's key to its list; false when it stands where no list has a line.
+func (ev *yamlHookEvent) take(i, indent int, dash bool) bool {
+	last := len(ev.items) - 1
+	switch {
+	case dash && (ev.indent < 0 && ev.value == "" || indent == ev.indent):
+		ev.indent = indent
+		ev.items = append(ev.items, yamlHookItem{start: i, end: i + 1})
+	case last >= 0 && indent <= ev.indent:
+		return false
+	case last >= 0:
+		ev.items[last].end = i + 1
+	}
+	return true
+}
+
 // yamlHooks reads the hooks map. Only the layout of its keys and lists is read, not what each entry says.
 func yamlHooks(text string) (*yamlBlock, []yamlHookEvent, error) {
 	b, err := yamlTop(text, "hooks")
@@ -58,18 +73,7 @@ func yamlHooks(text string) (*yamlBlock, []yamlHookEvent, error) {
 				return nil, nil, ErrYAMLLayout
 			}
 			events = append(events, yamlHookEvent{name: yamlUnkey(m[2]), line: i, value: strings.TrimSpace(yamlStripComment(m[3])), indent: -1})
-			continue
-		}
-		if len(events) == 0 {
-			return nil, nil, ErrYAMLLayout
-		}
-		ev := &events[len(events)-1]
-		if dash && (ev.indent < 0 && ev.value == "" || l.indent == ev.indent) {
-			ev.indent = l.indent
-			ev.items = append(ev.items, yamlHookItem{start: i, end: i + 1})
-		} else if len(ev.items) > 0 && l.indent > ev.indent {
-			ev.items[len(ev.items)-1].end = i + 1
-		} else if len(ev.items) > 0 {
+		} else if len(events) == 0 || !events[len(events)-1].take(i, l.indent, dash) {
 			return nil, nil, ErrYAMLLayout
 		}
 	}
