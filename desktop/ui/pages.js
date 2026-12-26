@@ -1,7 +1,7 @@
 // Settings and the Arkism design-token pages. app.js passes the shared helpers in once, so these screens use the same state and builders.
 window.ArkismPages = (ctx) => {
   "use strict";
-  const { state, $, el, icon, button, segment, go, render, query, AGENTS, agentLogo, allowed, notice, store, stored, disconnect, useLocal, startLocal, sshFields, sshTest, sshConnect, sshLabel, storageRow, tauri, models, request, reloadTools, assist, pcStatus, saveFile } = ctx;
+  const { state, $, el, icon, button, segment, go, render, query, AGENTS, agentLogo, allowed, notice, store, stored, disconnect, useLocal, startLocal, sshFields, sshTest, sshConnect, sshLabel, storageRow, tauri, models, request, reloadTools, assist, pcStatus, ago, saveFile } = ctx;
 
   // ---------------------------------------------------------------- saved choices (this PC only)
   const PREFS_KEY = "arkism.prefs";
@@ -295,7 +295,9 @@ window.ArkismPages = (ctx) => {
   }
   function tabAgents() {
     const tools = state.data.tools;
-    const host = tools?.agents || [];
+    // The list comes from where Arkism runs: a Hermes on this PC is there too.
+    const pcHermes = hermesHooks().status || (tools?.pc_links || []).some((l) => l.agent === "hermes");
+    const host = (tools?.agents || []).map((a) => (a.id === "hermes" && pcHermes ? { ...a, found: true } : a));
     const servers = tools?.servers || [];
     // Arkism reads these: the host's enabled agents.
     const agents = host.filter(agentWanted);
@@ -359,6 +361,7 @@ window.ArkismPages = (ctx) => {
       go.append(icon("caret-right"));
       go.addEventListener("click", () => { selAgent = e.key; openSide(); });
       if (a.found === false) top.append(el("span", "tag", "설치 안 됨"));
+      if (a.id === "hermes" && !e.api && hermes.waiting) top.append(el("span", "tag warn", "허용 필요"));
       row.append(logoOf(a), info, agentSwitch(a, on, toggle), go);
       list.append(row);
     }
@@ -471,6 +474,20 @@ window.ArkismPages = (ctx) => {
     head.append(models.logo(p), el("strong", "", p.name || p.id));
     return [head, ...models.providerDetail(p)];
   }
+  // Hermes runs our hooks only after the person allowed them in Hermes itself. Only its PC knows, so this app's own
+  // diagnosis is asked, at most once a minute; status stays "" where Hermes is not on this PC.
+  const hermes = { at: 0, status: "", waiting: false };
+  async function checkHermes() {
+    hermes.at = Date.now();
+    const before = JSON.stringify(hermes);
+    const c = await tauri.invoke("doctor", { fix: false }).then((r) => (r.checks || []).find((x) => x.id === "agent.hermes"), () => null);
+    if (c) Object.assign(hermes, { status: c.status, waiting: !!c.details?.waiting });
+    return JSON.stringify(hermes) !== before;
+  }
+  function hermesHooks() {
+    if (tauri && Date.now() - hermes.at > 60000) void checkHermes().then((changed) => { if (changed && state.view === "settings" && state.settingsTab === "agents") render(false); });
+    return hermes;
+  }
   // The right column for the chosen row: who it is, its accounts or keys, its models, and how it is linked to Arkism.
   function agentDetail(e, { isOn, toggle, arkismOn, hook, tools }) {
     const { a, src } = e;
@@ -499,14 +516,15 @@ window.ArkismPages = (ctx) => {
     const dot = (ok, text) => { const s = el("span", `ag-state${ok ? " ok" : ""}`); s.append(el("i"), el("span", "", text)); return s; };
     const [hookCls, hookText] = hook(a.id);
     // 기억 연결 = Arkism's hooks and MCP server in this agent's settings; 지금 연결 puts them back (install-arkism).
-    const linked = hookCls === "ok" && arkismOn(a.id), part = hookCls === "ok" || arkismOn(a.id);
+    const hooks = a.id === "hermes" ? hermesHooks() : null;
+    const linked = hooks?.status ? hooks.status === "ok" : hookCls === "ok" && (!!hooks || arkismOn(a.id)), part = hooks?.waiting || hookCls === "ok" || arkismOn(a.id);
     const memRow = kvRow("기억 연결", dot(linked, linked ? "연결됨" : part ? "일부만 연결됨" : "안 됨"));
-    if (!linked && tauri && a.found !== false) {
+    if (!linked && tauri && a.found !== false && !hooks?.waiting) {
       const fix = button("지금 연결", "primary small", null, async () => {
         fix.disabled = true;
         try {
           const setup = window.ArkismHomeStart.setupSummary(await tauri.invoke("agents_setup_retry"));
-          if (setup?.connected.includes(a.id)) { notice(`${a.name}에 기억을 연결했어요. 에이전트를 다시 시작하면 적용돼요.`); await reloadTools(); return; }
+          if (setup?.connected.includes(a.id)) { notice(`${a.name}에 기억을 연결했어요. 에이전트를 다시 시작하면 적용돼요.`); hermes.at = 0; await reloadTools(); return; }
           if (!setup?.skipped.length) throw new Error(setup?.error || "not connected");
           notice(`설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: ${setup.skipped.join(", ")}`); fix.disabled = false;
         }
@@ -517,7 +535,18 @@ window.ArkismPages = (ctx) => {
     const why = el("details", "key-adv ag-link-more");
     why.append(el("summary", "", "자세히"), kvRow("훅", dot(hookCls === "ok", hookCls === "ok" ? "연결됨 · 최근 PC 통신" : hookText)),
       kvRow("MCP", dot(arkismOn(a.id), arkismOn(a.id) ? "연결됨 · 기억·스킬 도구" : "연결 안 됨")));
-    link.append(memRow, kvRow("대화 수집", isOn(a) ? `켜짐${age == null ? "" : ` · 마지막 ${age < 1 ? "방금" : `${age}분 전`}`}` : "꺼짐"), why);
+    link.append(memRow, kvRow("대화 수집", isOn(a) ? `켜짐${age == null ? "" : ` · 마지막 ${age < 1 ? "방금" : `${age}분 전`}`}` : "꺼짐"));
+    const seen = (tools?.pc_links || []).find((l) => l.agent === a.id)?.last_seen;
+    if (seen || hooks && a.found !== false) link.append(kvRow("마지막 통신", seen ? ago(seen) : "아직 없음"));
+    if (hooks?.waiting) {
+      const row = kvRow("훅 허용", dot(false, "Hermes에서 허용해야 해요"));
+      const again = button("다시 확인", "small", null, async () => { again.disabled = true; await checkHermes(); render(false); });
+      row.append(again);
+      link.append(row, el("p", "pg-hint", "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요."));
+    } else if (hooks && !linked && !tauri) {
+      link.append(el("p", "pg-hint", "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요."));
+    }
+    link.append(why);
     const dirs = [...(a.skills_dirs || []).map((d) => kvRow("스킬", el("span", "mono", d))), ...(a.chats_dir ? [kvRow("대화", el("span", "mono", a.chats_dir))] : [])];
     if (dirs.length) why.append(el("strong", "ag-sub", "폴더"), ...dirs);
     parts.push(link);

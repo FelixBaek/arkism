@@ -53,6 +53,26 @@ func TestPCNoTraceMeansNoRow(t *testing.T) {
 	}
 }
 
+// The Arkism built into the app has no server side: the hooks' state lies in the PC's own folder.
+func TestPCLinksOfThePCsOwnArkism(t *testing.T) {
+	root := pcTemp(t)
+	home := host.Home
+	host.Home = root
+	t.Cleanup(func() { host.Home = home })
+	from := pcMetricsFile(t, root, "hermes", ev(pcNow-60, "turn_completed"))
+	os.MkdirAll(filepath.Join(root, ".config", "arkism"), 0o755)
+	if err := os.Rename(from, filepath.Join(root, ".config", "arkism", "local-capture-hermes")); err != nil {
+		t.Fatal(err)
+	}
+	if len(pcReport(pcNow)) != 0 {
+		t.Fatal("a server does not read the PC's folder")
+	}
+	t.Setenv("ARKISM_PC_LOCAL", "1")
+	if row := pcRow(t, pcNow); get(row, "agent") != "hermes" || get(row, "failing") != false || get(row, "last_seen") != unixISO(pcNow-60) {
+		t.Fatal(row)
+	}
+}
+
 func TestPCRecentSuccessIsNotFailing(t *testing.T) {
 	root := pcTemp(t)
 	pcMetricsFile(t, root, "codex", ev(pcNow-90, "writeback_failure"), ev(pcNow-60, "turn_completed"))

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -37,7 +39,17 @@ func hermesRow(cols []string, vals []any) map[string]any {
 }
 
 // hermesSession is the row of exactly this conversation, nil when there is none or it cannot be read within a second.
-func hermesSession(id string) (row map[string]any) {
+func hermesSession(id string) map[string]any {
+	return hermesOne("SELECT * FROM sessions WHERE id=?", id)
+}
+
+// hermesNotice reports that Hermes marked the conversation's last user message, with exactly this text, as its own.
+func hermesNotice(sid, text string) bool {
+	row := hermesOne("SELECT * FROM messages WHERE session_id=? AND role='user' ORDER BY id DESC LIMIT 1", sid)
+	return row != nil && !hermesKindTyped(row) && strings.TrimSpace(hermesText(row["content"])) == strings.TrimSpace(text)
+}
+
+func hermesOne(query, id string) (row map[string]any) {
 	db, err := hermesOpen()
 	if err != nil {
 		return nil
@@ -46,20 +58,13 @@ func hermesSession(id string) (row map[string]any) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	db.SetInterrupt(ctx)
-	if eachRow(db, "SELECT * FROM sessions WHERE id=?", []any{id}, func(cols []string, vals []any) error {
+	if eachRow(db, query, []any{id}, func(cols []string, vals []any) error {
 		row = hermesRow(cols, vals)
 		return nil
 	}) != nil {
 		return nil
 	}
 	return row
-}
-
-// hermesWithoutFolder reports a conversation that Hermes wrote down without a folder: a chat of its own.
-func hermesWithoutFolder(id string) bool {
-	row := hermesSession(id)
-	cwd, has := row["cwd"]
-	return has && or(cwd, "") == ""
 }
 
 // hermesLocal reports a conversation held on this computer (app, CLI, TUI). One that came from a messenger or went
@@ -86,10 +91,87 @@ func hermesMessages(db *sqlite.Conn, sid string, fn func(row map[string]any) err
 	})
 }
 
-// hermesTyped reports a message the person typed; Hermes marks its own notices with a display kind.
+// hermesTyped reports a message the person typed.
 func hermesTyped(row map[string]any) bool {
+	return row["role"] == "user" && hermesKindTyped(row) && hermesPersonText(row["content"]) != ""
+}
+
+// hermesKindTyped: Hermes marks its own notices with a display kind.
+func hermesKindTyped(row map[string]any) bool {
 	kind := sstr(row["display_kind"])
-	return row["role"] == "user" && (kind == "" || kind == "steer") && hermesPersonText(row["content"]) != ""
+	return kind == "" || kind == "steer"
+}
+
+var (
+	// hermesPathArgs name a file or a folder in the arguments of Hermes's own tools (an image may be a web address).
+	hermesPathArgs = []string{"path", "workdir", "image_url"}
+	hermesPatchRE  = regexp.MustCompile(`(?m)^\*\*\* (?:Update|Add|Delete|Move) File: (.+?)(?: -> (.+?))?\s*$`)
+	hermesDriveRE  = regexp.MustCompile(`^/(?:(?:cygdrive|mnt)/)?([a-zA-Z])(?:/(.*))?$`) // Git Bash's name of a Windows drive
+)
+
+// hermesFolders are the folders that a message's tool calls name. Hermes calls them path and workdir, which the archive's
+// rules for excluded folders do not look at, as other programs use these names for anything.
+func hermesFolders(calls, cwd string) []any {
+	v, err := loads([]byte(calls))
+	if err != nil {
+		return nil
+	}
+	found := []any{}
+	add := func(p string) {
+		if dir := hermesFolder(p, cwd); dir != "" && !slices.Contains(found, any(dir)) {
+			found = append(found, dir)
+		}
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		for _, child := range anyList(v) {
+			walk(child)
+		}
+		args, _ := v.(map[string]any)
+		for name, arg := range args {
+			text, _ := arg.(string)
+			switch {
+			case text == "":
+				walk(arg)
+			case slices.Contains(hermesPathArgs, name):
+				add(text)
+			case name == "patch":
+				for _, m := range hermesPatchRE.FindAllStringSubmatch(text, -1) {
+					add(m[1])
+					add(m[2])
+				}
+			case name == "arguments":
+				if decoded, err := loads([]byte(text)); err == nil {
+					walk(decoded)
+				}
+			}
+		}
+	}
+	walk(v)
+	return found
+}
+
+// hermesFolder is the folder a tool's argument names: itself, or for a file the one it is in. "" for no local path.
+func hermesFolder(p, cwd string) string {
+	if p = strings.TrimSpace(p); p == "" || len(p) > 32<<10 || strings.Contains(p, "://") || strings.HasPrefix(p, "data:") || strings.ContainsRune(p, 0) {
+		return ""
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		p = host.Home + p[1:]
+	}
+	if m := hermesDriveRE.FindStringSubmatch(p); m != nil && (runtime.GOOS == "windows" || windowsCapturePath(cwd)) {
+		p = m[1] + ":/" + m[2]
+	}
+	if !filepath.IsAbs(p) && !windowsCapturePath(p) && !strings.HasPrefix(p, "/") {
+		if cwd == "" {
+			return ""
+		}
+		p = cwd + "/" + p
+	}
+	if isFile(p) {
+		return archivePathDir(p)
+	}
+	return p
 }
 
 // hermesKept are the columns of a conversation that go along with it: its title, folder and token counts.
@@ -153,7 +235,7 @@ func hermesSnapshot(sid string, fn func(snapshot string, observed float64) error
 	if err := hermesMessages(db, sid, func(row map[string]any) error {
 		at, _ := num(row["timestamp"])
 		observed = max(observed, at)
-		record := hermesRecord(row, at)
+		record := hermesRecord(row, at, sstr(session["cwd"]))
 		if record == nil {
 			return nil
 		}
@@ -171,12 +253,14 @@ func hermesSnapshot(sid string, fn func(snapshot string, observed float64) error
 }
 
 // hermesRecord is one message as an archive line, nil for one without anything to keep. What Hermes wrote in the
-// person's place keeps its text under another role.
-func hermesRecord(row map[string]any, at float64) host.Obj {
+// person's place keeps its text under another role; the memories the hook gave are left out.
+func hermesRecord(row map[string]any, at float64, cwd string) host.Obj {
 	role, text := sstr(row["role"]), hermesText(row["content"])
 	switch {
-	case role == "user" && !hermesTyped(row):
-		role = "system"
+	case hermesTyped(row):
+		text = hermesPersonText(row["content"])
+	case role == "user":
+		role, text = "system", hermesOwn(row["content"])
 	case role == "tool":
 		text = strings.ToValidUTF8(text[:min(len(text), hermesToolText)], "")
 	case role != "user" && role != "assistant":
@@ -193,7 +277,11 @@ func hermesRecord(row map[string]any, at float64) host.Obj {
 	if name := sstr(row["tool_name"]); name != "" {
 		message = append(message, host.KV{Key: "tool_name", Value: name})
 	}
-	return host.Obj{{Key: "id", Value: or(row["message_uid"], row["id"])}, {Key: "timestamp", Value: archiveISO(at)}, {Key: "message", Value: message}}
+	record := host.Obj{{Key: "id", Value: or(row["message_uid"], row["id"])}, {Key: "timestamp", Value: archiveISO(at)}, {Key: "message", Value: message}}
+	if dirs := hermesFolders(calls, cwd); len(dirs) > 0 {
+		record = append(record, host.KV{Key: "directory", Value: dirs})
+	}
+	return record
 }
 
 // hermesArchiveName is a conversation's file name, on the server and in the archive's identity.

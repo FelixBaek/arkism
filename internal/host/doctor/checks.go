@@ -290,6 +290,18 @@ func (e *env) yamlServer(path, name string) (ok, off bool) {
 	return err == nil && e.starts(s.Def), s.Def["_enabled"] == false
 }
 
+// hermesHooks are the events for which Hermes Agent's config.yaml starts no Arkism program that is there.
+func hermesHooks(path string) (missing []string) {
+	data, _ := readSmall(path)
+	commands, _ := host.YAMLHookCommands(strings.ReplaceAll(string(data), "\r\n", "\n"))
+	for _, event := range host.HermesHookEvents {
+		if !slices.ContainsFunc(commands[event], func(c string) bool { return isFile(host.HermesHookClient(c)) }) {
+			missing = append(missing, event)
+		}
+	}
+	return missing
+}
+
 // anyNamesClient reports whether any settings file the checks read for this agent names the client.
 func (e *env) anyNamesClient(dir string) bool {
 	paths := []string{filepath.Join(dir, "settings.json"), filepath.Join(dir, "hooks.json"), filepath.Join(dir, "config.toml"),
@@ -348,6 +360,10 @@ func (e *env) checkAgents() []Check {
 		}
 		return nil
 	}
+	hermesLinks := hooksAndMCP
+	if e.serverClient != "" {
+		hermesLinks = onlyMCP // the hooks are a PC's
+	}
 	agents := []agent{
 		{"claude", filepath.Join(h, ".claude"), hooksAndMCP, []string{filepath.Join(h, ".claude", "settings.json"), filepath.Join(h, ".claude.json")}, func() (p []string) {
 			p = hooksProblem(filepath.Join(h, ".claude", "settings.json"), "settings.json", hookEvents4, "hooks")
@@ -384,16 +400,19 @@ func (e *env) checkAgents() []Check {
 		{"grok", filepath.Join(h, ".grok"), onlyMCP, nil, func() []string {
 			return tomlMCP("grok", filepath.Join(h, ".grok", "config.toml"))
 		}},
-		{"hermes", host.HermesHome(h), onlyMCP, nil, func() (p []string) {
+		{"hermes", host.HermesHome(h), hermesLinks, nil, func() (p []string) {
 			file := filepath.Join(host.HermesHome(h), "config.yaml")
+			if hermesLinks == hooksAndMCP {
+				p = noHooks("config.yaml", hermesHooks(file))
+			}
 			ok, disabled := e.yamlServer(file, "arkism")
 			if !ok {
-				return []string{"config.yaml MCP(arkism) 없음"}
+				p = append(p, "config.yaml MCP(arkism) 없음")
 			}
 			if disabled {
 				off["hermes"] = file
 			}
-			return nil
+			return p
 		}},
 	}
 	var out []Check
@@ -414,6 +433,10 @@ func (e *env) checkAgents() []Check {
 		} else if len(problems) > 0 {
 			out = append(out, Check{ID: id, Status: Fail, Message: a.name + " 연결 빠짐: " + strings.Join(problems, "; "),
 				Fix: fix, Details: map[string]any{"missing": problems}})
+		} else if waiting := host.HermesHooksWaiting(a.dir); a.name == "hermes" && len(waiting) > 0 {
+			out = append(out, Check{ID: id, Status: Warn, Message: "hermes가 Arkism 훅을 아직 허용하지 않음(" + strings.Join(waiting, ",") + "): 대화가 남지 않음",
+				Fix:     "이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물으면 y로 답한 뒤 새 대화를 여세요",
+				Details: map[string]any{"waiting": waiting}})
 		} else if file := off[a.name]; file != "" {
 			out = append(out, Check{ID: id, Status: Warn, Message: a.name + "의 Arkism MCP가 꺼져 있음",
 				Fix: "일부러 껐으면 그대로 두세요. 쓰려면 " + filepath.Base(file) + "의 그 항목에서 enabled를 true로 바꾸세요", Details: map[string]any{"disabled": true}})

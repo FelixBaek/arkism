@@ -241,6 +241,53 @@ test("a redraw behind an open 더 보기 page does not move the focus", async ()
   assert.ok(app.document.activeElement !== app.$(".set-sub h2"), "nothing is taken when the focus was elsewhere");
 });
 
+test("에이전트: Hermes says whether it is connected, when it last sent something and what to do in Hermes", async () => {
+  // a server never sees the Hermes of this PC in its own folders: the app's diagnosis and the last contact say it is here
+  const tools = app.window.apiOverride;
+  let links = [];
+  app.window.apiOverride = async (a) => {
+    if (a.method !== "GET" || a.path.split("?")[0] !== "/v1/agent_tools") return tools(a);
+    const d = agentTools(), t = d.agent_tools;
+    t.agents = t.agents.filter((x) => x.id !== "hermes").concat({ id: "hermes", name: "Hermes Agent", enabled: true, found: false });
+    t.pc_links = links;
+    return { status: 200, body: JSON.stringify(d) };
+  };
+  const wait = async (re) => { for (let i = 0; i < 40 && !re.test(text(app.$(".ag-link"))); i++) await app.settle(100); return text(app.$(".ag-link")); };
+  const reread = async () => { await press("~/team/skills 빼기", app.document, 1000); }; // any change of the agents reads the list again
+  const pick = async () => { app.$$(".ag-row-main").find((b) => text(b).startsWith("Hermes Agent")).click(); await app.settle(); };
+  let check = { id: "agent.hermes", status: "warn", message: "", details: { waiting: ["pre_llm_call", "post_llm_call"] } };
+  app.fake.doctor = ({ fix }) => { assert.equal(fix, false); return { checks: [{ id: "cli.codex", status: "ok" }, check] }; };
+  await settings("agents");
+  await reread();
+  // the list itself says so, before the row is opened
+  const row = () => app.$$(".ag-row").find((r) => /Hermes Agent/.test(text(r)));
+  for (let i = 0; i < 40 && !/허용 필요/.test(text(row())); i++) await app.settle(100);
+  assert.match(text(row()), /허용 필요/);
+  assert.doesNotMatch(text(row()), /설치 안 됨/);
+  assert.ok(!row().querySelector("[role=switch], input")?.disabled, "the switch works");
+  await pick();
+  const waiting = await wait(/훅 허용/);
+  assert.doesNotMatch(text(app.$(".v4-side")), /설치되어 있지 않아/);
+  assert.match(waiting, /기억 연결 ?일부만 연결됨.*마지막 통신 ?아직 없음.*Hermes에서 허용해야 해요.*hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요/);
+  assert.ok(!app.$$(".ag-link button").some((b) => text(b) === "지금 연결"), "connecting again does not allow a hook");
+  assert.doesNotMatch(text(app.$$(".ag-row").find((r) => /Hermes Agent/.test(text(r)))), /설치 안 됨/);
+  // allowed in Hermes, and a first message came
+  check = { id: "agent.hermes", status: "ok", message: "" };
+  links = [{ agent: "hermes", last_seen: new Date(Date.now() - 5 * 60000).toISOString() }];
+  await press("다시 확인");
+  assert.match(text(app.$(".ag-link")), /기억 연결 ?연결됨.*마지막 통신 ?아직 없음/);
+  await reread();
+  await pick();
+  const linked = await wait(/기억 연결 ?연결됨/);
+  assert.match(linked, /기억 연결 ?연결됨.*마지막 통신 ?5분 전/);
+  assert.doesNotMatch(linked, /훅 허용/);
+  assert.doesNotMatch(text(row()), /허용 필요/);
+  app.window.apiOverride = tools;
+  delete app.fake.doctor;
+  await reread();
+  app.$(".ag-row-main").click(); await app.settle();
+});
+
 test("에이전트: switches, removal, shared folders and the add dialog", async () => {
   await settings("agents");
   assert.match(text(app.$("#table")), /적용 대기/);

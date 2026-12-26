@@ -49,10 +49,9 @@ type YAMLServer struct {
 }
 
 var (
-	yamlTopKey    = regexp.MustCompile(`^mcp_servers[ \t]*:(.*)$`)
-	yamlAnyTopKey = regexp.MustCompile(`^(mcp_servers|"mcp_servers"|'mcp_servers')[ \t]*:`) // quoted forms are refused
-	yamlKeyLine   = regexp.MustCompile(`^( *)([A-Za-z0-9_.-]+|"[^"\\]*"|'[^']*')[ \t]*:(?:[ \t]+(.*))?$`)
-	yamlEmptyVal  = regexp.MustCompile(`^(\{\}|null|~)?[ \t]*(#.*)?$`)
+	yamlTopKeyLine = regexp.MustCompile(`^(\w+|"\w+"|'\w+')[ \t]*:(.*)$`)
+	yamlKeyLine    = regexp.MustCompile(`^( *)([A-Za-z0-9_.-]+|"[^"\\]*"|'[^']*')[ \t]*:(?:[ \t]+(.*))?$`)
+	yamlEmptyVal   = regexp.MustCompile(`^(\{\}|null|~)?[ \t]*(#.*)?$`)
 )
 
 type yamlLine struct {
@@ -78,9 +77,10 @@ func yamlLines(text string) []yamlLine {
 	return out
 }
 
-// yamlBlock finds mcp_servers: the key line (-1 when absent), whether its value is empty ({}, null,
+// yamlBlock finds a top-level key such as mcp_servers: the key line (-1 when absent), whether its value is empty ({}, null,
 // nothing with no children) and the lines of its block.
 type yamlBlock struct {
+	name       string
 	lines      []yamlLine
 	key        int
 	empty      bool
@@ -90,7 +90,16 @@ type yamlBlock struct {
 }
 
 func yamlParse(text string) (*yamlBlock, error) {
-	b := &yamlBlock{lines: yamlLines(text), key: -1}
+	b, err := yamlTop(text, "mcp_servers")
+	if err == nil && b.to > b.from {
+		err = b.entries()
+	}
+	return b, err
+}
+
+// yamlTop finds the top-level key name and the lines of its block.
+func yamlTop(text, name string) (*yamlBlock, error) {
+	b := &yamlBlock{name: name, lines: yamlLines(text), key: -1}
 	if err := b.topLines(); err != nil {
 		return nil, err
 	}
@@ -114,10 +123,10 @@ func yamlParse(text string) (*yamlBlock, error) {
 	if b.empty {
 		return nil, ErrYAMLLayout // "mcp_servers: {}" with children
 	}
-	return b, b.entries()
+	return b, nil
 }
 
-// topLines refuses tabs in indentation and a second document, and records the mcp_servers key line.
+// topLines refuses tabs in indentation and a second document, and records the key line.
 func (b *yamlBlock) topLines() error {
 	content := false
 	for i, l := range b.lines {
@@ -139,17 +148,17 @@ func (b *yamlBlock) topLines() error {
 	return nil
 }
 
-// keyLine records a top-level mcp_servers line; a second one, flow style or a scalar is refused.
+// keyLine records the key's top-level line; a second one, a quoted one, flow style or a scalar is refused.
 func (b *yamlBlock) keyLine(i int, text string) error {
-	if !yamlAnyTopKey.MatchString(text) {
+	m := yamlTopKeyLine.FindStringSubmatch(text)
+	if m == nil || yamlUnkey(m[1]) != b.name {
 		return nil
 	}
-	m := yamlTopKey.FindStringSubmatch(text)
-	if m == nil || b.key >= 0 {
+	if m[1] != b.name || b.key >= 0 {
 		return ErrYAMLLayout
 	}
 	b.key = i
-	rest := strings.TrimSpace(m[1])
+	rest := strings.TrimSpace(m[2])
 	if !yamlEmptyVal.MatchString(rest) {
 		return ErrYAMLLayout
 	}

@@ -703,6 +703,11 @@ func winMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "mcp":
 		return winMCPMain(origin, stdin, stdout, stderr)
 	}
+	return winAgentHook(origin, stdin, stdout, stderr)
+}
+
+// winAgentHook answers one hook event, in the shape of the agent it came from.
+func winAgentHook(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
 	hook := func(in io.Reader, out io.Writer) int { return winHookMain(origin, in, out, stderr) }
 	switch origin {
 	case "antigravity":
