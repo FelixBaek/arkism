@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -254,9 +255,16 @@ func (e routerRefusal) Unwrap() error { return &host.HTTPError{Code: int(e)} }
 
 // routerReadWait and routerWriteWait are how long a request may take. The server lets one capture wait 15 seconds for
 // its embedder alone (MEMORY_CAPTURE_GATE_BUDGET), so what an agent writes (offlineWritePaths) gets longer: a little
-// less than the 45 seconds the server gives a request, and with the space settings read before it still under the
-// 60 seconds some clients give a tool call.
+// less than the 45 seconds the server gives a request.
 var routerReadWait, routerWriteWait = 15 * time.Second, 40 * time.Second
+
+// routerCallWait is how long after a stdio client sent it a write that can be queued may still wait for the server.
+// Some clients give a tool call 60 seconds. The settings read before the write, and the calls answered before it (one
+// at a time), count too; when they took it all, the write goes straight into the queue.
+var routerCallWait = 50 * time.Second
+
+// routerCallEnds is when the requests of the write being served give up; nil without such a limit.
+var routerCallEnds atomic.Pointer[time.Time]
 
 // postJSON sends payload (GET when nil); a non-2xx answer becomes refused(status, body).
 func postJSON(path string, payload any, tokenFile string, refused func(int, []byte) error) (map[string]any, error) {
@@ -275,6 +283,9 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 	wait, write := routerReadWait, isOfflineWrite(path)
 	if write {
 		wait = routerWriteWait
+	}
+	if ends := routerCallEnds.Load(); ends != nil {
+		wait = max(0, min(wait, time.Until(*ends)))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
@@ -2256,6 +2267,11 @@ func dispatchRouterMethod(m map[string]any, client *stdioClient) (result any, er
 		}
 		if client != nil {
 			client.called = true
+			if name, _ := params["name"].(string); offlineQueuedKinds[name] != "" {
+				ends := client.sent.Add(routerCallWait)
+				routerCallEnds.Store(&ends)
+				defer routerCallEnds.Store(nil)
+			}
 		}
 		return callToolWithOffline(getOr(params, "name", ""), getOr(params, "arguments", map[string]any{}))
 	case "notifications/initialized":
@@ -2328,17 +2344,24 @@ func handleRouterMessage(w io.Writer, line string, client *stdioClient) {
 	}
 }
 
+// routerLine is a message of the client and when it came.
+type routerLine struct {
+	text string
+	at   time.Time
+}
+
 // The reader may wait for the client indefinitely. The session loop owns stdout,
 // so a recovery notification can never interleave with a request or batch reply.
-func routerLines(stdin io.Reader) <-chan string {
-	lines := make(chan string)
+// It reads on while a call runs, so a call that has to wait its turn knows since when.
+func routerLines(stdin io.Reader) <-chan routerLine {
+	lines := make(chan routerLine, 64)
 	go func() {
 		defer close(lines)
 		in := bufio.NewReader(stdin)
 		for {
 			line, err := in.ReadString('\n')
 			if line != "" {
-				lines <- strings.ReplaceAll(line, "\r\n", "\n")
+				lines <- routerLine{strings.ReplaceAll(line, "\r\n", "\n"), time.Now()}
 			}
 			if err != nil {
 				return
@@ -2365,6 +2388,7 @@ type stdioClient struct {
 	has      bool             // the client listed the tools
 	names    string           // what it was given
 	called   bool             // a tool was called since the last check, which reread old lists
+	sent     time.Time        // when the message being served came
 }
 
 func (c *stdioClient) listed(tools []json.RawMessage) {
@@ -2397,7 +2421,7 @@ func toolNames(tools []json.RawMessage) string {
 	return names.String()
 }
 
-func serveRouter(lines <-chan string, stdout io.Writer, retry time.Duration) int {
+func serveRouter(lines <-chan routerLine, stdout io.Writer, retry time.Duration) int {
 	out := bufio.NewWriter(stdout)
 	client := &stdioClient{retry: retry}
 	for {
@@ -2407,7 +2431,8 @@ func serveRouter(lines <-chan string, stdout io.Writer, retry time.Duration) int
 			if !ok {
 				return 0
 			}
-			handleRouterMessage(out, line, client)
+			client.sent = line.at
+			handleRouterMessage(out, line.text, client)
 			_ = out.Flush() // the check below may wait for a busy server; the answer does not
 			check, client.called = client.called, false
 		case <-client.recovery:

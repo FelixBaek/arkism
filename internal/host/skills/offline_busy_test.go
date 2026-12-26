@@ -251,10 +251,10 @@ func TestOnlyABusyStatusQueuesAWrite(t *testing.T) {
 	}
 }
 
-// A write waits longer than a read, and both limits together stay under the 60 seconds of an MCP call.
+// A write waits longer than a read, and the whole call stays under the 60 seconds of an MCP call.
 func TestAWriteMayTakeLongerThanARead(t *testing.T) {
-	if routerWriteWait <= routerReadWait || routerReadWait+routerWriteWait >= time.Minute {
-		t.Fatal(routerReadWait, routerWriteWait)
+	if routerWriteWait <= routerReadWait || routerCallWait < routerWriteWait || routerCallWait+5*time.Second >= time.Minute {
+		t.Fatal(routerReadWait, routerWriteWait, routerCallWait)
 	}
 	newBusyServer(t)
 	routerWriteWait = 5 * time.Second
@@ -269,6 +269,48 @@ func TestAWriteMayTakeLongerThanARead(t *testing.T) {
 	}
 	if _, err := routerRequest("/v1/capture", map[string]any{}); err != nil {
 		t.Fatal("a write did not wait", err)
+	}
+}
+
+// Every write is answered within the time of one call, counted from when the client sent it: also when the settings
+// are read first from a slow server, and when several writes came together and are served one after another.
+func TestEveryWriteIsAnsweredWithinItsCall(t *testing.T) {
+	b := newBusyServer(t)
+	b.set(true, 0, "")
+	call := routerCallWait
+	t.Cleanup(func() { routerCallWait = call })
+	routerReadWait, routerWriteWait, routerCallWait = 600*time.Millisecond, 1600*time.Millisecond, 2*time.Second
+	spaceToolsFetch = func() (spaceToolLists, error) { // answers just in time
+		time.Sleep(routerReadWait - 100*time.Millisecond)
+		return spaceToolLists{}, nil
+	}
+	extToolsFetch = func() ([]json.RawMessage, error) {
+		_, err := routerRequest("/v1/extension-tools", nil)
+		return nil, err
+	}
+	in, client, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers := make(recoveryOutput, 8)
+	done := make(chan struct{})
+	go func() { defer close(done); serveRouter(routerLines(in), answers, time.Minute) }()
+	begin := time.Now()
+	for i := range 3 {
+		fmt.Fprintf(client, `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"remember","arguments":{"text":"memory %d"}}}`+"\n", i, i)
+	}
+	for range 3 {
+		if msg := <-answers; !strings.Contains(msg, "server_busy") {
+			t.Fatal(msg)
+		}
+	}
+	if took := time.Since(begin); took > routerCallWait+time.Second {
+		t.Fatalf("the last of three writes was answered after %s, want about %s", took, routerCallWait)
+	}
+	_ = client.Close()
+	<-done
+	if n := len(queuedNow(t)); n != 3 || routerCallEnds.Load() != nil {
+		t.Fatal(n, routerCallEnds.Load())
 	}
 }
 
