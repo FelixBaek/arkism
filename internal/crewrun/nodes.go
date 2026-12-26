@@ -35,10 +35,12 @@ import (
 //
 //	start, schedule, webhook  pass the trigger input through.
 //	ai         An agent CLI working with its tools: model (default the workflow's, then the engine's), fallback_model
-//	           (default the workflow's; does the step when the model fails, if the step only reads), effort
+//	           (default the workflow's; does the step when the model fails), effort
 //	           (default medium), persona (persona record id), instructions, goal (template, default "{{input}}"),
 //	           fence, done, cwd (template), timeout (default 20m), retries (0-3), access (read: look only;
 //	           write, the default: edit files inside cwd, which it then needs; full: the CLI's no-limits mode).
+//	           A step that may write is not started again, by retries or on the fallback model, once its tool has
+//	           started: it fails with effect_unknown.
 //	           Runs RUNNER run-node --json with {model, effort, instructions, task, cwd, access, timeout_s, once, skills} on stdin and reads {ok, output,
 //	           model, effort, cli, duration_ms, error}; ok=false fails the node. Output {output, model, effort,
 //	           cli, duration_ms}. With two or more port names on its outgoing edges (back edges too) the
@@ -645,6 +647,10 @@ func (e *Engine) callAIOnce(ctx context.Context, s aiSpec, limit time.Duration) 
 		if err == nil {
 			err = failf("ai_output", "실행기가 JSON으로 답하지 않았어요")
 		}
+		var ne *nodeError
+		if !s.Once && s.Access != "read" && errors.As(err, &ne) && ne.code != "exec" {
+			return aiAnswer{Stopped: "effect_unknown"}, effectUnknown(errText(err))
+		}
 		return res, err
 	}
 	res.Backend = runTrace(res.Backend)
@@ -659,9 +665,18 @@ func (e *Engine) callAIOnce(ctx context.Context, s aiSpec, limit time.Duration) 
 		}
 	}
 	if !res.OK {
+		if res.Stopped == "effect_unknown" || res.Routed != nil && res.Routed.Stopped == "effect_unknown" {
+			return res, effectUnknown(res.Error)
+		}
 		return res, failf("ai_failed", "%s", clip(res.Error, 300))
 	}
 	return res, nil
+}
+
+// effectUnknown is the end of a step whose tool had started and gave no answer: nobody can tell what it changed, and
+// it may even be at work still.
+func effectUnknown(reason string) error {
+	return failf("effect_unknown", "이 단계가 답 없이 끝났어요. 이미 바꾼 것이 있을 수 있어 다시 하지 않았어요. 확인한 뒤 다시 실행해 주세요 (%s)", clip(reason, 300))
 }
 
 func intIn(s string, lo, hi, def int) int {

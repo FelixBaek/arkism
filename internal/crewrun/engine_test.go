@@ -978,6 +978,15 @@ func fakeRunner() {
 		return
 	}
 	switch {
+	case strings.Contains(s.Task, "DIES"): // the runner is killed after its tool started
+		fmt.Fprintln(os.Stderr, "out of memory")
+		os.Exit(137)
+	case strings.Contains(s.Task, "GARBLED"):
+		fmt.Println("{half an answer")
+		return
+	case strings.Contains(s.Task, "HALFWAY"): // the runner's own word: its tool started and may have changed something
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "error": "exit_1: You've hit your limit", "stopped": "effect_unknown"})
+		return
 	case strings.Contains(s.Task, "FAIL"):
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "error": "모델 CLI가 없어요"})
 		return
