@@ -7033,15 +7033,12 @@ Object.assign(window.ArkismI18nEN.strings, {
   "설정 값을 확인해 주세요.": "Check the setting values.",
   "바뀐 것 없음": "Nothing changed",
   "· 남은 것은 다음 실행에서 이어요": "· the rest continues in the next run",
-  "정해진 간격마다 동기화해요.": "Syncs at the set interval.",
-  "자동 동기화를 껐어요.": "Turned off automatic sync.",
   "서버 설정 필요": "Server setup needed",
   "지금 동기화": "Sync now",
   "자동 동기화": "Automatic sync",
   "서비스 연결": "Connected services",
   "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Automatic sync is off on the server. Use ‘Sync now’ to sync by hand." });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Disconnect {0}? Imported documents stay.",
   "마지막 동기화 {0} · {1}": "Last sync {0} · {1}",
   "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents to delete will be removed in the next run." });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7558,7 +7555,24 @@ Object.assign(window.ArkismI18nEN.strings, {
   "자주 씀 = 최근 30일에 자주 참고된 주제": "used often = topics referenced often in the last 30 days",
   "고른 날에는 맞던 기억이 없어요.": "No memories were valid on the day you picked.",
   "지금 기억 보기": "Show current memories",
-  "접속 토큰이나 이 계정의 권한을 확인해 주세요. 토큰은 90일이 지나면 끝나서 새로 받아야 해요.": "Check the access token or this account's permissions. A token ends after 90 days, and then you need a new one." });
+  "접속 토큰이나 이 계정의 권한을 확인해 주세요. 토큰은 90일이 지나면 끝나서 새로 받아야 해요.": "Check the access token or this account's permissions. A token ends after 90 days, and then you need a new one.",
+  "검색어나 라벨을 하나는 적어 주세요.": "Enter a search or at least one label.",
+  "검색어가 너무 길어요. 줄여 주세요.": "The search is too long. Shorten it.",
+  "라벨은 20개까지 적을 수 있어요.": "You can enter up to 20 labels.",
+  "Google Drive 폴더 링크를 한 줄에 하나씩 넣어 주세요. 폴더 이름으로는 찾지 못해요.": "Enter Google Drive folder links, one per line. A folder can't be found by its name.",
+  "폴더는 20개까지 넣을 수 있어요.": "You can enter up to 20 folders.",
+  "가져온 문서와 기억도 지우기 (되돌릴 수 없어요)": "Also delete the imported documents and their memories (can't be undone)",
+  "가져온 문서를 지우고 있어요.": "Deleting the imported documents.",
+  "가져온 문서를 지웠어요.": "Deleted the imported documents.",
+  "Gmail 검색창에 쓰는 말 그대로 적어요.": "Write it as you would in Gmail's search box.",
+  "쉼표로 나눠요. 적은 라벨이 모두 붙은 메일만 가져와요.": "Separate with commas. Only mail that has every label listed is imported.",
+  "업무, 계약": "Work, Contracts",
+  "폴더 링크를 한 줄에 하나씩 넣어요. 하위 폴더는 따로 넣어야 해요. 비우면 이 계정으로 볼 수 있는 문서를 모두 가져와요.": "One folder link per line. Add subfolders separately. Empty imports every document this account can see.",
+  "가져올 페이지는 Notion에서 골라요. 페이지를 더 공유하면 다음 동기화 때 가져와요.": "Choose the pages to import in Notion. Pages you share later come with the next sync.",
+  "동기화 설정": "Sync settings",
+  "가져온 문서를 지우는 중": "Deleting imported documents",
+  "검색어나 라벨을 정해야 메일을 가져와요.": "Set a search or labels first; no mail is imported without them.",
+  "가져온 문서 지우기": "Delete imported documents" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7618,7 +7632,14 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "파일 차이 확인 불가 · {0} 명세 미기재": "File differences unavailable · {0}: no file list",
   "분석·요구사항 {0}개": "Analysis and requirements ({0})",
   "지문만 제공 ({0})": "Fingerprint only ({0})",
-  "{0}바이트": "{0} bytes" });
+  "{0}바이트": "{0} bytes",
+  "{0}분마다": "Every {0} minutes",
+  "{0} 연결을 끊을까요?\n가져온 문서와 거기서 나온 기억은 남아요.": "Disconnect {0}?\nImported documents and the memories made from them stay.",
+  "{0} 연결을 끊을까요?": "Disconnect {0}?",
+  "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "Delete {1} documents imported from {0}?\nThe memories made from them are deleted too. This can't be undone.",
+  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} documents couldn't be deleted yet. Try again in a moment.",
+  "동기화 설정 · {0}": "Sync settings · {0}",
+  "가져온 문서 {0}개가 남아 있어요.": "{0} imported documents are still here." });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",
