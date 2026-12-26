@@ -53,9 +53,11 @@ func TestCaptureStatsCountsTheLocalMetrics(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal(got)
 	}
-	writeMetrics(t, `{"event": "recall"}`, `not json`)
-	if err := stats(&out); err == nil {
-		t.Fatal("bad metric line accepted")
+	// A line a power cut spoiled is left out; the ones around it still count.
+	writeMetrics(t, `{"event": "recall"}`, strings.Repeat("\x00", 870)+`"event": "recall"}`, `{"event": "recall", "captured": 1}`)
+	out.Reset()
+	if err := stats(&out); err != nil || !strings.Contains(out.String(), `"recalls": 2`) {
+		t.Fatal(err, out.String())
 	}
 }
 
