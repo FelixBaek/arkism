@@ -269,10 +269,9 @@ func TestSyncAgentsApplyCountsResultsAndStopsOnAMalformedRequest(t *testing.T) {
 }
 
 func TestInventoryLiveKeepsServersSwitchedOnForSomeAgent(t *testing.T) {
-	defs := map[string]any{"claude": map[string]any{}, "codex-on": map[string]any{}, "codex-off": map[string]any{}, "gemini-on": map[string]any{}, "nobody": map[string]any{}}
 	codex := map[string]any{"codex-on": map[string]any{}, "codex-off": map[string]any{"_enabled": false}}
 	others := map[string]map[string]any{"gemini": {"gemini-on": map[string]any{}, "codex-off": map[string]any{"_enabled": false}}}
-	live := inventoryLive(defs, map[string]any{"claude": map[string]any{}}, codex, others)
+	live := inventoryLive(map[string]any{"claude": map[string]any{}}, codex, others)
 	if strings.Join(sortedKeys(live), ",") != "claude,codex-on,gemini-on" {
 		t.Fatal(sortedKeys(live))
 	}

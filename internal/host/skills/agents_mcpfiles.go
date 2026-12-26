@@ -25,6 +25,13 @@ type mcpFileDef struct {
 	raw   string         // the entry exactly as written in the file
 }
 
+// kept is the entry for the stash: the definition, and the text that puts it back as it was.
+func (d mcpFileDef) kept() map[string]any {
+	entry := copyExcept(d.canon)
+	entry["_raw"] = d.raw
+	return entry
+}
+
 type mcpFileAgent struct {
 	id, name   string
 	home, file string                   // relative to agentsHome
@@ -238,12 +245,7 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 		if err != nil {
 			return err
 		}
-		entry := map[string]any{}
-		for k, v := range cur.canon {
-			entry[k] = v
-		}
-		entry["_raw"] = cur.raw
-		stashFor(stash, a.id)[name] = entry
+		stashFor(stash, a.id)[name] = cur.kept()
 		if err := saveStash(stash); err != nil {
 			return err
 		}
@@ -276,6 +278,40 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 	}
 	if err := a.save(out, !own && hasKeys(d)); err != nil {
 		return err
+	}
+	delete(orMap(stash[a.id]), name)
+	return saveStash(stash)
+}
+
+// restartMCP takes name's entry out of this agent's config file and puts it back as it was. Both texts are made before
+// one is written: a file that would not take the entry back is left alone, and the server stays on.
+func (a mcpFileAgent) restartMCP(name string, stash map[string]any) error {
+	text, _, defs, err := a.load()
+	if err != nil {
+		return errMCPLayout
+	}
+	cur, has := defs[name]
+	if !has { // off, or taken out by a sync that was stopped halfway
+		return switchBackOn(a.switchMCP, a.id, name, stash)
+	}
+	out, err := a.remove(text, name)
+	if err != nil {
+		return err
+	}
+	back, err := a.add(out, name, cur.kept(), true)
+	if err != nil {
+		return err
+	}
+	stashFor(stash, a.id)[name] = cur.kept()
+	if err := saveStash(stash); err != nil {
+		return err
+	}
+	forgetServer(name)
+	if err := a.save(out, false); err != nil {
+		return err
+	}
+	if err := a.save(back, false); err != nil {
+		return stillOff(err)
 	}
 	delete(orMap(stash[a.id]), name)
 	return saveStash(stash)

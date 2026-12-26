@@ -337,3 +337,41 @@ func TestRemoteAddressesLoseCredentials(t *testing.T) {
 		}
 	}
 }
+
+// Two agents can start different programs under one name. Each is asked, a failure of any is the server's, and a call
+// that Claude Code got an answer to says nothing about the program of another agent.
+func TestEachDefinitionOfAServerIsChecked(t *testing.T) {
+	swapToolinfo(t, "u.json")
+	run := func(cmd string) map[string]any { return map[string]any{"type": "stdio", "command": cmd} }
+	claude := map[string]any{"notes": run("npx"), "same": run("npx")}
+	codex := map[string]any{"notes": run("/gone/notes"), "same": map[string]any{"type": "stdio", "command": "npx", "args": []any{}, "env": map[string]any{}, "_enabled": true}}
+	live := inventoryLive(claude, codex, map[string]map[string]any{"gemini": {"notes": map[string]any{"command": "off", "_enabled": false}}})
+	asked := map[string]int{}
+	prober := func(d map[string]any) ([]any, string) {
+		cmd := pyStr(d["command"])
+		asked[cmd]++
+		if cmd != "npx" {
+			return nil, whyNotFound
+		}
+		return []any{map[string]any{"name": "search"}}, ""
+	}
+	tools, err := serverTools(live, 9, prober)
+	if err != nil || len(asList(objGet(tools, "notes"))) != 1 || asked["npx"] != 2 || asked["/gone/notes"] != 1 || len(asked) != 2 {
+		t.Fatal(tools, asked, err)
+	}
+	answered := host.Obj{{Key: "notes", Value: host.Obj{{Key: "recent", Value: []any{host.Obj{{Key: "tool", Value: "search"}, {Key: "ok", Value: true}, {Key: "at", Value: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}}}}}}}
+	if got := checkRows(live, answered); len(got) != 2 || got["notes"] != whyNotFound || got["same"] != "ok" {
+		t.Fatal(got)
+	}
+	if rows := serverChecks(live, nil); len(rows) != 2 {
+		t.Fatal("one row for each server", rows)
+	}
+	delete(codex, "notes") // the other definition is gone, and its answer with it
+	live = inventoryLive(claude, codex, nil)
+	if _, err := serverTools(live, 9, prober); err != nil || len(readOrdered(toolsCache)) != 2 {
+		t.Fatal(readOrdered(toolsCache), err)
+	}
+	if got := checkRows(live, nil); got["notes"] != "ok" {
+		t.Fatal(got)
+	}
+}
