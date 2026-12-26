@@ -6390,7 +6390,6 @@
  "연결하지 못했어요 ({0}).": "Tidak dapat terhubung ({0}).",
  "정상 {0} · 확인 필요 {1} · 문제 {2}": "Normal {0} · Perlu dicek {1} · Masalah {2}",
  "기억 {0}개를 파일 {1}개에서 찾았어요. 검토 대기로 가져올까요?": "Ditemukan {0} memori di {1} file. Tambahkan ke antrean tinjauan?",
- "검토 대기에 {0}개를 올렸어요. {1}개는 실패했어요.": "{0} ditambahkan ke antrean tinjauan. {1} gagal.",
  "검토 대기에 {0}개를 올렸어요.": "{0} ditambahkan ke antrean tinjauan.",
  "자동 · {0}": "Otomatis · {0}",
  "{0}분 전": "{0} mnt lalu",
@@ -7505,7 +7504,13 @@
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} dokumen belum bisa dihapus. Coba lagi sebentar lagi.",
  "동기화 설정 · {0}": "Pengaturan sinkronisasi · {0}",
  "가져온 문서 {0}개가 남아 있어요.": "Masih ada {0} dokumen yang diimpor.",
- "위키 {0}": "{0} wiki"
+ "위키 {0}": "{0} wiki",
+ "{0}개는 키나 비밀번호처럼 보이는 값이 있어 저장하지 않았어요: {1}": "{0} tidak disimpan karena ada nilai yang tampak seperti kunci atau kata sandi: {1}",
+ "{0}개는 <private> 표시가 있어 저장하지 않았어요: {1}": "{0} tidak disimpan karena ada tanda <private>: {1}",
+ "{0}개는 '막을 내용' 규칙에 걸려 저장하지 않았어요: {1}": "{0} tidak disimpan karena aturan \"Isi yang diblokir\": {1}",
+ "{0}개는 오늘 올릴 수 있는 수를 넘었어요. 내일 다시 가져오면 이어서 올려요.": "{0} melebihi batas hari ini. Impor lagi besok untuk menambahkannya.",
+ "{0}개는 서버 답을 받지 못했어요. 잠시 뒤 다시 가져오면 이어서 올려요.": "{0} tidak mendapat jawaban dari server. Impor lagi sebentar lagi untuk menambahkannya.",
+ "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} tidak dapat disimpan ({1}): {2}"
  },
  "fallback": [
  "현재 순위 기준 보기",

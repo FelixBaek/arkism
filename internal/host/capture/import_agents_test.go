@@ -3,8 +3,10 @@ package capture
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -247,7 +249,7 @@ func TestImportAgentsStableIDsAndDedupe(t *testing.T) {
 	if err := json.Unmarshal([]byte(importRun(t)), &first); err != nil {
 		t.Fatal(err)
 	}
-	if first != (importSent{Sent: 9, Candidates: 9}) {
+	if !reflect.DeepEqual(first, importSent{Sent: 9, Candidates: 9}) {
 		t.Errorf("first run = %+v", first)
 	}
 	for _, m := range bodies {
@@ -266,8 +268,75 @@ func TestImportAgentsStableIDsAndDedupe(t *testing.T) {
 	if err := json.Unmarshal([]byte(importRun(t)), &second); err != nil {
 		t.Fatal(err)
 	}
-	if second != (importSent{Duplicates: 9}) || len(bodies) != posts {
+	if !reflect.DeepEqual(second, importSent{Duplicates: 9}) || len(bodies) != posts {
 		t.Errorf("second run = %+v, posts %d -> %d", second, posts, len(bodies))
+	}
+}
+
+// What was not saved is named with its file and line under the server's reason, and the reply is one
+// line: the desktop app reads the last line that starts with "{", so an indented one never arrived.
+func TestImportAgentsNamesWhatFailedAndWhy(t *testing.T) {
+	importHome(t)
+	reasons := map[string]string{"보고는 한국어로 짧게": "secret_detected", "gofmt": "candidate_daily_limit", "nginx reload": "candidate_daily_limit", "Grafana": "secret_detected"}
+	capPost = func(_ string, body any, _ time.Duration) (map[string]any, error) {
+		raw, _ := json.Marshal(body)
+		var m struct {
+			Claims []struct{ Text string }
+		}
+		_ = json.Unmarshal(raw, &m)
+		items := []any{}
+		for _, c := range m.Claims {
+			item := map[string]any{"status": "candidate", "reason": "review_required"}
+			for part, reason := range reasons {
+				if strings.Contains(c.Text, part) {
+					item = map[string]any{"status": "rejected", "reason": reason}
+				}
+			}
+			items = append(items, item)
+		}
+		return map[string]any{"items": items}, nil
+	}
+	t.Cleanup(func() {
+		capPost = func(p string, b any, d time.Duration) (map[string]any, error) { return host.Post(p, b, d) }
+	})
+	out := importRun(t)
+	if strings.Count(out, "\n") != 1 || strings.Contains(importRun(t, "--dry-run"), "\n ") {
+		t.Errorf("the reply is not one line: %q", out)
+	}
+	var got importSent
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	stmts, _ := importCollect() // the failed ones are still to be sent
+	memory := stmts[len(stmts)-1].Label
+	memory = memory[:strings.LastIndex(memory, "/")+1]
+	want := importSent{Sent: 9, Candidates: 5, Failed: 4, FailedByReason: map[string][]string{
+		"secret_detected":       {".claude/CLAUDE.md:5", memory + "ref.md"},
+		"candidate_daily_limit": {memory + "MEMORY.md:2", ".codex/AGENTS.md:1"},
+	}}
+	if !reflect.DeepEqual(got, want) || len(stmts) != 4 {
+		t.Errorf("got %+v\nwant %+v, %d left", got, want, len(stmts))
+	}
+
+	// a batch the server refuses as a whole has its code; without an answer the reason says so
+	for reason, err := range map[string]error{"access_denied": &host.HTTPError{Code: 403, Body: []byte(`{"code":"access_denied"}`)}, "no_answer": errors.New("connection refused")} {
+		capPost = func(string, any, time.Duration) (map[string]any, error) { return nil, err }
+		if got := importSend(stmts, 0); got.Failed != 4 || len(got.FailedByReason[reason]) != 4 {
+			t.Errorf("%s: %+v", reason, got)
+		}
+	}
+}
+
+// The line is that of the file, also after a frontmatter block and for a paragraph of several lines.
+func TestImportAgentsStatementLines(t *testing.T) {
+	src := importSource{label: "a.md", path: "a.md", origin: "codex", kind: "procedural"}
+	text := "---\nname: x\n---\n# Title\n\nFirst paragraph\nin two lines.\n- one bullet\n  goes on\n- another bullet\n\n```\ncode\n```\nlast words here"
+	places := []string{}
+	for _, s := range importSplit(src, text, map[string]int{}) {
+		places = append(places, s.place())
+	}
+	if want := []string{"a.md:6", "a.md:8", "a.md:10", "a.md:15"}; !reflect.DeepEqual(places, want) {
+		t.Errorf("places %v, want %v", places, want)
 	}
 }
 

@@ -6390,7 +6390,6 @@
  "연결하지 못했어요 ({0}).": "Connexion impossible ({0}).",
  "정상 {0} · 확인 필요 {1} · 문제 {2}": "OK {0} · À vérifier {1} · Problème {2}",
  "기억 {0}개를 파일 {1}개에서 찾았어요. 검토 대기로 가져올까요?": "{0} souvenirs trouvés dans {1} fichiers. Les ajouter à la file de relecture ?",
- "검토 대기에 {0}개를 올렸어요. {1}개는 실패했어요.": "{0} ajoutés à la file de relecture. {1} ont échoué.",
  "검토 대기에 {0}개를 올렸어요.": "{0} ajoutés à la file de relecture.",
  "자동 · {0}": "Auto · {0}",
  "{0}분 전": "il y a {0} min",
@@ -7505,7 +7504,13 @@
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} documents n'ont pas encore pu être supprimés. Réessayez dans un instant.",
  "동기화 설정 · {0}": "Réglages de synchronisation · {0}",
  "가져온 문서 {0}개가 남아 있어요.": "Il reste {0} documents importés.",
- "위키 {0}": "{0} wiki"
+ "위키 {0}": "{0} wiki",
+ "{0}개는 키나 비밀번호처럼 보이는 값이 있어 저장하지 않았어요: {1}": "{0} non enregistrés, car ils contiennent ce qui ressemble à une clé ou à un mot de passe : {1}",
+ "{0}개는 <private> 표시가 있어 저장하지 않았어요: {1}": "{0} non enregistrés, car ils portent la marque <private> : {1}",
+ "{0}개는 '막을 내용' 규칙에 걸려 저장하지 않았어요: {1}": "{0} non enregistrés à cause de vos règles « Contenu bloqué » : {1}",
+ "{0}개는 오늘 올릴 수 있는 수를 넘었어요. 내일 다시 가져오면 이어서 올려요.": "{0} dépassent la limite du jour. Importez à nouveau demain pour les ajouter.",
+ "{0}개는 서버 답을 받지 못했어요. 잠시 뒤 다시 가져오면 이어서 올려요.": "{0} sont restés sans réponse du serveur. Importez à nouveau dans un instant pour les ajouter.",
+ "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} n'ont pas pu être enregistrés ({1}) : {2}"
  },
  "fallback": [
  "현재 순위 기준 보기",

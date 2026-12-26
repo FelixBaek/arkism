@@ -6390,7 +6390,6 @@
  "연결하지 못했어요 ({0}).": "Verbindung fehlgeschlagen ({0}).",
  "정상 {0} · 확인 필요 {1} · 문제 {2}": "OK {0} · Prüfen {1} · Problem {2}",
  "기억 {0}개를 파일 {1}개에서 찾았어요. 검토 대기로 가져올까요?": "{0} Erinnerungen in {1} Dateien gefunden. In die Prüf-Warteschlange übernehmen?",
- "검토 대기에 {0}개를 올렸어요. {1}개는 실패했어요.": "{0} in die Prüf-Warteschlange gestellt. {1} fehlgeschlagen.",
  "검토 대기에 {0}개를 올렸어요.": "{0} in die Prüf-Warteschlange gestellt.",
  "자동 · {0}": "Auto · {0}",
  "{0}분 전": "vor {0} Min.",
@@ -7505,7 +7504,13 @@
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} Dokumente konnten noch nicht gelöscht werden. Versuche es gleich noch einmal.",
  "동기화 설정 · {0}": "Synchronisierungseinstellungen · {0}",
  "가져온 문서 {0}개가 남아 있어요.": "{0} importierte Dokumente sind noch da.",
- "위키 {0}": "{0} Wiki"
+ "위키 {0}": "{0} Wiki",
+ "{0}개는 키나 비밀번호처럼 보이는 값이 있어 저장하지 않았어요: {1}": "{0} nicht gespeichert, weil etwas darin wie ein Schlüssel oder Passwort aussieht: {1}",
+ "{0}개는 <private> 표시가 있어 저장하지 않았어요: {1}": "{0} nicht gespeichert, weil sie mit <private> markiert sind: {1}",
+ "{0}개는 '막을 내용' 규칙에 걸려 저장하지 않았어요: {1}": "{0} nicht gespeichert wegen deiner Regeln unter „Blockierte Inhalte“: {1}",
+ "{0}개는 오늘 올릴 수 있는 수를 넘었어요. 내일 다시 가져오면 이어서 올려요.": "{0} über dem heutigen Limit. Importiere morgen noch einmal, um sie hinzuzufügen.",
+ "{0}개는 서버 답을 받지 못했어요. 잠시 뒤 다시 가져오면 이어서 올려요.": "{0} ohne Antwort vom Server. Importiere gleich noch einmal, um sie hinzuzufügen.",
+ "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} konnten nicht gespeichert werden ({1}): {2}"
  },
  "fallback": [
  "현재 순위 기준 보기",
