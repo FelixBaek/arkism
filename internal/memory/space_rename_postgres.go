@@ -42,7 +42,12 @@ func (p *Postgres) spaceNameFree(ctx context.Context, source, target Scope, movi
 	}
 	var free bool
 	err := p.q().QueryRow(ctx, `SELECT arkism.space_name_free($1,$2,$3,$4)`, source.WorkspaceID, source.ProjectID, target.ProjectID, moving).Scan(&free)
-	return free, spaceGrantErr(err)
+	if err != nil || !free || !spaceAliasPattern.MatchString(target.ProjectID) {
+		return free, spaceGrantErr(err)
+	}
+	// "@x" must not lead to one space and "x" to another; a space may take its own alias as its id
+	owners, err := p.SpaceAliasOwners(ctx, target.WorkspaceID, target.ProjectID)
+	return !slices.ContainsFunc(owners, func(r Record) bool { return !moving || spaceScope(r.Scope) != spaceScope(source) }), err
 }
 
 // OpenSpace gives a free project name the grants a copy of source starts with: the administrator's own and those of the server's workers.

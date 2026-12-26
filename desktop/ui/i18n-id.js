@@ -5290,7 +5290,6 @@
  "다른 이름이에요": "Beda nama",
  "합치지 않고 그대로 두었어요.": "Dibiarkan apa adanya, tidak digabung.",
  "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.": "Template tidak bisa dimasukkan ke ruang yang pernah menyimpan pengaturan. Silakan impor ke ruang baru.",
- "이미 다른 공간이 쓰는 별칭이에요.": "Alias ini sudah dipakai ruang lain.",
  "찾을 수 없는 공간이에요.": "Ruang tidak ditemukan.",
  "공간 목록을 불러오지 못했어요. 이 계정의 읽기 권한을 확인해 주세요.": "Daftar ruang tidak bisa dimuat. Periksa izin baca akun ini.",
  "더 새 버전의 Arkism에서 만든 파일이에요. 서버를 먼저 업데이트해 주세요.": "File ini dibuat oleh Arkism versi yang lebih baru. Perbarui server terlebih dahulu.",
@@ -6375,7 +6374,6 @@
  "이력은 모두가 함께 쓰는 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "Riwayat berisi panggilan model dan catatan aktivitas yang dipakai bersama. Hanya akun pengguna yang bisa menyalinnya.",
  "이 계정에는 이 일을 할 권한이 없어요. 서버 관리자에게 물어봐 주세요.": "Akun ini tidak punya izin untuk melakukan ini. Tanyakan ke admin server.",
  "이 공간의 모든 기억을 관리하는 계정만 할 수 있어요. 서버 관리자에게 이 공간의 'as_user:*' 권한을 받아 주세요.": "Hanya akun yang mengelola semua memori di ruang ini yang bisa melakukannya. Minta izin 'as_user:*' untuk ruang ini kepada admin server.",
- "이미 있는 공간인데 이 계정으로는 쓸 수 없어요. 다른 ID를 적어 주세요.": "Ruang itu sudah ada, tetapi akun ini tidak bisa memakainya. Tulis ID lain.",
  "쓸 수 없는 ID예요. 다른 ID를 적어 주세요.": "ID itu tidak bisa dipakai. Tulis ID lain.",
  "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.": "ID itu sedang dipakai atau pernah dipakai. Tulis ID lain.",
  "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.": "Ada tugas yang sedang berjalan di ruang ini. Coba lagi setelah selesai.",
@@ -6408,7 +6406,8 @@
  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "Catatan itu baru saja berubah, masih dipakai, atau harus disimpan.",
  "개인정보를 지웠어요.": "Data pribadi sudah dihapus.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Sebagian mungkin sudah terhapus. Cari lagi untuk memeriksanya.",
- "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Sudah diubah lebih dulu di tempat lain, jadi versi terbaru dimuat. Pilihan Anda masih ada: periksa lalu simpan lagi."
+ "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Sudah diubah lebih dulu di tempat lain, jadi versi terbaru dimuat. Pilihan Anda masih ada: periksa lalu simpan lagi.",
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Ruang lain sudah memakainya sebagai ID atau alias. Tulis alias lain."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

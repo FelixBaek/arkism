@@ -11,7 +11,7 @@ import (
 
 // Space routes keep their policies here; init merges them into the one route table.
 var spaceRoutePolicies = map[string]routePolicy{
-	"GET /v1/spaces":                                          {action: "read:memories", scope: routeQuery},
+	"GET /v1/spaces":                                          {action: "read:memories", scope: routeWorkspace},
 	"GET /v1/spaces/template-schema":                          {action: "read:space_configs", scope: routeQuery},
 	"GET /v1/spaces/{workspace}/{project}/config":             {action: "read:space_configs", scope: routePath},
 	"PUT /v1/spaces/{workspace}/{project}/config":             {action: "write:space_configs", scope: routePath, roles: []string{roleHuman}},
@@ -27,7 +27,7 @@ var spaceRoutePolicies = map[string]routePolicy{
 	"GET /v1/spaces/imports/{job}":                            {action: "read:memories", scope: routeQuery},
 	"DELETE /v1/spaces/{workspace}/{project}":                 {action: "delete:spaces", scope: routePath, roles: []string{roleHuman}},
 	"DELETE /v1/spaces/{workspace}/{project}/memories":        {action: "delete:memories", scope: routePath, roles: []string{roleHuman}},
-	"POST /v1/spaces/delete":                                  {action: "delete:spaces", scope: routeQuery, roles: []string{roleHuman}},
+	"POST /v1/spaces/delete":                                  {action: "delete:spaces", scope: routeWorkspace, roles: []string{roleHuman}},
 	"POST /v1/spaces/{workspace}/{project}/rename":            {action: "write:space_configs", scope: routePath, roles: []string{roleHuman}},
 }
 
@@ -90,7 +90,7 @@ func (s *Service) coreHTTPPostV1SpacesRename(w http.ResponseWriter, r *http.Requ
 
 func (s *Service) coreHTTPGetV1Spaces(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	out, err := s.ListSpaces(r.Context(), bearer(r), scopeQuery(r), r.URL.Query().Get("after"), limit)
+	out, err := s.ListSpaces(r.Context(), bearer(r), authorizedScope(r), r.URL.Query().Get("after"), limit)
 	respond(w, out, err)
 }
 

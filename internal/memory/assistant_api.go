@@ -43,17 +43,18 @@ func assistantOpenAPIFor(r *http.Request) []byte {
   "servers": [{"url": `+string(server)+`}],`), 1)
 }
 
-// assistantScope is the scope route authorization resolved from the credential (routePrincipal).
-func assistantScope(r *http.Request) Scope {
+// authorizedScope is the scope route authorization checked, also when the request does not name it in full
+// (routePrincipal, routeWorkspace).
+func authorizedScope(r *http.Request) Scope {
 	if a, ok := r.Context().Value(httpActorKey{}).(*httpActor); ok {
 		return a.scope
 	}
 	return Scope{}
 }
 
-// principalSpaceStore lists the spaces a token holds an action in.
+// principalSpaceStore lists the spaces a token holds an action in, of one workspace or of all ("").
 type principalSpaceStore interface {
-	PrincipalSpaces(ctx context.Context, token, action string) ([]Scope, error)
+	PrincipalSpaces(ctx context.Context, token, action, workspace string) ([]Scope, error)
 }
 
 // principalScope is the one space a credential works in: an API key's space and user scope, or else the
@@ -72,7 +73,7 @@ func (s *Service) principalScope(ctx context.Context, token, action string) (Sco
 	if !ok {
 		return Scope{}, ErrDenied
 	}
-	list, err := spaces.PrincipalSpaces(ctx, token, action)
+	list, err := spaces.PrincipalSpaces(ctx, token, action, "")
 	switch {
 	case err != nil:
 		return Scope{}, err
@@ -82,6 +83,22 @@ func (s *Service) principalScope(ctx context.Context, token, action string) (Sco
 		return Scope{}, invalidf("credential: it reaches more than one space; use an API key or the /v1 API with an explicit scope")
 	}
 	return list[0], nil
+}
+
+// workspaceProject is the first project of a workspace in which the token holds action.
+func (s *Service) workspaceProject(ctx context.Context, token, action, workspace string) (string, error) {
+	spaces, ok := s.Repo.(principalSpaceStore)
+	if !ok {
+		return "", ErrDenied
+	}
+	list, err := spaces.PrincipalSpaces(ctx, token, action, workspace)
+	if err != nil {
+		return "", err
+	}
+	if len(list) == 0 {
+		return "", ErrDenied
+	}
+	return list[0].ProjectID, nil
 }
 
 // AssistantRememberInput is one fact to remember.
@@ -319,35 +336,35 @@ func assistantRoutes(mux routeRegistrar, s *Service) {
 		_, _ = w.Write(doc)
 	})
 	mux.HandleFunc("GET /v1/assistant/session", func(w http.ResponseWriter, r *http.Request) {
-		scope := assistantScope(r)
+		scope := authorizedScope(r)
 		respond(w, map[string]string{"workspace_id": scope.WorkspaceID, "project_id": scope.ProjectID, "user_id": scope.UserID}, nil)
 	})
 	mux.HandleFunc("POST /v1/assistant/remember", func(w http.ResponseWriter, r *http.Request) {
 		var in AssistantRememberInput
 		if decodeLimit(w, r, &in, 16<<10) {
-			out, err := s.AssistantRemember(r.Context(), bearer(r), assistantScope(r), in)
+			out, err := s.AssistantRemember(r.Context(), bearer(r), authorizedScope(r), in)
 			respond(w, out, err)
 		}
 	})
 	mux.HandleFunc("POST /v1/assistant/recall", func(w http.ResponseWriter, r *http.Request) {
 		var in AssistantRecallInput
 		if decodeLimit(w, r, &in, 8<<10) {
-			out, err := s.AssistantRecall(r.Context(), bearer(r), assistantScope(r), in)
+			out, err := s.AssistantRecall(r.Context(), bearer(r), authorizedScope(r), in)
 			respond(w, out, err)
 		}
 	})
 	mux.HandleFunc("GET /v1/assistant/profile", func(w http.ResponseWriter, r *http.Request) {
-		out, err := s.AssistantProfileOf(r.Context(), bearer(r), assistantScope(r))
+		out, err := s.AssistantProfileOf(r.Context(), bearer(r), authorizedScope(r))
 		respond(w, out, err)
 	})
 	mux.HandleFunc("GET /v1/assistant/memories", func(w http.ResponseWriter, r *http.Request) {
-		out, err := s.AssistantList(r.Context(), bearer(r), assistantScope(r), r.URL.Query())
+		out, err := s.AssistantList(r.Context(), bearer(r), authorizedScope(r), r.URL.Query())
 		respond(w, out, err)
 	})
 	mux.HandleFunc("POST /v1/assistant/forget", func(w http.ResponseWriter, r *http.Request) {
 		var in AssistantForgetInput
 		if decodeLimit(w, r, &in, 4<<10) {
-			out, err := s.AssistantForget(r.Context(), bearer(r), assistantScope(r), in)
+			out, err := s.AssistantForget(r.Context(), bearer(r), authorizedScope(r), in)
 			respond(w, out, err)
 		}
 	})

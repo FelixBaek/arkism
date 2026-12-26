@@ -5290,7 +5290,6 @@
  "다른 이름이에요": "Ce sont des noms différents",
  "합치지 않고 그대로 두었어요.": "Laissés tels quels, sans fusion.",
  "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.": "Impossible d'appliquer un modèle à un espace dont les réglages ont déjà été enregistrés. Importez-le dans un nouvel espace.",
- "이미 다른 공간이 쓰는 별칭이에요.": "Cet alias est déjà utilisé par un autre espace.",
  "찾을 수 없는 공간이에요.": "Cet espace est introuvable.",
  "공간 목록을 불러오지 못했어요. 이 계정의 읽기 권한을 확인해 주세요.": "Impossible de charger la liste des espaces. Vérifiez les droits de lecture de ce compte.",
  "더 새 버전의 Arkism에서 만든 파일이에요. 서버를 먼저 업데이트해 주세요.": "Ce fichier a été créé avec une version plus récente d'Arkism. Mettez d'abord le serveur à jour.",
@@ -6375,7 +6374,6 @@
  "이력은 모두가 함께 쓰는 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "L'historique regroupe les appels de modèles et les activités partagés par tous. Seul un compte personnel peut le copier.",
  "이 계정에는 이 일을 할 권한이 없어요. 서버 관리자에게 물어봐 주세요.": "Ce compte n'a pas l'autorisation de faire cela. Demandez à l'administrateur du serveur.",
  "이 공간의 모든 기억을 관리하는 계정만 할 수 있어요. 서버 관리자에게 이 공간의 'as_user:*' 권한을 받아 주세요.": "Seul un compte qui gère tous les souvenirs de cet espace peut le faire. Demandez l'autorisation « as_user:* » sur cet espace à l'administrateur du serveur.",
- "이미 있는 공간인데 이 계정으로는 쓸 수 없어요. 다른 ID를 적어 주세요.": "Cet espace existe déjà et ce compte ne peut pas l'utiliser. Saisissez un autre ID.",
  "쓸 수 없는 ID예요. 다른 ID를 적어 주세요.": "Cet ID ne peut pas être utilisé. Saisissez un autre ID.",
  "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.": "Cet ID est utilisé ou l'a déjà été. Saisissez un autre ID.",
  "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.": "Une tâche est en cours dans cet espace. Réessayez une fois qu'elle est terminée.",
@@ -6408,7 +6406,8 @@
  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "Ils ont changé entre-temps, sont encore utilisés ou doivent être conservés.",
  "개인정보를 지웠어요.": "Données personnelles effacées.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Certains sont peut-être déjà effacés. Relancez la recherche pour vérifier.",
- "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Cela a d’abord été modifié ailleurs, la nouvelle version a donc été chargée. Vos choix sont toujours là : vérifiez-les et enregistrez à nouveau."
+ "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Cela a d’abord été modifié ailleurs, la nouvelle version a donc été chargée. Vos choix sont toujours là : vérifiez-les et enregistrez à nouveau.",
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Un autre espace l’utilise déjà comme ID ou alias. Saisissez un autre alias."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

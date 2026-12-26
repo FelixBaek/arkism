@@ -6375,7 +6375,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "다른 이름이에요": "Not the same",
   "합치지 않고 그대로 두었어요.": "Left as is, without merging.",
   "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.": "You can't apply a template to a space that has saved settings before. Please import it into a new space.",
-  "이미 다른 공간이 쓰는 별칭이에요.": "Another space already uses this alias.",
   "찾을 수 없는 공간이에요.": "That space can't be found.",
   "공간 목록을 불러오지 못했어요. 이 계정의 읽기 권한을 확인해 주세요.": "Couldn't load the space list. Please check this account's read permission.",
   "더 새 버전의 Arkism에서 만든 파일이에요. 서버를 먼저 업데이트해 주세요.": "This file was made by a newer version of Arkism. Please update the server first.",
@@ -7996,7 +7995,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
 Object.assign(window.ArkismI18nEN.strings, {
   "이 계정에는 이 일을 할 권한이 없어요. 서버 관리자에게 물어봐 주세요.": "This account may not do this. Ask your server admin.",
   "이 공간의 모든 기억을 관리하는 계정만 할 수 있어요. 서버 관리자에게 이 공간의 'as_user:*' 권한을 받아 주세요.": "Only an account that manages every memory in this space can do this. Ask the server admin for the 'as_user:*' permission on this space.",
-  "이미 있는 공간인데 이 계정으로는 쓸 수 없어요. 다른 ID를 적어 주세요.": "That space exists already and this account may not use it. Enter a different ID.",
   "쓸 수 없는 ID예요. 다른 ID를 적어 주세요.": "That ID can't be used. Enter a different ID.",
   "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.": "That ID is in use or was used before. Enter a different ID.",
   "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.": "A job is running in this space. Try again once it is done.",
@@ -8062,3 +8060,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "오류 ({0})": "Error ({0})" });
 Object.assign(window.ArkismI18nEN.strings, {
   "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "It was changed somewhere else first, so the new version was loaded. Your choices are still here: check them and save again." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Another space already uses this as its ID or alias. Enter a different alias." });

@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"maps"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -152,6 +154,77 @@ func TestPostgresSpaceRenameNeedsAFreeName(t *testing.T) {
 	}
 	if got := e.grants(t, mine); !maps.Equal(got, map[string]int{"team:owner": 3, "team:alice": rights["team:alice"], "team:bob": rights["team:bob"], "agent:alice": rights["agent:alice"]}) {
 		t.Fatalf("rights = %v, before %v", got, rights)
+	}
+}
+
+// People reach a space by its project id and by its aliases, so a name never leads to two of them. A space the person
+// has no access to is not given away. What changes nothing keeps the revision.
+func TestPostgresSpaceNameLeadsToOneSpace(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	space := func(id string) Scope { return Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: id} }
+	orbit, empty := space("orbit"), space("empty")
+	e.grant(t, orbit, "team:owner", roleHuman, e.owner, "*", AsUserAction+"*")
+	e.grant(t, empty, "team:owner", roleHuman, e.owner, "*", AsUserAction+"*")
+	e.remember(t, e.owner, e.owner, e.project, "The team quokka board lives in the shared wiki")
+	e.remember(t, e.owner, e.owner, ownersScope(orbit), "The owner keeps the orbit notes in the quokka notebook")
+	if err := e.admin.Insert(testCtx, colMemories, Record{ID: ID(), Scope: space("hidden"), Kind: "semantic", Status: statusActive, Revision: 1, Text: "somebody else's"}); err != nil {
+		t.Fatal(err)
+	}
+	add := func(to Scope, alias string, want int, reason string) {
+		t.Helper()
+		if code, detail := e.refusal(t, e.owner, "POST", spacePath(to, "/aliases"), `{"alias":"`+alias+`"}`); code != want || !strings.Contains(detail, reason) {
+			t.Fatalf("alias %s on %s = %d %q, want %d", alias, to.ProjectID, code, detail, want)
+		}
+	}
+	add(e.project, "orbit", 409, "its project id")
+	add(e.project, "front", 200, "")
+	add(orbit, "front", 409, "as an alias")
+	for _, name := range []string{e.project.ProjectID, empty.ProjectID, "hidden"} {
+		add(e.project, name, 200, "")
+	}
+
+	stored := func(s Scope, method, rest string) SpaceView {
+		t.Helper()
+		var view SpaceView
+		if code := e.call(t, e.owner, method, spacePath(s, rest), nil, &view); code != 200 {
+			t.Fatalf("%s %s = %d", method, rest, code)
+		}
+		return view
+	}
+	before := stored(e.project, "GET", "/config")
+	add(e.project, "hidden", 200, "") // the last one already
+	for _, view := range []SpaceView{stored(e.project, "DELETE", "/aliases/nobody"), stored(e.project, "GET", "/config")} {
+		if view.Revision != before.Revision || !slices.Equal(view.Config.Aliases, before.Config.Aliases) || view.Config.Aliases[0] != "front" {
+			t.Fatalf("after changing nothing: %+v, before %+v", view, before)
+		}
+	}
+	// The app makes the next alias the first by adding the one in front of it again. That works for one in use since
+	// before a space had that id, too.
+	e.remember(t, e.owner, e.owner, ownersScope(empty), "The owner keeps the garden notes in the quokka notebook")
+	add(orbit, "empty", 409, "")
+	for _, alias := range []string{"front", "empty"} {
+		add(e.project, alias, 200, "")
+	}
+	moved := []string{e.project.ProjectID, "hidden", "front", "empty"}
+	if view := stored(e.project, "GET", "/config"); view.Revision != before.Revision+2 || !slices.Equal(view.Config.Aliases, moved) {
+		t.Fatalf("aliases added again: %+v, before %+v", view, before)
+	}
+	if view := stored(e.project, "DELETE", "/aliases/front"); view.Revision != before.Revision+3 || slices.Contains(view.Config.Aliases, "front") {
+		t.Fatalf("alias taken out: %+v", view)
+	}
+	if view := stored(empty, "DELETE", "/aliases/nobody"); view.Revision != 0 || len(pgCollection(t, e.admin, colSpaceConfigs)) != 1 {
+		t.Fatalf("a space without settings got some: %+v", view)
+	}
+
+	// The other way round: a new project id is not another space's alias, but may be the space's own.
+	add(orbit, "mars", 200, "")
+	e.want(t, 409, e.owner, "POST", spacePath(e.project, "/clone"), SpaceCloneInput{Target: space("mars")})
+	e.want(t, 409, e.owner, "POST", spacePath(orbit, "/clone"), SpaceCloneInput{Target: space("mars")})
+	if code := e.refusedRename(t, "mars", true); code != "handle_taken" {
+		t.Fatalf("rename to an alias = %s", code)
+	}
+	if done, code := e.renameSpace(t, e.owner, orbit, "mars", true); code != 200 || !done.Executed || stored(space("@mars"), "GET", "/config").ProjectID != "mars" {
+		t.Fatalf("rename to the own alias = %d %+v", code, done)
 	}
 }
 

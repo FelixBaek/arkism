@@ -5290,7 +5290,6 @@
  "다른 이름이에요": "Đây là tên khác nhau",
  "합치지 않고 그대로 두었어요.": "Đã giữ nguyên, không gộp.",
  "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.": "Không thể áp dụng mẫu cho không gian đã từng lưu cài đặt. Hãy nhập vào một không gian mới nhé.",
- "이미 다른 공간이 쓰는 별칭이에요.": "Bí danh này đã được không gian khác dùng.",
  "찾을 수 없는 공간이에요.": "Không tìm thấy không gian này.",
  "공간 목록을 불러오지 못했어요. 이 계정의 읽기 권한을 확인해 주세요.": "Không tải được danh sách không gian. Hãy kiểm tra quyền đọc của tài khoản này nhé.",
  "더 새 버전의 Arkism에서 만든 파일이에요. 서버를 먼저 업데이트해 주세요.": "Tệp này được tạo bởi phiên bản Arkism mới hơn. Hãy cập nhật máy chủ trước nhé.",
@@ -6375,7 +6374,6 @@
  "이력은 모두가 함께 쓰는 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "Lịch sử là các lần gọi mô hình và nhật ký hoạt động mọi người dùng chung. Chỉ tài khoản của người dùng mới sao chép được.",
  "이 계정에는 이 일을 할 권한이 없어요. 서버 관리자에게 물어봐 주세요.": "Tài khoản này không có quyền làm việc này. Vui lòng hỏi quản trị viên máy chủ.",
  "이 공간의 모든 기억을 관리하는 계정만 할 수 있어요. 서버 관리자에게 이 공간의 'as_user:*' 권한을 받아 주세요.": "Chỉ tài khoản quản lý mọi ký ức của không gian này mới làm được. Hãy xin quản trị viên máy chủ cấp quyền 'as_user:*' cho không gian này.",
- "이미 있는 공간인데 이 계정으로는 쓸 수 없어요. 다른 ID를 적어 주세요.": "Không gian đó đã có nhưng tài khoản này không dùng được. Vui lòng nhập ID khác.",
  "쓸 수 없는 ID예요. 다른 ID를 적어 주세요.": "Không dùng được ID này. Vui lòng nhập ID khác.",
  "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.": "ID này đang được dùng hoặc từng được dùng. Vui lòng nhập ID khác.",
  "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.": "Không gian này đang có tác vụ chạy. Vui lòng thử lại sau khi tác vụ kết thúc.",
@@ -6408,7 +6406,8 @@
  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "Chúng vừa thay đổi, vẫn đang được dùng hoặc phải được giữ lại.",
  "개인정보를 지웠어요.": "Đã xóa dữ liệu cá nhân.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Một số có thể đã bị xóa. Hãy tìm lại để kiểm tra.",
- "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Nơi khác đã thay đổi trước nên bản mới đã được tải. Các lựa chọn của bạn vẫn còn: hãy kiểm tra rồi lưu lại."
+ "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Nơi khác đã thay đổi trước nên bản mới đã được tải. Các lựa chọn của bạn vẫn còn: hãy kiểm tra rồi lưu lại.",
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Không gian khác đã dùng tên này làm ID hoặc bí danh. Vui lòng nhập bí danh khác."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
