@@ -153,3 +153,89 @@ func TestSlowUploadsOfOneTokenLeaveRoomForOthers(t *testing.T) {
 		}
 	}
 }
+
+// Two tokens fill every slot with slow bodies. A third caller's large request still gets one, because a body that
+// takes longer than the ordinary read limit goes on in the few slots for slow ones or ends with a word to retry.
+func TestSlowUploadsLeaveTheOrdinarySlots(t *testing.T) {
+	f := newFixture(t)
+	f.auth.actors["weak"], f.auth.actors["other"] = actor("weak-1", "agent", false), actor("other-1", "agent", false)
+	srv := httptest.NewServer(handler(f.svc, uploadLimit))
+	defer srv.Close()
+	client := &http.Client{Transport: &http.Transport{}, Timeout: 30 * time.Second}
+	defer client.CloseIdleConnections()
+	send := func(token string, body io.Reader) (*http.Response, error) {
+		r, _ := http.NewRequestWithContext(testCtx, "POST", srv.URL+"/v1/files/memories", body)
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.ContentLength = largeBodyBytes + 1
+		res, err := client.Do(r)
+		if err == nil {
+			res.Body.Close()
+		}
+		return res, err
+	}
+	const parts = 100 // one every 50 ms: longer than the third caller would wait for a slot
+	part := strings.Repeat(" ", (largeBodyBytes+1)/parts)
+	type outcome struct {
+		token string
+		ended bool
+	}
+	outcomes := make(chan outcome)
+	for i := range largeBodySlots {
+		token := []string{"weak", "other"}[i%2]
+		pr, pw := io.Pipe()
+		go func() {
+			for range parts {
+				if _, err := io.WriteString(pw, part); err != nil {
+					return
+				}
+				time.Sleep(uploadLimit / 20)
+			}
+			_, _ = io.WriteString(pw, strings.Repeat(" ", (largeBodyBytes+1)%parts))
+			pw.Close()
+		}()
+		go func() {
+			res, err := send(token, pr)
+			ended := err == nil && res.StatusCode == http.StatusServiceUnavailable && res.Header.Get("Retry-After") != ""
+			if !ended && (err != nil || res.StatusCode != http.StatusBadRequest) {
+				t.Errorf("a slow upload of %s: %+v %v", token, res, err)
+			}
+			outcomes <- outcome{token, ended}
+		}()
+	}
+	time.Sleep(uploadLimit / 2)
+	if res, err := send(f.human, strings.NewReader(strings.Repeat(" ", largeBodyBytes+1))); err != nil || res.StatusCode != http.StatusBadRequest {
+		t.Errorf("an ordinary large request behind slow ones: %+v %v", res, err)
+	}
+	arrived := map[string]int{}
+	for range largeBodySlots {
+		if o := <-outcomes; !o.ended {
+			arrived[o.token]++
+		}
+	}
+	if arrived["weak"] != slowBodyTokenSlots || arrived["other"] != slowBodyTokenSlots {
+		t.Fatal("slow uploads that arrived:", arrived)
+	}
+}
+
+// A slow body that is all here needs no slot for slow ones any more, whatever its reader asks for next.
+func TestSlowBodyThatIsCompleteIsNotCutOff(t *testing.T) {
+	f := newFixture(t)
+	m := newAuthorizationMux(f.svc)
+	m.readLimit = 0
+	for range slowBodySlots {
+		if _, err := m.slow.acquire(testCtx, ID()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := largeRequest(f.human, largeBodyBytes+1, strings.NewReader(strings.Repeat(" ", largeBodyBytes+1)))
+	hold, err := m.admitLargeBody(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(r.Body, make([]byte, largeBodyBytes+1)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := r.Body.Read(make([]byte, 1)); n != 0 || err != io.EOF || hold.refused() {
+		t.Fatal(n, err)
+	}
+}

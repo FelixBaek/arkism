@@ -19,8 +19,6 @@ import (
 const (
 	uploadIdle = 15 * time.Second
 	uploadRate = 16 << 10 // bytes a second
-	// uploadLongest is not the limit of an upload; uploadBody.clock ends one whose work takes too long.
-	uploadLongest = 24 * time.Hour
 
 	requestTimeoutBody = `{"code":"request_timeout"}`
 )
@@ -35,6 +33,15 @@ func (s *Service) slowUpload(r *http.Request, limit time.Duration) (*http.Reques
 	}
 	err := s.checkToken(r)
 	return r.WithContext(context.WithValue(r.Context(), tokenCheckKey{}, tokenCheck{err})), err == nil
+}
+
+// uploadLongest is the most time an upload of size bytes (-1 when unknown) can take, with limit for its work.
+// No route takes a larger body than a space bundle.
+func uploadLongest(size int64, limit time.Duration) time.Duration {
+	if size < 0 || size > spaceStreamMaxBytes {
+		size = spaceStreamMaxBytes
+	}
+	return uploadIdle + time.Duration(size/uploadRate)*time.Second + limit
 }
 
 // serveUpload answers r with work, which has limit for everything but waiting for the body.
@@ -52,7 +59,7 @@ func serveUpload(w http.ResponseWriter, r *http.Request, work http.Handler, limi
 	_ = u.conn.SetWriteDeadline(time.Time{}) // uploadAnswer sets it when there is something to write
 	r = r.WithContext(ctx)
 	r.Body = u
-	http.TimeoutHandler(work, uploadLongest, requestTimeoutBody).ServeHTTP(&uploadAnswer{ResponseWriter: w, body: u}, r)
+	http.TimeoutHandler(work, uploadLongest(r.ContentLength, limit), requestTimeoutBody).ServeHTTP(&uploadAnswer{ResponseWriter: w, body: u}, r)
 }
 
 // uploadBody is the body of a request that serveUpload answers.

@@ -188,3 +188,18 @@ func TestSlowUploadNeedsAKnownCaller(t *testing.T) {
 		}
 	}
 }
+
+// The whole time an upload may take follows from its size.
+func TestUploadLongestFollowsTheSize(t *testing.T) {
+	const limit = 45 * time.Second
+	for size, want := range map[int64]time.Duration{
+		100 * uploadRate:        uploadIdle + 100*time.Second + limit,
+		spaceStreamMaxBytes:     uploadIdle + spaceStreamMaxBytes/uploadRate*time.Second + limit,
+		spaceStreamMaxBytes + 1: uploadIdle + spaceStreamMaxBytes/uploadRate*time.Second + limit,
+		-1:                      uploadIdle + spaceStreamMaxBytes/uploadRate*time.Second + limit,
+	} {
+		if got := uploadLongest(size, limit); got != want {
+			t.Errorf("%d bytes: %s, want %s", size, got, want)
+		}
+	}
+}

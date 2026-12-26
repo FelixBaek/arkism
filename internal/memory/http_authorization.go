@@ -57,11 +57,14 @@ type routePolicy struct {
 type authorizationMux struct {
 	mux     *http.ServeMux
 	service *Service
-	large   *largeBodies
+	// large holds the slots of large bodies, slow those of the ones that take longer than readLimit to arrive.
+	large, slow *largeBodies
+	readLimit   time.Duration
 }
 
 func newAuthorizationMux(s *Service) *authorizationMux {
-	return &authorizationMux{mux: http.NewServeMux(), service: s, large: newLargeBodies()}
+	return &authorizationMux{mux: http.NewServeMux(), service: s, readLimit: uploadIdle,
+		large: newLargeBodies(largeBodySlots, largeBodyTokenSlots, largeBodyWait), slow: newLargeBodies(slowBodySlots, slowBodyTokenSlots, 0)}
 }
 
 func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWriter, *http.Request)) {

@@ -52,6 +52,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	stats := &requestMetrics{}
 	lastRequestStats.Store(stats)
 	mux := newAuthorizationMux(s)
+	mux.readLimit = min(timeout, uploadIdle)
 	registerHandoffsCoreHTTP(mux, s, stats)
 	registerHealthCoreHTTP(mux, s, stats)
 	registerWebuiCoreHTTP(mux, s, stats)
