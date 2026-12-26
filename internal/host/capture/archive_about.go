@@ -3,14 +3,22 @@ package capture
 import (
 	"bytes"
 	"cmp"
+	"slices"
+	"strings"
 )
 
 // archiveAbout is what a session's own log says about it: the title its agent or person gave it, the folder
-// it ran in and when it began. A log that says nothing leaves it empty; nothing is made from the talk itself.
+// it ran in and when it began, and whether it is the log of a helper the agent started in that session. A log
+// that says nothing leaves it empty; nothing is made from the talk itself.
 type archiveAbout struct {
 	Title, Folder string
 	Started       float64
+	Helper        bool
 }
+
+// archiveAboutVersion goes up when this reads more from a log than before: a log of the collection window that
+// was sent under another version is sent once more, so the server learns the rest.
+const archiveAboutVersion = "1"
 
 const archiveAboutLine = 256 << 10 // a title or folder record is short; a longer line is talk or a tool's output
 
@@ -24,6 +32,50 @@ func (a archiveAbout) addTo(payload map[string]any) {
 	if a.Started > 0 {
 		payload["started_at"] = archiveISO(a.Started)
 	}
+	if a.Helper {
+		payload["helper"] = true
+	}
+}
+
+// aboutMark stands for what a log of this session says about it, beyond the log's own bytes, which have a
+// signature: the version, and for codex the title, which is kept in another file and can change later.
+func (c *collector) aboutMark(origin, sid string) string {
+	switch origin {
+	case "claude_code", "zcode":
+		return archiveAboutVersion
+	case "codex":
+		if c.codexTitles == nil {
+			c.codexTitles = usageCodexTitles()
+		}
+		return archiveAboutVersion + ":" + sha256Hex([]byte(c.codexTitles[sid]))[:16]
+	}
+	return ""
+}
+
+// aboutRefused is the mark after a server refused these fields: an older one is asked again the next day.
+func aboutRefused(now float64) string { return "refused:" + archiveISO(now)[:10] }
+
+// helperLog: Claude Code writes the log of each helper to <session>/subagents/, before that beside the
+// session's own, with the session's id in it and every record marked isSidechain.
+func helperLog(path, origin, logical string) bool {
+	if origin != "claude_code" {
+		return false
+	}
+	if parts := strings.Split(strings.ReplaceAll(logical, `\`, "/"), "/"); slices.Contains(parts[:len(parts)-1], "subagents") {
+		return true
+	}
+	helper, records := false, 0
+	_ = eachJSONLine(path, func(line []byte) bool {
+		if row, err := loadObjBytes(line); err == nil {
+			if v, has := row["isSidechain"]; has {
+				helper = v == true
+				return false
+			}
+		}
+		records++
+		return records < 8
+	})
+	return helper
 }
 
 // readArchiveAbout reads it from a transcript snapshot; a file it cannot read says nothing.

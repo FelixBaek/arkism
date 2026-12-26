@@ -83,7 +83,8 @@ func TestRestoreLostConversations(t *testing.T) {
 	}
 	id := func(sid, rel string) string { return archiveIdentity("server", "claude_code", sid, rel) }
 	item := func(id, sid, device string) any {
-		return map[string]any{"id": id, "session_id": sid, "device": device, "origin": "claude_code", "format": "jsonl"}
+		return map[string]any{"id": id, "session_id": sid, "device": device, "origin": "claude_code", "format": "jsonl",
+			"sha256": sha256Hex([]byte(line("wanted", "표로 보여 주세요")))}
 	}
 	fake := newFakeArchive(t)
 	asked := 0
@@ -132,5 +133,202 @@ func TestRestoreLeavesOffWithoutTheServersHelp(t *testing.T) {
 	c.restoreDaily() // never fails the job, and asks again next hour
 	if _, marked := state.Get(archiveLostMark); marked || !strings.Contains(said.String(), "restore:") {
 		t.Fatalf("marked %v, said %q", marked, said.String())
+	}
+}
+
+// lostServer answers "lost" with these items, a page each, and takes uploads like fake.
+func lostServer(fake *fakeArchive, asked *[]string, items ...map[string]any) posterFunc {
+	return func(endpoint string, payload map[string]any) (map[string]any, error) {
+		if endpoint != "lost" {
+			return fake.post(endpoint, payload)
+		}
+		after := sstr(payload["after"])
+		if asked != nil {
+			*asked = append(*asked, after)
+		}
+		for i, item := range items {
+			if after == "" || i > 0 && items[i-1]["id"] == after {
+				reply := map[string]any{"items": []any{item}}
+				if i < len(items)-1 {
+					reply["next_cursor"] = item["id"]
+				}
+				return reply, nil
+			}
+		}
+		return map[string]any{"items": []any{}}, nil
+	}
+}
+
+func lostClaude(sid, rel, text string) map[string]any {
+	return map[string]any{"id": archiveIdentity("server", "claude_code", sid, rel), "session_id": sid, "device": "server", "origin": "claude_code", "format": "jsonl", "sha256": sha256Hex([]byte(text))}
+}
+
+// A log that went on after its text expired gives back only what the server had: the later lines may have been
+// typed while capture was paused.
+func TestRestoreSendsOnlyWhatTheServerHad(t *testing.T) {
+	home, _ := archiveHome(t)
+	archiveTestSettings(t)
+	const had = `{"sessionId":"s1","cwd":"/work/songbook","timestamp":"2026-10-01T09:00:00Z","message":{"role":"user","content":"표로 보여 주세요"}}` + "\n"
+	const later = `{"sessionId":"s1","message":{"role":"user","content":"멈춘 동안 쓴 말"}}` + "\n" + `{"type":"custom-title","sessionId":"s1","customTitle":"멈춘 동안 붙인 제목"}` + "\n"
+	path := put(t, filepath.Join(home, ".claude/projects/p/a.jsonl"), had+later)
+	touch(t, path, timeNow()-60*86400)
+	aid := archiveIdentity("server", "claude_code", "s1", "p/a.jsonl")
+	for name, c := range map[string]struct {
+		text string
+		want string // what is sent, "" for nothing
+	}{
+		"the beginning":     {had, had},
+		"without a newline": {strings.TrimSuffix(had, "\n"), strings.TrimSuffix(had, "\n")},
+		"all of it":         {had + later, had + later},
+		"another text":      {strings.ReplaceAll(had, "표로", "그림으로"), ""},
+		"not whole lines":   {had[:len(had)-9], ""},
+	} {
+		fake, state := newFakeArchive(t), &host.Obj{}
+		col := newCollector(lostServer(fake, nil, lostClaude("s1", "p/a.jsonl", c.text)), state, true)
+		if err := col.restoreLost(); err != nil {
+			t.Fatal(err)
+		}
+		var sent string
+		for _, raw := range fake.chunks {
+			sent += string(raw)
+		}
+		if sent != c.want {
+			t.Errorf("%s: sent %q", name, sent)
+		}
+		if c.want == "" {
+			if len(fake.commits) != 0 || col.counts.n["log_changed"] != 1 {
+				t.Errorf("%s: %v %v", name, fake.commits, col.counts.n)
+			}
+			continue
+		}
+		if len(fake.commits) != 1 || fake.commits[0]["restore"] != true || strings.Contains(sstr(fake.commits[0]["text"])+sstr(fake.commits[0]["title"]), "멈춘") != strings.Contains(c.want, "멈춘") {
+			t.Errorf("%s: %v", name, fake.commits)
+		}
+		// The state says what was sent whole, so a cut log is not taken for one that is up to date.
+		if _, noted := state.Get(aid); noted != (c.want == had+later) {
+			t.Errorf("%s: noted %v", name, noted)
+		}
+	}
+}
+
+// Claude Code writes a log for each helper with the session's own id. The server is told, and a helper's log
+// comes back only when a memory names a message in it.
+func TestHelperLogs(t *testing.T) {
+	home, _ := archiveHome(t)
+	archiveTestSettings(t)
+	const main, below, beside = `{"sessionId":"s1","isSidechain":false,"message":{"role":"user","content":"안녕"}}` + "\n",
+		`{"sessionId":"s1","message":{"role":"user","content":"파일을 찾아라"}}` + "\n",
+		`{"sessionId":"s1","isSidechain":true,"message":{"role":"user","content":"시험을 돌려라"}}` + "\n"
+	logs := map[string]string{"p/s1.jsonl": main, "p/s1/subagents/agent-a1.jsonl": below, "p/agent-b2.jsonl": beside}
+	for rel, body := range logs {
+		put(t, filepath.Join(home, ".claude/projects", rel), body)
+	}
+	fake := newFakeArchive(t)
+	newCollector(fake, nil, true).collect()
+	marked := map[string]any{}
+	for _, c := range fake.commits {
+		marked[str(c["id"])] = c["helper"]
+	}
+	id := func(rel string) string { return archiveIdentity("server", "claude_code", "s1", rel) }
+	if len(marked) != 3 || marked[id("p/s1.jsonl")] != nil || marked[id("p/s1/subagents/agent-a1.jsonl")] != true || marked[id("p/agent-b2.jsonl")] != true {
+		t.Fatalf("marked: %v", marked)
+	}
+	named := lostClaude("s1", "p/agent-b2.jsonl", beside)
+	named["message_cited"] = true
+	fake = newFakeArchive(t)
+	c := newCollector(lostServer(fake, nil, lostClaude("s1", "p/s1.jsonl", main), lostClaude("s1", "p/s1/subagents/agent-a1.jsonl", below), named), nil, true)
+	if err := c.restoreLost(); err != nil {
+		t.Fatal(err)
+	}
+	back := map[string]bool{}
+	for _, c := range fake.commits {
+		back[str(c["id"])] = true
+	}
+	if len(back) != 2 || !back[id("p/s1.jsonl")] || !back[id("p/agent-b2.jsonl")] || c.counts.n["helper_skipped"] != 1 {
+		t.Fatalf("came back: %v %v", back, c.counts.n)
+	}
+}
+
+// A log that was sent before the server took its title is sent once more, and a codex title that changes later
+// too: it is kept in another file. A server that refuses the fields is asked again the next day.
+func TestArchiveSendsWhatTheServerLacks(t *testing.T) {
+	home, _ := archiveHome(t)
+	archiveTestSettings(t)
+	now := timeNow()
+	clock := timeNow
+	t.Cleanup(func() { timeNow = clock })
+	index := usageCodexIndex
+	t.Cleanup(func() { usageCodexIndex = index })
+	usageCodexIndex = filepath.Join(home, ".codex/session_index.jsonl")
+	put(t, filepath.Join(home, ".codex/sessions/r.jsonl"), `{"type":"session_meta","timestamp":"`+archiveISO(now-60)+`","payload":{"id":"`+lostSID+`","cwd":"/work/infra"}}`+"\n")
+	fake, state := newFakeArchive(t), &host.Obj{}
+	refuse := false
+	client := posterFunc(func(endpoint string, payload map[string]any) (map[string]any, error) {
+		if refuse && endpoint == "commit" && payload["folder"] != nil {
+			return nil, &APIError{Status: 400, Code: "invalid"}
+		}
+		return fake.post(endpoint, payload)
+	})
+	run := func(want int, title any) {
+		t.Helper()
+		fake.commits = nil
+		newCollector(client, state, true).collect()
+		if len(fake.commits) != want || want > 0 && fake.commits[0]["title"] != title {
+			t.Fatalf("sent %d, want %d with title %v: %v", len(fake.commits), want, title, fake.commits)
+		}
+	}
+	run(1, nil)
+	run(0, nil)
+	put(t, usageCodexIndex, `{"id":"`+lostSID+`","thread_name":"배포 정리"}`+"\n")
+	run(1, "배포 정리")
+	run(0, nil)
+	aid := archiveIdentity("server", "codex", lostSID, "r.jsonl")
+	entry, _ := state.Get(aid)
+	old := host.Obj{}
+	for _, field := range entry.(host.Obj) { // as an earlier version left it
+		if field.Key != "about" {
+			old = append(old, field)
+		}
+	}
+	state.Set(aid, old)
+	refuse = true
+	run(1, nil)
+	run(0, nil)
+	refuse = false
+	timeNow = func() float64 { return now + 86400 }
+	run(1, "배포 정리")
+	run(0, nil)
+}
+
+// A list too long for one run is gone through in several, and then from the beginning again.
+func TestRestoreGoesOnWhereItEnded(t *testing.T) {
+	home, _ := archiveHome(t)
+	archiveTestSettings(t)
+	const text = `{"sessionId":"last","message":{"role":"user","content":"표로 보여 주세요"}}` + "\n"
+	put(t, filepath.Join(home, ".claude/projects/p/last.jsonl"), text)
+	var items []map[string]any
+	for range archiveLostPages + 1 { // their logs are gone
+		items = append(items, lostClaude("gone", str(len(items)), text))
+	}
+	items = append(items, lostClaude("last", "p/last.jsonl", text))
+	fake, state, asked := newFakeArchive(t), &host.Obj{}, []string{}
+	run := func() {
+		t.Helper()
+		if err := newCollector(lostServer(fake, &asked, items...), state, true).restoreLost(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	if len(asked) != archiveLostPages || len(fake.commits) != 0 {
+		t.Fatalf("first run: %d questions, %d sent", len(asked), len(fake.commits))
+	}
+	run()
+	if len(fake.commits) != 1 || asked[archiveLostPages] != items[archiveLostPages-1]["id"] {
+		t.Fatalf("second run: %v, %d sent", asked[archiveLostPages:], len(fake.commits))
+	}
+	asked = nil
+	run()
+	if asked[0] != "" {
+		t.Fatalf("third run began at %q", asked[0])
 	}
 }

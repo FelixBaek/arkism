@@ -1,7 +1,12 @@
 package capture
 
 import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"hash"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,23 +18,31 @@ import (
 // Bringing back the conversation of a memory (contract): the server names expired conversations that an active
 // memory still cites (POST /v1/session-archives/lost), only of the device labels this computer collects. This
 // computer looks for the agent's own log at the very place it was collected from: the archive id is made of
-// device, agent, session and path, and the log must still say it is that session. The text then takes the
-// normal upload, with the same capture settings, private spans and secret handling. The server never names a
-// session a person deleted, and refuses it again when the text arrives.
+// device, agent, session and path, and the log must still say it is that session. Only the text the server had
+// comes back: the log, or its beginning, with the very hash the server names. What the log has since, such as
+// words typed while capture was paused, stays here. The text then takes the normal upload, with the same
+// capture settings, private spans and secret handling. The server never names a session a person deleted, and
+// refuses it again when the text arrives.
 
 const (
 	archiveLostPages  = 25    // answers one run asks for
 	archiveLostPeriod = 86400 // seconds between two looks of the hourly job
 	archiveLostMark   = "lost_checked_at"
+	archiveLostCursor = "lost_cursor" // where the next run goes on in a list too long for one
 )
 
-type archiveLost struct{ id, sid, device, origin string }
+type archiveLost struct {
+	id, sid, device, origin, sha256 string
+	exact                           bool // a memory names a message of this very log
+}
 
-// lostArchives asks which conversations are wanted. A server that does not know the question, or does not let
-// this token ask it, wants none.
-func (c *collector) lostArchives(devices []string) ([]archiveLost, error) {
+// lostArchives asks which conversations are wanted, from where the last run ended, and where the next one
+// goes on ("" at the beginning). A server that does not know the question, or does not let this token ask it,
+// wants none.
+func (c *collector) lostArchives(devices []string) ([]archiveLost, string, error) {
 	var out []archiveLost
-	after := ""
+	last, _ := c.state.Get(archiveLostCursor)
+	after := sstr(last)
 	for range archiveLostPages {
 		payload := map[string]any{"devices": devices}
 		if after != "" {
@@ -38,16 +51,16 @@ func (c *collector) lostArchives(devices []string) ([]archiveLost, error) {
 		reply, err := c.client.post("lost", payload)
 		var api *APIError
 		if errors.As(err, &api) && (api.Status == 400 || api.Status == 403 || api.Status == 404 || api.Status == 405) {
-			return nil, nil
+			return nil, "", nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		items, _ := reply["items"].([]any)
 		for _, item := range items {
 			m := obj(item)
-			lost := archiveLost{id: sstr(m["id"]), sid: sstr(m["session_id"]), device: sstr(m["device"]), origin: sstr(m["origin"])}
-			if evidenceHash.MatchString(lost.id) && lost.sid != "" && slices.Contains(devices, lost.device) {
+			lost := archiveLost{id: sstr(m["id"]), sid: sstr(m["session_id"]), device: sstr(m["device"]), origin: sstr(m["origin"]), sha256: sstr(m["sha256"]), exact: m["message_cited"] == true}
+			if evidenceHash.MatchString(lost.id) && evidenceHash.MatchString(lost.sha256) && lost.sid != "" && slices.Contains(devices, lost.device) {
 				out = append(out, lost)
 			}
 		}
@@ -55,7 +68,7 @@ func (c *collector) lostArchives(devices []string) ([]archiveLost, error) {
 			break
 		}
 	}
-	return out, nil
+	return out, after, nil
 }
 
 // restoreLost uploads again the wanted conversations whose logs are still here.
@@ -81,13 +94,14 @@ func (c *collector) restoreLost() error {
 	if devices = slices.Compact(devices); len(devices) == 0 {
 		return nil
 	}
-	lost, err := c.lostArchives(devices)
-	if err != nil || len(lost) == 0 {
+	lost, next, err := c.lostArchives(devices)
+	if err != nil {
 		return err
 	}
-	c.restore = map[string]bool{}
+	c.state.Set(archiveLostCursor, next)
+	c.restore = map[string]archiveLost{}
 	for _, l := range lost {
-		c.restore[l.id] = true
+		c.restore[l.id] = l
 	}
 	for _, r := range roots {
 		c.restoreRoot(r, lost)
@@ -128,6 +142,10 @@ func (c *collector) restoreRoot(r archiveRoot, lost []archiveLost) {
 				if logical = filepath.ToSlash(rel); l.id != archiveIdentity(l.device, l.origin, l.sid, logical) {
 					continue
 				}
+			}
+			if !l.exact && helperLog(path, l.origin, logical) {
+				c.counts.inc("helper_skipped")
+				break
 			}
 			// The session is read from the log again: a file that is another session now has another id
 			// and is not taken.
@@ -175,9 +193,52 @@ func (c *collector) restoreDaily() {
 	c.state.Set(archiveLostMark, timeNow())
 }
 
-// askBack marks the upload of a conversation the server wants back.
-func (c *collector) askBack(aid string, payload map[string]any) {
-	if c.restore[aid] {
-		payload["restore"] = true
+// errArchiveLogChanged: a wanted log does not hold the text the server had any more. It stays where it is.
+const errArchiveLogChanged = valueErr("log_changed")
+
+// keepLostText cuts the snapshot of a wanted log to the text the server had: all of it, or its beginning up to
+// the end of a line; cut says it was not all of it.
+func keepLostText(snapshot, format, sum string) (cut bool, err error) {
+	f, err := os.Open(snapshot)
+	if err != nil {
+		return false, err
 	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	digest, size := sha256.New(), int64(0)
+	add := func(part []byte) bool {
+		digest.Write(part) // a hash never fails to write
+		size += int64(len(part))
+		return hexSum(digest) == sum
+	}
+	if format == "sqlite_snapshot" { // a database has no lines
+		if _, err = io.Copy(digest, f); err == nil && hexSum(digest) != sum {
+			err = errArchiveLogChanged
+		}
+		return false, err
+	}
+	found := false
+	for r := bufio.NewReaderSize(f, 1<<16); !found; {
+		line, err := r.ReadSlice('\n')
+		end := len(line)
+		if end > 0 && line[end-1] == '\n' {
+			end-- // it may have been read before its newline was written
+		}
+		switch found = add(line[:end]) || end < len(line) && add(line[end:]); {
+		case found, err == nil, errors.Is(err, bufio.ErrBufferFull):
+		case errors.Is(err, io.EOF):
+			return false, errArchiveLogChanged
+		default:
+			return false, err
+		}
+	}
+	if size == info.Size() {
+		return false, nil
+	}
+	return true, os.Truncate(snapshot, size)
 }
+
+func hexSum(h hash.Hash) string { return hex.EncodeToString(h.Sum(nil)) }

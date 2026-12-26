@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -525,12 +526,13 @@ func (c *counter) obj() host.Obj {
 
 // collector uploads recent session files; state maps archive id -> last upload.
 type collector struct {
-	client  archivePoster
-	state   *host.Obj
-	execute bool
-	counts  *counter
-	stderr  io.Writer       // where a skipped or failed file is named; nil says nothing
-	restore map[string]bool // archive ids the server wants back (archive_restore.go)
+	client      archivePoster
+	state       *host.Obj
+	execute     bool
+	counts      *counter
+	stderr      io.Writer              // where a skipped or failed file is named; nil says nothing
+	restore     map[string]archiveLost // the archives the server wants back, by id (archive_restore.go)
+	codexTitles map[string]string      // read once (archive_about.go)
 }
 
 func newCollector(client archivePoster, state *host.Obj, execute bool) *collector {
@@ -557,6 +559,9 @@ func (c *collector) upload(path, device, origin, sid, logical string, observed f
 			c.counts.inc("inspection_skipped")
 			c.say("inspection_skipped: " + path)
 			err = nil
+		case errors.Is(err, errArchiveLogChanged):
+			c.counts.inc("log_changed")
+			err = nil
 		}
 	}()
 	if err = policy.check(); err != nil {
@@ -578,8 +583,9 @@ func (c *collector) upload(path, device, origin, sid, logical string, observed f
 	if observed > now+60 {
 		return valueErr("future_time")
 	}
-	restore := c.restore[aid]
-	if !restore && c.settled(aid, cacheKey, observed, now) {
+	_, wanted := c.restore[aid]
+	mark := c.aboutMark(origin, sid)
+	if !wanted && c.settled(aid, cacheKey, mark, observed, now) {
 		return nil
 	}
 	if !c.execute {
@@ -589,17 +595,11 @@ func (c *collector) upload(path, device, origin, sid, logical string, observed f
 		c.counts.inc("planned")
 		return nil
 	}
-	snapshot, cleanup, err := archiveSnapshot(path, format)
+	snapshot, cut, cleanup, err := c.checkedSnapshot(policy, aid, path, format)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-	if err := policy.inspect(snapshot, format); err != nil {
-		return err
-	}
-	if err := policy.check(); err != nil {
-		return err
-	}
 	f, err := os.Open(snapshot)
 	if err != nil {
 		return err
@@ -627,24 +627,63 @@ func (c *collector) upload(path, device, origin, sid, logical string, observed f
 	}
 	payload := map[string]any{"id": aid, "session_id": sid, "device": device, "origin": origin, "format": format,
 		"observed_at": archiveISO(observed), "sha256": sum, "chunks": chunks, "text": text}
-	readArchiveAbout(snapshot, origin, sid).addTo(payload)
-	c.askBack(aid, payload)
+	addArchiveAbout(payload, snapshot, logical, wanted, cut)
+	fields := len(payload)
 	reply, err := c.commit(policy, payload)
 	if err != nil {
 		return err
 	}
-	c.state.Set(aid, host.Obj{{Key: "signature", Value: cacheKey}, {Key: "sha256", Value: sum}, {Key: "id", Value: aid},
-		{Key: "chunks", Value: chunks}, {Key: "observed_at", Value: archiveISO(observed)}, {Key: "state", Value: reply["state"]}})
 	c.counts.inc("committed")
+	if len(payload) < fields {
+		mark = aboutRefused(now)
+	}
+	if !cut { // else the server has less than the file: the state is of what was sent whole
+		c.state.Set(aid, host.Obj{{Key: "signature", Value: cacheKey}, {Key: "sha256", Value: sum}, {Key: "id", Value: aid},
+			{Key: "chunks", Value: chunks}, {Key: "observed_at", Value: archiveISO(observed)}, {Key: "state", Value: reply["state"]}, {Key: "about", Value: mark}})
+	}
 	return nil
 }
 
+// checkedSnapshot is a copy of the log that may be uploaded. Of a wanted one it holds the text the server
+// had, and cut says that the log has more by now.
+func (c *collector) checkedSnapshot(policy *archivePolicy, aid, path, format string) (snapshot string, cut bool, cleanup func(), err error) {
+	snapshot, cleanup, err = archiveSnapshot(path, format)
+	if err != nil {
+		return "", false, nil, err
+	}
+	if err = policy.inspect(snapshot, format); err == nil {
+		err = policy.check()
+	}
+	if lost, wanted := c.restore[aid]; wanted && err == nil {
+		cut, err = keepLostText(snapshot, format, lost.sha256)
+	}
+	if err != nil {
+		cleanup()
+		return "", false, nil, err
+	}
+	return snapshot, cut, cleanup, nil
+}
+
+// addArchiveAbout says in the commit what the log is.
+func addArchiveAbout(payload map[string]any, snapshot, logical string, wanted, cut bool) {
+	origin, sid := sstr(payload["origin"]), sstr(payload["session_id"])
+	about := readArchiveAbout(snapshot, origin, sid)
+	about.Helper = helperLog(snapshot, origin, logical)
+	if cut && origin == "codex" {
+		about.Title = "" // it is not in the log, and may be from after the text ends
+	}
+	about.addTo(payload)
+	if wanted {
+		payload["restore"] = true
+	}
+}
+
 // settled counts and skips a file that is past the collection window or was uploaded as it is.
-func (c *collector) settled(aid string, cacheKey any, observed, now float64) bool {
+func (c *collector) settled(aid string, cacheKey any, mark string, observed, now float64) bool {
 	switch {
 	case observed+spoolTTL <= now:
 		c.counts.inc("older_than_7d")
-	case c.unchanged(aid, cacheKey):
+	case c.unchanged(aid, cacheKey, mark, aboutRefused(now)):
 		c.counts.inc("unchanged")
 	default:
 		return false
@@ -672,11 +711,12 @@ func archiveText(snapshot, format string) (string, error) {
 	return projection(snapshot)
 }
 
-// unchanged reports whether aid was last uploaded with this cache key.
-func (c *collector) unchanged(aid string, cacheKey any) bool {
+// unchanged reports whether aid was last uploaded with this cache key and one of these marks.
+func (c *collector) unchanged(aid string, cacheKey any, marks ...string) bool {
 	if prev, ok := c.state.Get(aid); ok {
 		if sig, has := objGet(prev, "signature"); has && eq(sig, cacheKey) {
-			return true
+			mark, _ := objGet(prev, "about")
+			return slices.Contains(marks, sstr(mark))
 		}
 	}
 	return false
@@ -753,6 +793,7 @@ func dropArchiveAbout(payload map[string]any) bool {
 	delete(payload, "title")
 	delete(payload, "folder")
 	delete(payload, "started_at")
+	delete(payload, "helper")
 	return len(payload) < n
 }
 
@@ -795,7 +836,7 @@ func (c *collector) file(path, device, origin, logical, sid string, observed flo
 		if sid == "" {
 			sid = strings.TrimSuffix(filepath.Base(path), ext)
 		}
-		if observed+spoolTTL <= timeNow() && !c.restore[archiveIdentity(device, origin, sid, logical)] {
+		if _, wanted := c.restore[archiveIdentity(device, origin, sid, logical)]; !wanted && observed+spoolTTL <= timeNow() {
 			c.counts.inc("older_than_7d")
 			return nil
 		}
