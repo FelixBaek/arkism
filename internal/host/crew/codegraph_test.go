@@ -143,3 +143,59 @@ func TestCodegraphIndexMirrorUploadsIncrementally(t *testing.T) {
 		t.Fatal("index without a path or mirror")
 	}
 }
+
+// A tree without a file the index can read is an error that says what it has
+// instead. Before, it ended like a good run: exit 0, "unchanged".
+func TestCodegraphIndexRefusesATreeItCannotRead(t *testing.T) {
+	server := &fakeCodeGraphServer{files: map[string]string{}}
+	api := httptest.NewServer(server.handler(t))
+	t.Cleanup(api.Close)
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	patch(t, &host.BaseURL, api.URL)
+	patch(t, &host.TokenFile, tokenFile)
+	root := t.TempDir()
+	write := func(name string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("// text\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(want int, args ...string) (string, string) {
+		t.Helper()
+		var out, errOut strings.Builder
+		if code := codegraphMain(append([]string{"index", root, "--repo", "demo"}, args...), nil, &out, &errOut); code != want {
+			t.Fatalf("exit %d: %s%s", code, out.String(), errOut.String())
+		}
+		return out.String(), errOut.String()
+	}
+
+	write("README.md")
+	if out, errOut := run(1); out != "" || !strings.Contains(errOut, "nothing to index in demo: found no Go, JavaScript or TypeScript files\n") {
+		t.Fatalf("empty tree: %q %q", out, errOut)
+	}
+	write("a.py")
+	write("b.rs")
+	for _, args := range [][]string{nil, {"--dry-run"}, {"--full"}} {
+		if out, errOut := run(1, args...); out != "" || !strings.Contains(errOut, "cannot read (.py 1, .rs 1)") {
+			t.Fatalf("%v: %q %q", args, out, errOut)
+		}
+	}
+	if len(server.batches) != 0 || server.finished != nil {
+		t.Fatalf("a refused tree reached the server: %v %v", server.batches, server.finished)
+	}
+	// beside a readable file the others are a warning
+	write("c.js")
+	if out, _ := run(0); !strings.Contains(out, `"unread_files": {`) || !strings.Contains(out, "left out: .py 1, .rs 1 (") || len(server.files) != 1 {
+		t.Fatalf("mixed tree: %s %v", out, server.files)
+	}
+	// the last readable file is gone: this run still takes it off the server
+	if err := os.Remove(filepath.Join(root, "c.js")); err != nil {
+		t.Fatal(err)
+	}
+	if run(0); len(server.files) != 0 {
+		t.Fatalf("left on the server: %v", server.files)
+	}
+	run(1)
+}

@@ -33,6 +33,12 @@ const codegraphUsage = `usage:
   arkism codegraph index --mirror NAME [--ref BRANCH] [--repo NAME] [--full] [--tests]
   arkism codegraph repos
 
+Reads Go, JavaScript and TypeScript. Source files of other languages are left
+out and counted under "unread_files"; a tree without a readable file is an
+error. Folders with code that is not yours or generated (node_modules, vendor,
+dist, build, target, out, coverage, testdata, names starting with . or _) are
+not read.
+
 Go packages are read with the go command, which must be on PATH; without it a
 tree with Go files is refused and nothing is uploaded.`
 
@@ -258,10 +264,13 @@ func runCodegraphIndex(ctx context.Context, run cgRun) (cgSummary, error) {
 		return sum, err
 	}
 	sum.Stats, sum.Warnings, sum.Revision = res.Stats, res.Warnings, known.Revision
+	removed := cgRemoved(res, known.Files, opt)
+	if res.Stats.Files+len(removed) == 0 {
+		return sum, nothingToIndex(repo, res.Stats)
+	}
 	if dry {
 		return sum, nil
 	}
-	removed := cgRemoved(res, known.Files, opt)
 	started := time.Now()
 	rev := known.Revision
 	send := func(b *cgBatch) error {
@@ -310,10 +319,6 @@ func runCodegraphIndex(ctx context.Context, run cgRun) (cgSummary, error) {
 	if err := send(b); err != nil {
 		return sum, err
 	}
-	if rev == 0 {
-		sum.Unchanged = true
-		return sum, nil // nothing indexed yet and nothing to upload
-	}
 	stats, _ := json.Marshal(res.Stats)
 	var server cgRepo
 	if err := cgCall(http.MethodPost, "/v1/code_graph/finish", map[string]any{"scope": cgScope(), "repo": repo, "expected_revision": rev, "commit": commit, "stats": json.RawMessage(stats)}, &server); err != nil {
@@ -322,6 +327,16 @@ func runCodegraphIndex(ctx context.Context, run cgRun) (cgSummary, error) {
 	sum.Unchanged = sum.Batches == 0
 	sum.Server, sum.Revision, sum.UploadMS = &server, server.Revision, time.Since(started).Milliseconds()
 	return sum, nil
+}
+
+// nothingToIndex says that a tree has no file the index can read, and which
+// other source files it has instead.
+func nothingToIndex(repo string, stats codegraph.Stats) error {
+	msg := "nothing to index in " + repo + ": found no Go, JavaScript or TypeScript files"
+	if left := stats.UnreadList(); left != "" {
+		msg += ", only source files in languages this index cannot read (" + left + ")"
+	}
+	return errors.New(msg)
 }
 
 // A full run drops what the server has but the tree no longer does.
