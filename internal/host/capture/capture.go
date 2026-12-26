@@ -300,7 +300,7 @@ func noiseAt(text string, i int) (int, bool) {
 
 // envelopeMarks open a prompt a coordinator session wrote for this one: it quotes other people's
 // and agents' messages with their ids, and none of it is what the user typed here.
-var envelopeMarks = []string{`<relay from="`, `<wake reason="`}
+var envelopeMarks = []string{`<relay from="`, `<wake reason="`, `<project_claude_message `}
 
 // envelopeAt is the end of the coordinator envelope opening at text[i]: its last closing tag, or
 // the end of the text when a queued prompt was cut before it.

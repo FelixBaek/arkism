@@ -27,6 +27,7 @@ import (
 //
 // The same endpoint runs memory extraction when ARKISM_CAPTURE_MODEL names a model with the openai-compatible:
 // prefix (for example openai-compatible:gpt-6-luna), so a server with no agent CLI can drain the PC's hook jobs.
+// There ARKISM_REVIEW_FALLBACK_MODEL answers too, but only when it is set (apiFallback).
 // Every setting except the key itself may also sit in the client settings file (host.ClientSetting).
 
 const (
@@ -63,6 +64,15 @@ func reviewCall() (model, fallback string) {
 		return reviewModel, reviewFallbackFor(reviewModel)
 	}
 	return reviewAPIPrefix + cmp.Or(strings.TrimSpace(host.ClientSetting("ARKISM_REVIEW_MODEL", "")), "qwen3.8-flash"), host.ClientSetting("ARKISM_REVIEW_FALLBACK_MODEL", "sonnet")
+}
+
+// apiFallback is the claude CLI model that answers when the endpoint's model cannot extract or reflect: only one the
+// operator named in ARKISM_REVIEW_FALLBACK_MODEL. Unset is none here, so no server starts to spend a subscription by itself.
+func apiFallback(model string) string {
+	if !apiModel(model) {
+		return ""
+	}
+	return strings.TrimSpace(host.ClientSetting("ARKISM_REVIEW_FALLBACK_MODEL", ""))
 }
 
 // reviewAPIKey is the endpoint's key: the environment first, then a key file, then a stored key whose address is

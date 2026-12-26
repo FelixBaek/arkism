@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"time"
@@ -68,7 +69,7 @@ func privateData(v any) any {
 // privateModel never changes the request: structured sessions authorize these
 // exact bytes before calling it. Callers sanitize decoded data before encoding.
 func privateModel(system, user, model string, timeout time.Duration, schema, key string, policyPaths ...string) (any, error) {
-	return privateModelOr(system, user, model, fallbackModel[model], timeout, schema, key, policyPaths...)
+	return privateModelOr(system, user, model, cmp.Or(fallbackModel[model], apiFallback(model)), timeout, schema, key, policyPaths...)
 }
 
 // privateModelOr is privateModel with the model that answers when model cannot ("" for none).
@@ -89,6 +90,8 @@ func privateModelOr(system, user, model, fallback string, timeout time.Duration,
 		said := err
 		if out, err = llm(system, user, def, timeout, schema, key); captureOutage(said) && captureOutage(err) {
 			err = said // neither can answer now: what keeps the model the person picked is what they need to know
+		} else if err == nil {
+			metric(kv("event", "model_stand_in"), kv("model", def), kv("error", errorCode(said))) // who answered, and why
 		}
 	}
 	if policyErr := privateCapturePolicy("model_capture_policy_wait", policyPaths...); policyErr != nil {

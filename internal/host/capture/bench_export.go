@@ -49,8 +49,9 @@ func ExtractClaims(userText, today string, related []map[string]any, guidance, d
 	}
 	system := capturePrompt("", density) + userGuidance(guidance)
 	raw, err := extractWindows(density, strings.Split(userText, "\n"), func(text string) (any, error) {
-		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: auto\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s", today, existing, text),
-			capModel, 180*time.Second, claimsSchema, "claims")
+		// No stand-in: a benchmark scores the model it names.
+		return privateModelOr(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: auto\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s", today, existing, text),
+			capModel, "", 180*time.Second, claimsSchema, "claims")
 	})
 	if err != nil {
 		return BenchExtraction{}, err
