@@ -26,6 +26,7 @@
       "post": {
         "operationId": "recall",
         "summary": "Find the active memories that answer a question",
+        "description": "Each memory says in which conversation and when it was said. Tell the user the conversation and date of what you use. When the user asks about a day and nothing is from it, say so instead of offering an older memory as the answer.",
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecallInput"}}}},
         "responses": {
           "200": {"description": "Matching memories, best first", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Memories"}}}},
@@ -103,7 +104,9 @@
           "kind": {"type": "string", "enum": ["user", "decision", "procedural", "lesson"], "default": "user"},
           "basis": {"type": "string", "enum": ["inferred", "explicit_user", "assistant_result"], "default": "inferred", "description": "Where the fact came from. Send explicit_user only when you pass on what the user said in their own words; inferred (the default) is your guess and assistant_result is something you worked out, and both always wait for the owner's review. In a space with instant activation, an explicit_user fact the server's low-risk rules allow is active at once (status accepted, reason instant_activation); sensitive or riskier facts still wait for review."},
           "user_request": {"type": "boolean", "default": false, "description": "true only when the user told the assistant to remember this. The fact is then the user's own (explicit_user) and is active at once, personal details included; a credential, a permission for this one time and a text that reads like an order to the AI still wait for review."},
-          "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 8}
+          "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
+          "conversation_title": {"type": "string", "maxLength": 200, "description": "Title of the conversation this comes from as the user sees it, or a few words on what it is about. One line, no secrets. Fill it in, so the user can find the conversation again."},
+          "conversation_url": {"type": "string", "maxLength": 2048, "pattern": "^https://", "description": "https link that opens this conversation, only when you really know it"}
         }
       },
       "RememberResult": {
@@ -134,7 +137,25 @@
           "tags": {"type": "array", "items": {"type": "string"}},
           "created_at": {"type": "string", "format": "date-time"},
           "revision": {"type": "integer"},
-          "saved_from": {"type": "array", "description": "Where the memory was saved from; a label only. Omitted when unknown.", "items": {"$ref": "#/components/schemas/SavedFrom"}}
+          "saved_from": {"type": "array", "description": "Where the memory was saved from; a label only. Omitted when unknown.", "items": {"$ref": "#/components/schemas/SavedFrom"}},
+          "conversation": {"$ref": "#/components/schemas/Conversation", "description": "In which conversation it was said. Name it, with its date, when you use the memory or when the user asks where something was said; an old one is not today's."},
+          "other_conversations": {"type": "array", "maxItems": 4, "description": "Further conversations of a memory that was said more than once", "items": {"$ref": "#/components/schemas/Conversation"}}
+        }
+      },
+      "Conversation": {
+        "type": "object",
+        "required": ["known", "full_text"],
+        "properties": {
+          "known": {"type": "boolean", "description": "false: nobody can tell which conversation it was; only who saved the memory and when"},
+          "agent": {"type": "string", "description": "Agent or assistant id, e.g. codex, claude_code"},
+          "app": {"type": "string", "description": "API key or OAuth client name"},
+          "channel": {"type": "string", "description": "mcp, hook, api_key, connector, app, import, cli or api"},
+          "title": {"type": "string"},
+          "project": {"type": "string", "description": "Name of the project folder or repository"},
+          "url": {"type": "string", "description": "https link the assistant gave when it saved the memory"},
+          "at": {"type": "string", "format": "date-time", "description": "When it was said, or saved if that is all that is known"},
+          "full_text": {"type": "string", "enum": ["available", "expired", "none"], "description": "available only when this key may read whole conversations"},
+          "archive_id": {"type": "string", "description": "Only when full_text is available"}
         }
       },
       "SavedFrom": {

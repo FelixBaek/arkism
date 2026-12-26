@@ -117,6 +117,20 @@ curl -sS https://arkism.example.com/v1/assistant/recall \
 curl -sS "https://arkism.example.com/v1/assistant/memories?saved_from=codex" -H "Authorization: Bearer $ARKISM_KEY"
 ```
 
+Say in which conversation a fact was said, so the user can find it again: `conversation_title` (one line, at
+most 200 characters) and, when the app knows it, `conversation_url` (https only). A title or link with a
+password or key in it is refused (`422 secret_detected`).
+
+```bash
+curl -sS https://arkism.example.com/v1/assistant/remember \
+  -H "Authorization: Bearer $ARKISM_KEY" -H "Content-Type: application/json" \
+  -d '{"text": "Likes duet lyrics with a short chorus", "user_request": true, "conversation_title": "Duet lyrics", "conversation_url": "https://chat.example.com/c/42"}'
+```
+
+Recall, list and profile return it as `conversation` on each memory, with the agent or app, the project
+name and the date (`at`). `known: false` means nobody can tell the conversation. An app should name the
+conversation and date of what it uses, so an old memory is not taken for today's.
+
 ## Errors
 
 | Status | Code | Meaning |

@@ -279,6 +279,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"POST /v1/dream_runs/{id}/undo":                        {action: "write:maintenance_proposals", scope: routeJSON, limit: 64 << 10, roles: []string{roleHuman}},
 	"POST /v1/maintenance_proposals/{id}/decide":           {action: "write:maintenance_proposals", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
 	"POST /v1/memories/at":                                 {action: "read:memories", scope: routeJSON, limit: 256 << 10},
+	"POST /v1/memories/conversations":                      {action: "read:memories", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/memories/conflicts":                          {action: "transition:{conflict_collection}", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
 	"POST /v1/memories/{id}/deletion/retry":                {action: "retry:deletion", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/memories/{id}/expiry":                        {action: "transition:memories", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},

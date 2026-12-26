@@ -15,7 +15,8 @@ import (
 // checkpoints) before it writes the row: text, summary, keywords, the
 // reflection's lesson, failure reason and verification method, the memory context's
 // applicability and uncertainty, the stated entities and relations, and a checkpoint's title,
-// goal, decisions, completed steps, next steps, constraints and handoff open issues. They are
+// goal, decisions, completed steps, next steps, constraints and handoff open issues, and the title
+// and link of the conversation a source came from. They are
 // stored as one AES-256-GCM box (random nonce) whose associated data is the record id and key id,
 // and the plain fields are left empty, so the doc, the full-text index, search_tokens and
 // keywords_lower hold no plaintext. The store opens the box again when an authorized read
@@ -59,6 +60,8 @@ type spaceSealedBody struct {
 	NextSteps          []string              `json:"next_steps,omitempty"`
 	Constraints        []string              `json:"constraints,omitempty"`
 	OpenIssues         []string              `json:"open_issues,omitempty"`
+	SourceTitle        string                `json:"source_title,omitempty"`
+	SourceURL          string                `json:"source_url,omitempty"`
 }
 
 func spaceBodyAAD(recordID, keyID string) []byte {
@@ -105,6 +108,11 @@ func takeSpaceBody(r *Record) spaceSealedBody {
 		c.Applicability, c.Uncertainty = "", ""
 		r.MemoryContext = &c
 	}
+	if r.Conversation != nil {
+		c := *r.Conversation
+		b.SourceTitle, b.SourceURL, c.Title, c.URL = c.Title, c.URL, "", ""
+		r.Conversation = &c
+	}
 	takeCheckpointBody(r, &b)
 	return b
 }
@@ -146,6 +154,9 @@ func openRecord(r *Record, dek []byte) error {
 	}
 	if r.MemoryContext != nil {
 		r.MemoryContext.Applicability, r.MemoryContext.Uncertainty = b.Applicability, b.Uncertainty
+	}
+	if r.Conversation != nil {
+		r.Conversation.Title, r.Conversation.URL = b.SourceTitle, b.SourceURL
 	}
 	if r.WorkCheckpoint != nil && r.WorkCheckpoint.Package != nil {
 		pkg := r.WorkCheckpoint.Package

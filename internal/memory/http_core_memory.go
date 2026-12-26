@@ -8,6 +8,7 @@ func registerMemoryCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetric
 	mux.HandleFunc("GET /v1/memories/{id}/usage", s.coreHTTPGetV1MemoriesIdUsage)
 	mux.HandleFunc("GET /v1/memories/{id}/lineage", s.coreHTTPGetV1MemoriesIdLineage)
 	mux.HandleFunc("GET /v1/memories/{id}/sources", s.coreHTTPGetV1MemoriesIdSources)
+	mux.HandleFunc("POST /v1/memories/conversations", s.coreHTTPPostV1MemoriesConversations)
 	mux.HandleFunc("POST /v1/memories/conflicts", s.coreHTTPPostV1MemoriesConflicts)
 	mux.HandleFunc("POST /v1/memories/{id}/supersede", s.coreHTTPPostV1MemoriesIdSupersede)
 	mux.HandleFunc("POST /v1/memories/{id}/expiry", s.coreHTTPPostV1MemoriesIdExpiry)

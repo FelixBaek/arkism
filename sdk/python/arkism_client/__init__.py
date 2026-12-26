@@ -2314,3 +2314,7 @@ class ArkismClient(BaseClient):
     def post_v1_privacy_erase(self, body=None):
         """POST /v1/privacy/erase — Erase records a personal data search found"""
         return self.request("POST", "/v1/privacy/erase", None, body)
+
+    def post_v1_memories_conversations(self, body=None):
+        """POST /v1/memories/conversations — In which conversation memories were said"""
+        return self.request("POST", "/v1/memories/conversations", None, body)
