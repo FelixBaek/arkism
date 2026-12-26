@@ -1211,13 +1211,16 @@ func writeCreateTx(ctx context.Context, tx Tx, col string, in CreateInput, r Rec
 	}
 	return audit(ctx, tx, r.Scope, d.PrincipalID, "create:"+col, r.ID)
 }
+
+// genericRead: the collections GET /v1/{collection}/{id} serves. Digests are served only by /v1/digests, which
+// withholds a body whose basis is gone; skill decisions only by /v1/routing/skills, under read:routing.
+func genericRead(col string) bool {
+	return knownCollection(col) && !isKnowledgeCollection(col) && !servedByOwnRoutes(col) && !isWikiCollection(col) &&
+		!slices.Contains([]string{"jobs", colProviderUsage, colConsultations, colHandoffs, colSkillRoutes, colDirectives}, col)
+}
+
 func (s *Service) Get(ctx context.Context, token, col string, scope Scope, id string) (Record, error) {
-	if col == colProviderUsage {
-		return Record{}, ErrInvalid
-	}
-	// Digests are served only by /v1/digests, which withholds a body whose basis is gone;
-	// skill decisions only by /v1/routing/skills, under read:routing.
-	if !knownCollection(col) || col == "jobs" || col == colConsultations || col == colHandoffs || isKnowledgeCollection(col) || servedByOwnRoutes(col) || isWikiCollection(col) || slices.Contains([]string{colSkillRoutes, colDirectives}, col) {
+	if !genericRead(col) {
 		return Record{}, ErrInvalid
 	}
 	d, e := s.authorize(ctx, token, "read:"+col, scope, id, "")

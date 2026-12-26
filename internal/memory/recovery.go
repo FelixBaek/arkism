@@ -82,6 +82,10 @@ func RecoveryHandler(s *Service) http.Handler {
 // to show that one.
 func (s *Service) recoveryRecord(w http.ResponseWriter, r *http.Request) {
 	scope, found := scopeQuery(r), Ref{Collection: r.PathValue("collection"), ID: r.PathValue("id")}
+	if !genericRead(found.Collection) {
+		respond(w, nil, ErrInvalid)
+		return
+	}
 	action := "read:" + found.Collection
 	actor, err := s.authorize(r.Context(), bearer(r), action, scope, found.ID, "")
 	if err != nil {
