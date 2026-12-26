@@ -6518,7 +6518,8 @@
  "이 대화를 지울까요?": "Xóa cuộc trò chuyện này?",
  "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Cuộc trò chuyện đã lưu sẽ bị xóa và không thể khôi phục. Tệp gốc của tác nhân và nội dung ký ức vẫn còn.",
  "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Từ La-tinh ngắn và số chỉ được tìm thấy khi đứng riêng. Hãy thử cả tên dài hơn hoặc số đầy đủ.",
- "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Không tìm trong lý do và nội dung yêu cầu lưu ở nhật ký hoạt động, tệp đính kèm gốc, cấu trúc mã, tài khoản và khóa truy cập, bản sao lưu máy chủ và tệp trò chuyện còn trên từng máy tính."
+ "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Không tìm trong lý do và nội dung yêu cầu lưu ở nhật ký hoạt động, tệp đính kèm gốc, cấu trúc mã, tài khoản và khóa truy cập, bản sao lưu máy chủ và tệp trò chuyện còn trên từng máy tính.",
+ "비교할 기억이 다른 기억과 맞지 않아, 그것부터 골라야 해요.": "Ký ức cần so sánh không khớp với một ký ức khác, hãy chọn cái đó trước."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

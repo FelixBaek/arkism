@@ -6518,7 +6518,8 @@
  "이 대화를 지울까요?": "Hapus percakapan ini?",
  "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Percakapan yang disimpan akan dihapus dan tidak bisa dikembalikan. File asli agen dan isi memori tetap ada.",
  "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Kata Latin pendek dan angka hanya ditemukan jika berdiri sendiri. Coba juga nama yang lebih panjang atau nomor lengkapnya.",
- "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Tidak dicari: alasan dan isi permintaan yang tersimpan di log aktivitas, lampiran asli, struktur kode, akun dan kunci akses, cadangan server, dan file percakapan yang tersisa di tiap komputer."
+ "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Tidak dicari: alasan dan isi permintaan yang tersimpan di log aktivitas, lampiran asli, struktur kode, akun dan kunci akses, cadangan server, dan file percakapan yang tersisa di tiap komputer.",
+ "비교할 기억이 다른 기억과 맞지 않아, 그것부터 골라야 해요.": "Memori pembandingnya tidak cocok dengan memori lain, jadi putuskan itu dulu."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
