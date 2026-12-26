@@ -1,5 +1,5 @@
 // @ts-check
-window.ArkismSkillReview = ({ state, el, button, request, query, reload, execution, trial, selection, findingText = (x) => x }) => (sk, mode, side) => {
+window.ArkismSkillReview = ({ state, el, button, request, query, reload, execution, trial, selection, changes, versionFiles, findingText = (x) => x }) => (sk, mode, side) => {
   "use strict";
   // mode "" shows everything; the 개선하기 steps show one part each: "compare" (비교 실행), "review" (평가·승인), "trial" (시험 적용).
   // side: the page's right panel ({ box, extra, go, section, facts, table, version }); 검토·승인 puts its decision there (Figma 198:4070).
@@ -22,9 +22,11 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
     const d = el("details"), p = el("p", "original-text", text || "저장된 내용이 없어요.");
     d.append(el("summary", "", label), p); return d;
   };
+  // Per version its SKILL.md, only when it is the text on record, and the files that come with it (null: could not be read).
   async function sourceTexts(skill, versions) {
-    const texts = new Map(), pins = [];
+    const texts = new Map(), files = new Map(), pins = [];
     for (const version of versions) {
+      files.set(version.id, version.skill_bundle_sha256 ? null : new Map());
       let analysis = version.analysis;
       if (!analysis) {
         try { analysis = JSON.parse(version.text); } catch { /* Older plain-text versions store their instructions directly. */ }
@@ -45,18 +47,14 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
               item.version_id !== pin.version.id || item.content_hash !== pin.hash || typeof item.instructions !== "string") continue;
           const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(item.instructions));
           const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-          if (hash === pin.hash) texts.set(pin.version.id, item.instructions);
+          if (hash !== pin.hash) continue;
+          texts.set(pin.version.id, item.instructions);
+          files.set(pin.version.id, await versionFiles(item.bundle, pin.version.skill_bundle_sha256));
         }
       } catch { /* Keep independent evaluation records available if source retrieval fails. */ }
     }
-    return texts;
+    return { texts, files };
   }
-  // What changed, line by line: removed lines on the left, added lines on the right (order kept, not a full diff).
-  const changed = (before, after) => {
-    const lines = text => text.split("\n").map(line => line.trim()).filter(Boolean), a = lines(before), b = lines(after), inA = new Set(a), inB = new Set(b);
-    const gone = a.filter(line => !inB.has(line)), added = b.filter(line => !inA.has(line));
-    return Array.from({ length: Math.max(gone.length, added.length) }, (_, i) => [[gone[i] || "", "quiet"], added[i] || ""]);
-  };
   const yes = value => value === true ? "통과" : value === false ? "실패" : "판정 없음";
   const post = (path, input) => request(path, { method: "POST", body: JSON.stringify({ scope: state.scope, ...input }) });
   // Arkism's own check of exactly this version, or null: then nobody can decide on it yet.
@@ -121,10 +119,11 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
             if (option && skill.version_history.includes(version.base_version)) option.textContent = `기존 버전 ${number(version.base_version)} ↔ 후보 버전 ${number(id)}`;
             detail.replaceChildren(opened(execution(version, () => load(id), side, label))); return;
           }
-          const baseline = version.base_version ? await read("skill_versions", version.base_version) : null;
+          const back = version.status === "superseded", from = back ? skill.active_version : version.base_version; // going back replaces the version in use
+          const baseline = from ? await read("skill_versions", from) : null;
           if (!live(versionTicket)) return;
           if (baseline && (baseline.skill_id !== skill.id || typeof baseline.text !== "string")) throw new Error("invalid_baseline");
-          const texts = await sourceTexts(skill, baseline ? [version, baseline] : [version]);
+          const { texts, files } = await sourceTexts(skill, baseline ? [version, baseline] : [version]);
           if (!live(versionTicket)) return;
           const target = { collection: "skill_versions", id, revision: version.revision };
           const evaluations = await request("/v1/evaluations/summary", { method: "POST", body: JSON.stringify({ scope: state.scope, target }) });
@@ -152,10 +151,9 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
             ? evaluations.eligible_validation_ids.includes(ev.id)
             : !self(ev) && ev.evaluation?.eval_type !== "llm_judge" && ev.evaluation?.passed === true && ev.created_by !== version.created_by;
           detail.replaceChildren(el(mode === "review" ? "p" : "h4", mode === "review" ? "meta" : "", `버전 ${n} · ${status[version.status]}`));
-          if (baseline && texts.has(baseline.id) && texts.has(id)) {
-            const rows = changed(texts.get(baseline.id), texts.get(id));
-            detail.append(rows.length ? side.table([`기존 버전 ${number(baseline.id) || "?"}`, `후보 버전 ${n}`], rows.map(cells => [cells])) : el("p", "meta", "기존 버전과 바뀐 줄이 없어요."));
-          }
+          const stored = v => ({ text: texts.get(v.id), files: files.get(v.id) });
+          if (texts.has(id) && (!baseline || texts.has(baseline.id))) detail.append(...changes({ table: side.table, findings: check?.findings || [],
+            heads: [`기존 버전 ${baseline && number(baseline.id) || "?"}`, back ? `버전 ${n}` : `후보 버전 ${n}`], before: baseline && stored(baseline), after: stored(version) }));
           if (selection) detail.append(selection(skill.id, version.id));
           detail.append(passage("버전 원문", texts.get(id) ?? "이 버전의 지침 원문을 확인할 수 없어요."));
           if (baseline) detail.append(passage("기존 버전 원문", texts.get(baseline.id) ?? "기존 버전의 지침 원문을 확인할 수 없어요."));

@@ -79,6 +79,34 @@ func TestServerRestartIsOneRequestOfAPerson(t *testing.T) {
 	}
 }
 
+// Taking a server off the list is one request for all agents, of a person, about a server the host has reported.
+func TestServerRemovalIsOneRequestOfAPerson(t *testing.T) {
+	f := newFixture(t)
+	typo := AgentToolEntry{Name: "typo", Transport: "stdio", Target: "python3", Agents: map[string]string{"claude_code": "off"}}
+	if _, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: []AgentToolEntry{typo}}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(token string, in AgentToolSwitch) (Record, error) {
+		in.Scope, in.Kind = scopeA, "mcp_remove"
+		return f.svc.RequestAgentTool(testCtx, token, in)
+	}
+	if _, err := ask(f.agent, AgentToolSwitch{Agent: "shared", Name: "typo"}); !errors.Is(err, ErrDenied) {
+		t.Fatal("an agent token removed a server", err)
+	}
+	if _, err := ask(f.human, AgentToolSwitch{Agent: "shared", Name: "nowhere"}); !errors.Is(err, ErrNotFound) {
+		t.Fatal("a server nobody reported was accepted", err)
+	}
+	for _, in := range []AgentToolSwitch{{Agent: "codex", Name: "typo"}, {Agent: "shared", Name: "typo", Enabled: true}, {Agent: "shared"}, {Agent: "shared", Name: "typo", URL: "https://x.example"}} {
+		if _, err := ask(f.human, in); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%+v was accepted: %v", in, err)
+		}
+	}
+	got, err := ask(f.human, AgentToolSwitch{Agent: "shared", Name: "typo"})
+	if err != nil || len(got.AgentTools.Requests) != 1 || got.AgentTools.Requests[0].Kind != "mcp_remove" {
+		t.Fatal(got.AgentTools, err)
+	}
+}
+
 func TestAgentToolReportsRefuseSecretsAndUnknownShapes(t *testing.T) {
 	f := newFixture(t)
 	leak := AgentToolEntry{Name: "slack", Transport: "http", Target: "https://user:hunter2secret@mcp.slack.com/x", Agents: map[string]string{"codex": "on"}}

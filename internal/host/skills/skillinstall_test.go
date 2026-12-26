@@ -100,7 +100,8 @@ func TestParseSkillSource(t *testing.T) {
 			t.Fatalf("%q: %q %v", in, got.String(), err)
 		}
 	}
-	for _, bad := range []string{"o", "o/r/../x", "o/r/./x", "https://github.com/o/r/issues/1", "o/r; rm -rf ~", "o/r@..", "o/r/a b"} {
+	for _, bad := range []string{"o", "o/r/../x", "o/r/./x", "https://github.com/o/r/issues/1", "o/r; rm -rf ~", "o/r@..", "o/r/a b",
+		"https://git.example.com/a/b", "git.example.com/a/b", "http://localhost/a/b", "https://github.example.com/a/b"} {
 		if _, err := parseSkillSource(bad); err == nil {
 			t.Fatal("accepted", bad)
 		}

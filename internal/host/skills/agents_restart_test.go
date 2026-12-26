@@ -144,3 +144,53 @@ func TestRestartOfAClaudeCodeServer(t *testing.T) {
 		t.Fatal(err, live)
 	}
 }
+
+// Taking a server off the list drops the settings kept for it, and an entry that an agent has in its own file as
+// switched off. While an agent has it on nothing is touched, and doing it twice is no error.
+func TestRemoveForgetsAServerThatIsOffEverywhere(t *testing.T) {
+	home := mcpHome(t, map[string]any{})
+	grok, gemini := filepath.Join(home, ".grok/config.toml"), filepath.Join(home, ".gemini/settings.json")
+	write(t, grok, strings.Replace(grokConfig, "command = \"wake-mcp\" # local\n", "command = \"wake-mcp\"\nenabled = false\n", 1))
+	write(t, gemini, geminiSettings)
+	listed := func(name string) (where []string) { // what the inventory is made of
+		held, stash := fileAgentServers(), loadStash()
+		for _, agent := range []string{"gemini", "grok"} {
+			if held[agent][name] != nil {
+				where = append(where, agent)
+			}
+			if orMap(stash[agent])[name] != nil {
+				where = append(where, agent+" stash")
+			}
+		}
+		return where
+	}
+	remove := func(name string) error {
+		return applyRequest(map[string]any{"agent": "shared", "kind": "mcp_remove", "name": name, "enabled": false}, loadStash())
+	}
+	if err := remove("wake"); err == nil || err.Error() != "Gemini CLI에서 아직 켜져 있어요. 먼저 꺼 주세요" {
+		t.Fatal(err)
+	}
+	if got := mcpRead(t, gemini); got != geminiSettings {
+		t.Fatalf("a server that is on was touched: %q", got)
+	}
+	if err := mcpSwitch("gemini", "wake", false, loadStash()); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(listed("wake"), ", "); got != "gemini stash, grok" {
+		t.Fatal("before the removal", got)
+	}
+	for range 2 {
+		if err := remove("wake"); err != nil {
+			t.Fatal(err)
+		}
+		if got := listed("wake"); len(got) != 0 || strings.Contains(mcpRead(t, grok), "wake") {
+			t.Fatal("still there", got, mcpRead(t, grok))
+		}
+	}
+	if got := strings.Join(listed("github"), ", "); got != "gemini, grok" {
+		t.Fatal("another server went with it", got)
+	}
+	if err := remove("no such name"); err == nil {
+		t.Fatal("a name no agent takes was accepted")
+	}
+}

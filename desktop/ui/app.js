@@ -1,6 +1,7 @@
 import { createSkillPreferenceStore } from "./modules/skillPreferenceStore.mjs";
 import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
+import { skillChanges, versionFiles } from "./modules/skillChanges.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
 import { openCatalogComparison } from "./modules/catalogComparison.mjs";
@@ -1413,8 +1414,8 @@ export function startApp() {
   function openInstall() {
     const groups = [
       ["skills", "스킬", [["GitHub에서 가져오기", "저장소 주소를 넣으면 스킬을 미리 보고 고른 곳에 설치해요.", () => { if (state.view !== "skills") go("skills"); skillViews.openSkillPage({ kind: "install" }); }],
-        ["AI에게 새 스킬 제안 받기", "최근 기억에서 반복한 요청을 찾아 스킬 초안을 홈의 할 일에 올려요.", analyze],
-        ["폴더에 직접 넣기", "SKILL.md가 든 폴더를 스킬 폴더(설정 › 역할별 모델 › 스킬 폴더)에 넣으면 잠시 뒤 목록에 나와요.", null]]],
+        ["AI에게 새 스킬 제안 받기", "최근 기억에서 반복한 요청을 찾아 스킬 초안을 검토에 올려요.", analyze],
+        ["폴더에 직접 넣기", "SKILL.md가 든 폴더를 Arkism이 도는 컴퓨터의 스킬 폴더(예: ~/.claude/skills)에 넣으면 10분 안에 목록에 나와요.", null]]],
       ["mcp", "MCP 서버", [["MCP 서버 추가", "실행할 프로그램이나 https 주소로 추가해요. 자주 쓰는 서버를 골라 채울 수도 있어요.", toolViews.openAddServer]]],
       ["plugin", "플러그인", [["Claude Code에서 설치", "새 플러그인은 Claude Code에서 /plugin 으로 설치해요.", null]]]];
     const first = state.view === "skills" ? "skills" : state.toolTab === "plugin" ? "plugin" : "mcp";
@@ -1845,7 +1846,6 @@ export function startApp() {
   const toolViews = createToolViews({
     get switchButton() { return switchButton; },
     get $() { return $; },
-    get AGENT_SYNC() { return skillViews.AGENT_SYNC; },
     get agentLogo() { return agentLogo; },
     get agentName() { return agentName; },
     get agentsOff() { return pages.prefs.agentsOff; },
@@ -2261,7 +2261,7 @@ export function startApp() {
   const catalog = window.ArkismCatalog({ state, el, button, request: appApi.request, notice, agentLogo, reload: loadAll, pollTools: toolViews.pollTools, shownAgents, findingText: skillViews.findingText });
   const skillExecution = window.ArkismSkillExecution({ state, el, button, tauri });
   const skillTrial = window.ArkismSkillTrial({ state, el, button, request: appApi.request, query: appApi.query });
-  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, findingText: skillViews.findingText });
+  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, versionFiles, changes: skillChanges({ el, raw, findingText: skillViews.findingText }), findingText: skillViews.findingText });
   const relations = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice }, "relations");
   const traits = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord }, "traits");
   const reflections = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });

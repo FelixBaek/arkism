@@ -56,7 +56,7 @@ var (
 	installNow = func() time.Time { return time.Now().UTC() }
 
 	ghSegRx      = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
-	ghOwnerRx    = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,39}$`)
+	ghOwnerRx    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,39}$`) // no dot: git.example.com/a/b names another site, not an account
 	ghRefRx      = regexp.MustCompile(`^[A-Za-z0-9_./-]{1,100}$`)
 	shaRx        = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	skillNameRx  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -88,10 +88,14 @@ func parseSkillSource(raw string) (skillSource, error) {
 	bad := runtimeError{"GitHub 주소를 owner/repo 또는 owner/repo/경로 형태로 넣어 주세요"}
 	s := strings.TrimSpace(raw)
 	var ref string
+	typed := s
 	for _, p := range []string{"https://", "http://"} {
 		s = strings.TrimPrefix(s, p)
 	}
 	url := strings.HasPrefix(s, "github.com/") || strings.HasPrefix(s, "www.github.com/")
+	if !url && s != typed { // an address of another site
+		return skillSource{}, bad
+	}
 	if url {
 		s = s[strings.Index(s, "/")+1:]
 		s = strings.SplitN(strings.SplitN(s, "?", 2)[0], "#", 2)[0]
@@ -152,7 +156,7 @@ func fetchGitHub(url, accept string, maxN int64) ([]byte, error) {
 		return nil, runtimeError{"GitHub에서 찾지 못했어요 (공개 저장소만 설치할 수 있어요)"}
 	}
 	if res.StatusCode != 200 {
-		return nil, runtimeError{fmt.Sprintf("GitHub이 HTTP %d로 답했어요", res.StatusCode)}
+		return nil, runtimeError{fmt.Sprintf("GitHub에서 받지 못했어요 (HTTP %d). 잠시 뒤 다시 해 주세요", res.StatusCode)}
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxN+1))
 	if err != nil {
