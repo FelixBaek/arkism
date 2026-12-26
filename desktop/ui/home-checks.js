@@ -89,7 +89,7 @@ window.ArkismHomeChecks = (ctx) => {
 
   // ---- 지식 (위키 · 자료)
   const SOURCE_LIMIT = 500;
-  let K = { g: -1, pages: undefined, sources: undefined };
+  let K = { g: "", pages: undefined, sources: undefined };
   function knowledgeRow(generation) {
     const g = `${generation}:${state.knowledgeChanged || 0}`; // counted again after a decision in the 지식 screen (knowledge.js)
     if (K.g !== g) {
