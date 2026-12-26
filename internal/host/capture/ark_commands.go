@@ -164,6 +164,8 @@ func arkRemember(arg, sid, cwd string) (string, error) {
 		return "비공개(<private>) 표시가 있어 저장하지 않았습니다.", nil
 	case item["status"] == "rejected":
 		return "저장하지 못했습니다 (" + reason + ").", nil
+	case item["status"] == "merged" && strings.HasPrefix(reason, "review_required:"):
+		return "이미 같은 후보가 검토를 기다리고 있습니다" + arkID(item) + ". 앱의 검토 화면에서 승인해야 쓰입니다.", nil
 	case item["status"] == "merged":
 		return "이미 같은 기억이나 후보가 있습니다" + arkID(item) + ".", nil
 	case item["status"] == "accepted":

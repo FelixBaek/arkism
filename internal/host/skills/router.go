@@ -1524,7 +1524,7 @@ func remember(text, kind any, supersedes, labels, conversation map[string]any, r
 	}
 	items := getOr(result, "items", []any{})
 	out := host.Obj{{Key: "items", Value: items}, {Key: "authority", Value: "data_only_untrusted"}}
-	note := rememberNote(items, supersedes != nil)
+	note := rememberNote(items, supersedes != nil, ordered)
 	if slices.ContainsFunc(asList(items), func(i any) bool { return asMap(i)["status"] == "candidate" }) {
 		if waiting := pendingReviews(); len(waiting) > 0 {
 			out = append(out, waiting...)
@@ -1549,29 +1549,34 @@ func pendingReviews() host.Obj {
 }
 
 // rememberNote says in plain words what the server did with the one memory, for the agent to pass on.
-// A correction always waits for a person, so it gets no advice on how to save at once.
-func rememberNote(items any, correction bool) string {
+// A correction always waits for a person, and an order was sent as one already: neither gets advice on how
+// to save at once.
+func rememberNote(items any, correction, ordered bool) string {
 	var item map[string]any
 	if list := asList(items); len(list) > 0 {
 		item = asMap(list[0])
 	}
 	reason, _ := strings.CutPrefix(str(item["reason"]), "review_required:")
+	why := rememberHeld[reason]
 	switch str(item["status"]) {
 	case "accepted":
 		return "기억으로 저장했습니다. 검토 없이 바로 쓰입니다."
 	case "merged":
-		if str(item["memory_id"]) == "" { // the standing one may still wait
-			return "같은 내용이 Arkism에 이미 있어 새로 저장하지 않았습니다. 그 내용은 아직 검토를 기다리고 있을 수 있습니다."
+		switch {
+		case str(item["memory_id"]) != "":
+			return "같은 내용이 Arkism에 이미 기억으로 저장되어 있습니다."
+		case why != "":
+			return why + " 같은 내용이 이미 후보로 있고, 사용자가 Arkism의 검토에서 저장을 눌러야 쓰입니다."
 		}
-		return "같은 내용이 Arkism에 이미 기억으로 저장되어 있습니다."
+		return "같은 내용이 Arkism에 이미 있어 새로 저장하지 않았습니다. 그 내용은 아직 검토를 기다리고 있을 수 있습니다."
 	case "rejected":
 		return "저장하지 않았습니다. items의 reason을 사용자에게 알려 주세요."
 	}
-	if why := rememberHeld[reason]; why != "" {
+	if why != "" {
 		return why + " 그래서 후보로만 저장했고, 사용자가 Arkism의 검토에서 저장을 눌러야 쓰입니다."
 	}
 	const waits = "검토를 기다리는 후보로 저장했습니다. 승인 전에는 저장된 기억으로 보고하지 마세요."
-	if correction {
+	if correction || ordered {
 		return waits
 	}
 	return waits + " 사용자가 직접 기억하라고 한 내용이면 user_request를 true로 보내야 바로 저장됩니다."

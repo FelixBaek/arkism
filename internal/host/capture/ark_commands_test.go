@@ -116,6 +116,13 @@ func TestArkRememberCreatesCandidateOnly(t *testing.T) {
 	if v, _ := arkHook(t, "ark:remember 배포는 화요일"); !strings.Contains(str(v["reason"]), "저장했습니다 (id: cand_2)") {
 		t.Fatal("instant reply", v)
 	}
+	// Repeating an order that waits says so, instead of looking saved.
+	capPost = func(string, any, time.Duration) (map[string]any, error) {
+		return map[string]any{"items": []any{map[string]any{"status": "merged", "reason": "review_required:credential", "candidate_id": "cand_3"}}}, nil
+	}
+	if v, _ := arkHook(t, "ark:remember 공유기 비밀번호는 푸른하늘"); !strings.Contains(str(v["reason"]), "기다리고 있습니다 (id: cand_3)") {
+		t.Fatal("waiting reply", v)
+	}
 	// The server's secret verdict is shown, not hidden.
 	capPost = func(string, any, time.Duration) (map[string]any, error) {
 		return map[string]any{"items": []any{map[string]any{"status": "rejected", "reason": "secret_detected"}}}, nil

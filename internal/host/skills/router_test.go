@@ -557,12 +557,13 @@ func TestRememberSendsWhatTheUserAskedToKeepAsAnOrder(t *testing.T) {
 		t.Fatal("a correction was sent as an order", err)
 	}
 	for _, c := range []struct{ item, want, not string }{
-		{`{"status":"candidate","reason":"review_required"}`, "user_request", "바로 쓰입니다"},
+		{`{"status":"candidate","reason":"review_required"}`, "기다리는 후보", "user_request"},
 		{`{"status":"candidate","reason":"review_required:credential"}`, "비밀번호나 키", "user_request"},
 		{`{"status":"candidate","reason":"review_required:one_time_permission"}`, "이번 한 번만", "user_request"},
 		{`{"status":"candidate","reason":"review_required:instruction_like"}`, "명령처럼", "user_request"},
 		{`{"status":"merged","reason":"duplicate_memory","memory_id":"m0"}`, "이미 기억으로", "검토"},
 		{`{"status":"merged","reason":"duplicate_claim","candidate_id":"c0"}`, "이미 있어", "이미 기억으로"},
+		{`{"status":"merged","reason":"review_required:credential","candidate_id":"c0"}`, "비밀번호나 키", "이미 기억으로"},
 		{`{"status":"rejected","reason":"secret_detected"}`, "저장하지 않았습니다", "후보"},
 	} {
 		fakeRequest(t, `{"items":[`+c.item+`]}`)
@@ -570,6 +571,10 @@ func TestRememberSendsWhatTheUserAskedToKeepAsAnOrder(t *testing.T) {
 		if !strings.Contains(note, c.want) || strings.Contains(note, c.not) {
 			t.Error(c.item, note)
 		}
+	}
+	fakeRequest(t, `{"items":[{"status":"candidate","reason":"review_required"}]}`)
+	if note := str(field(structured(t, call(t, "remember", `{"text":"회의는 매주 화요일 10시"}`)), "note")); !strings.Contains(note, "user_request") {
+		t.Fatal("the agent is not told how to pass an order on", note)
 	}
 	fakeRequest(t, `{"items":[{"status":"candidate","reason":"review_required"}]}`)
 	if note := str(field(structured(t, call(t, "propose_memory_update", `{"memory_id":"m1","revision":1,"text":"x","kind":"decision"}`)), "note")); strings.Contains(note, "user_request") {
