@@ -362,3 +362,16 @@ func TestPostgresOAuthAppAnswerStaysPrivateInPublicMode(t *testing.T) {
 		t.Fatal("the page did not go on")
 	}
 }
+
+// A client stored before the rule for return addresses cannot open a page with a look-alike host.
+func TestPostgresOAuthStoredClientWithALookAlikeHost(t *testing.T) {
+	c := newOAuthHTTP(t)
+	c.redirect, c.clientID = "https://\u0441laude.ai/cb", "mcp-"+ID()
+	if err := c.p.RegisterOAuthClient(testCtx, OAuthClient{ID: c.clientID, Name: "Claude", RedirectURIs: []string{c.redirect}}, oauthMaxClients); err != nil {
+		t.Fatal(err)
+	}
+	w := c.do(httptest.NewRequest("GET", c.authorizeURL(oauthS256(oauthHTTPVerifier), c.o.Resource, ""), nil))
+	if w.Code != http.StatusBadRequest || w.Header().Get("Location") != "" || len(c.o.waiting.items) != 0 || strings.Contains(w.Body.String(), "laude.ai") {
+		t.Fatalf("look-alike host = %d %s", w.Code, w.Body)
+	}
+}

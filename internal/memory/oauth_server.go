@@ -59,6 +59,7 @@ const (
 var (
 	oauthVerifier  = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 	oauthChallenge = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	oauthHostName  = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
 	oauthClientID  = regexp.MustCompile(`^[A-Za-z0-9_-]{22,64}$`)
 )
 
@@ -173,13 +174,16 @@ func (o *OAuthServer) Metadata() map[string]any {
 }
 
 // oauthRedirectURI accepts an absolute https URI, or http on a loopback host
-// (a local client), without fragment or user info.
+// (a local client), without fragment or user info. The host is what the owner goes by when allowing a
+// connection, so the whole URI is plain ASCII and the host a plain name or an IP address: a letter that
+// only looks like another, or like the slash that ends the host, is refused. An international name is
+// registered in its xn-- form.
 func oauthRedirectURI(raw string) bool {
-	if raw == "" || len(raw) > oauthRedirectMax {
+	if raw == "" || len(raw) > oauthRedirectMax || strings.IndexFunc(raw, func(r rune) bool { return r <= ' ' || r > '~' }) >= 0 {
 		return false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || strings.ContainsAny(raw, " \t\r\n") {
+	if err != nil || u.User != nil || u.Fragment != "" || !oauthHostName.MatchString(u.Hostname()) && net.ParseIP(u.Hostname()) == nil {
 		return false
 	}
 	switch u.Scheme {
@@ -310,7 +314,7 @@ type oauthRegistration struct {
 // what it registered), so it is given no secret and PKCE guards its codes as for any other client.
 func (in *oauthRegistration) validate() (code, problem string) {
 	if len(in.RedirectURIs) == 0 || len(in.RedirectURIs) > 8 || slices.ContainsFunc(in.RedirectURIs, func(u string) bool { return !oauthRedirectURI(u) }) {
-		return "invalid_redirect_uri", "redirect_uris needs 1 to 8 addresses, each https, or http on a loopback host, without a fragment"
+		return "invalid_redirect_uri", "redirect_uris needs 1 to 8 addresses, each https, or http on a loopback host, in plain ASCII (an international host as xn--) and without a fragment"
 	}
 	in.ClientName = strings.TrimSpace(in.ClientName)
 	if in.ClientName == "" {
@@ -437,7 +441,7 @@ func (o *OAuthServer) parseAuthorize(ctx context.Context, q url.Values, store OA
 	if err != nil {
 		return req, client, "", t.UnknownClient
 	}
-	if !slices.Contains(client.RedirectURIs, req.RedirectURI) {
+	if !slices.Contains(client.RedirectURIs, req.RedirectURI) || !oauthRedirectURI(req.RedirectURI) { // the rules may be newer than the client
 		return req, client, "", t.BadRedirect
 	}
 	return req, client, o.checkAuthorize(&req, q), ""
