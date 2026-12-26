@@ -290,7 +290,7 @@ export function createSkillViews(deps) {
     return { id: "drafts", n: list.length, icon: "puzzle-piece", label: "스킬 새 버전", title, sub, action: "검토하기", ...(list.length === 1 && { run: () => open(list[0]) }), preview: list.map((d) => d.name),
       detail: (body) => {
         const head = deps.el("div", "home-sum-head");
-        head.append(deps.raw(deps.el("h2", "", title)), deps.el("p", "meta", sub));
+        head.append(deps.el("h2", "", title), deps.el("p", "meta", sub));
         body.append(head, ...list.map((d) => draftCard(deps.raw(deps.el("strong", "", d.name)), deps.ago(d.created_at), () => open(d))));
       } };
   }
@@ -318,10 +318,10 @@ export function createSkillViews(deps) {
     return null;
   }
 
-  // 분류 chip (전체 · a category) with its count; 도구 › 플러그인·MCP use the same one.
+  // 분류 chip (전체 · a category) with its count; 도구 › 플러그인·MCP use the same one. A label in pieces is translated piece by piece.
   function filterChip(label, count, active, onPick) {
     const c = deps.el("button", `chip${active ? " active" : ""}`); c.type = "button";
-    c.append(label);
+    c.append(...[label].flat());
     if (count !== "") c.append(deps.el("output", "", String(count)));
     c.addEventListener("click", onPick);
     return c;
@@ -447,7 +447,7 @@ export function createSkillViews(deps) {
     const none = counts?.[""] || 0;
     const catChips = cats.length ? [["전체", total, deps.state.skillCat === "all", pickCat("all")], ...cats.map((c) => [c.name, counts ? counts[c.id] || 0 : "", deps.state.skillCat === c.id, pickCat(c.id)]), ...(none ? [["분류 안 됨", none, deps.state.skillCat === "none", pickCat("none")]] : [])] : [];
     // 정렬: the picked one shows its direction; picking it again flips it.
-    const sorts = SKILL_SORTS.map(([k, l]) => [k === deps.state.skillSort ? `${l} ${skillDir() > 0 ? "↑" : "↓"}` : l, "", k === deps.state.skillSort, () => pickSkillSort(k)]);
+    const sorts = SKILL_SORTS.map(([k, l]) => [k === deps.state.skillSort ? [l, skillDir() > 0 ? " ↑" : " ↓"] : l, "", k === deps.state.skillSort, () => pickSkillSort(k)]);
     const bar = deps.el("div", "v4s-bar");
     const trash = deps.state.skillTab === "trash"; // its own list and heading, not a filter of this one
     if (trash) deps.pageBack("스킬", () => deps.go("skills", "all"));

@@ -197,6 +197,10 @@ test("each runner setting that was not applied is translated", () => {
   assert.equal(translate("외부 실행기 r · 실패 · 못 쓴 것: 고른 모델 / 도구 제한 · 비용 모름"), "Agent runner r · Failed · Not applied: chosen model / tool restriction · cost unknown");
 });
 
+test("the facts about a file of two skill versions are translated", () => {
+  assert.equal(translate("선택판 · 지문만 제공 (바이너리) · 114바이트 · SHA-256 abc"), "Selected version · Fingerprint only (Binary file) · 114 bytes · SHA-256 abc");
+});
+
 test("a reworded Korean sentence leaves its old entry stale (8c845bab, e6adecdf)", () => {
   const os = require("os");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "i18n-stale-"));

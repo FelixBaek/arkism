@@ -354,9 +354,10 @@ export function skillSelectionView(deps,skillID,preferred,back) {
           paths.forEach(path=>{const op=el("option","",path+" · "+change(path));op.value=path;file.append(op);});
           file.value=paths.find(path=>change(path)!=="같음") || paths[0];
           fileLabel.append(file);result.append(fileLabel,info);
+          const given=f=>[f.omitted?`지문만 제공 (${omissionReason[f.omitted]})`:"본문 포함",`${f.size}바이트`,`SHA-256 ${f.sha256}`].join(" · ");
           const detail=()=>{info.replaceChildren();for(const [name,v] of [["선택판",a],["최신 승인판",b]]){
             const f=v.files?.get(file.value);
-            info.append(el("p","meta",name+" · "+(f ? [f.omitted?`지문만 제공 (${omissionReason[f.omitted]})`:"본문 포함",`${f.size}바이트`,"SHA-256 "+f.sha256].join(" · ") : v.files?"목록에 없음":"명세 미기재")));
+            info.append(el("p","meta",name+" · "+(f ? given(f) : v.files?"목록에 없음":"명세 미기재")));
           }
             const selected = a.files?.get(file.value);
             if (a.bundleVerified && ["binary","too_large","limit"].includes(selected?.omitted)) {
