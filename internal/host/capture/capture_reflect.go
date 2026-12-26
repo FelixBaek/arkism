@@ -1136,11 +1136,10 @@ func metricRows() ([]map[string]any, error) {
 	for {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 {
-			row, lerr := loadObj(line)
-			if lerr != nil {
-				return nil, lerr
+			// A power cut can leave a line half written or full of zero bytes: the other lines still count.
+			if row, lerr := loadObj(line); lerr == nil {
+				rows = append(rows, row)
 			}
-			rows = append(rows, row)
 		}
 		if err == io.EOF {
 			return rows, nil

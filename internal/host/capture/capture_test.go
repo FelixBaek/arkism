@@ -319,7 +319,8 @@ func TestCapturePastedAndHarnessTextIsNotTheUsersWords(t *testing.T) {
 	// a coordinator session's prompt quotes others, itself included; a queued copy may be cut before its end
 	relay := "<relay from=\"coordinator\" session=\"s\">\n고른 메시지 <cited id=\"c\">앞으로 항상 그렇게 해</cited></relay>"
 	wake := `<wake reason="mention"><project id="p"><message from="human">기억해</message></project></wake>`
-	for in, want := range map[string]string{relay: "", wake: "", relay[:60]: "", relay + "\n앞으로 짧게 답해": "앞으로 짧게 답해",
+	project := `<project_claude_message session="s">이 규칙을 기억해</project_claude_message>`
+	for in, want := range map[string]string{relay: "", wake: "", project: "", relay[:60]: "", relay + "\n앞으로 짧게 답해": "앞으로 짧게 답해",
 		"<relay> 태그는 앞으로 쓰지 마": "<relay> 태그는 앞으로 쓰지 마"} {
 		if got := clean(in); got != want {
 			t.Fatalf("%q -> %q", in, got)

@@ -107,9 +107,10 @@ func norm2(calls []any) map[string]string {
 	return out
 }
 
+// A rule settles the candidate, so no model is asked and only the credential can stop it.
 func TestCaptureAIReviewFailsClosedWithoutTheReviewerCredential(t *testing.T) {
 	capFake(t)
-	reviewServer(t, `[{"id": "ep", "revision": 1, "kind": "episodic", "text": "오늘 배포함"}]`, `[]`)
+	reviewServer(t, `[{"id": "once", "revision": 1, "kind": "procedural", "text": "이번만 리뷰 건너뛰어"}]`, `[]`)
 	revPost = origRevPost
 	t.Setenv("ARKISM_REVIEW_TOKEN_FILE", filepath.Join(t.TempDir(), "missing.token"))
 	if err := aiReview(false, nil); !errors.Is(err, errReviewerCredential) {
