@@ -4,14 +4,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
 
-// OpenCode, Cursor and Hermes Agent get the Arkism MCP server (as "arkism") where they are installed. Neither
-// has command hooks the capture hook can answer: OpenCode's hooks are JavaScript plugins, and
-// Cursor's own hooks (~/.cursor/hooks.json) use other event names and outputs. Cursor already runs
+// OpenCode, Cursor and Hermes Agent get the Arkism MCP server (as "arkism") where they are installed. Hermes gets
+// its shell hooks as well. The other two have no command hooks the capture hook can answer: OpenCode's are
+// JavaScript plugins, and Cursor's own hooks (~/.cursor/hooks.json) use other event names and outputs. Cursor already runs
 // the Claude Code hooks in ~/.claude/settings.json by default ("Third-party hooks").
 
 // instOpenCodeDir is OpenCode's global config folder: $XDG_CONFIG_HOME/opencode or ~/.config/opencode
@@ -136,7 +137,7 @@ func instHermesConfig(userRoot string) string {
 	return filepath.Join(host.HermesHome(userRoot), "config.yaml")
 }
 
-// instHermes sets the Arkism entry in Hermes Agent's config.yaml. A layout the YAML editor cannot
+// instHermes sets the Arkism server and hooks in Hermes Agent's config.yaml. A layout the YAML editor cannot
 // keep intact is refused.
 func instHermes(s *instSaver, userRoot, client string) (err error) {
 	path := instHermesConfig(userRoot)
@@ -156,6 +157,7 @@ func instHermes(s *instSaver, userRoot, client string) (err error) {
 	if has && !declared && !instClientIn(prior) && !instRetired(host.Obj{{Key: "command", Value: prior}, {Key: "args", Value: existing.Def["args"]}}) {
 		return errors.New("it has its own MCP server named arkism")
 	}
+	installed := client
 	// A working, explicitly selected Arkism executable can serve Hermes independently.
 	// Keep it only for its declared transport. A transport change needs the new installer's client.
 	if declared && filepath.IsAbs(prior) && strings.EqualFold(filepath.Base(prior), instClient) {
@@ -175,14 +177,53 @@ func instHermes(s *instSaver, userRoot, client string) (err error) {
 	if text, err = host.YAMLMCPAdd(text, "arkism", entry); err != nil {
 		return err
 	}
+	if text, err = instHermesHooks(text, installed); err != nil {
+		return err
+	}
 	return s.editedText(path, text)
 }
 
-// instHermesRemove drops the Arkism entry from config.yaml when it starts the installed client.
+// instHermesHooks sets Arkism's two shell hooks. Hermes asks the person to allow each one and remembers the exact
+// command, so one that still starts a program that is there stays as it is; the allowing itself is never done here.
+func instHermesHooks(text, client string) (string, error) {
+	commands, err := host.YAMLHookCommands(text)
+	if err != nil {
+		return "", err
+	}
+	want := host.HermesHookCommand(client)
+	for _, event := range host.HermesHookEvents {
+		if slices.ContainsFunc(commands[event], func(c string) bool {
+			return instHermesHook(c) && (c == want || isFile(host.HermesHookClient(c)))
+		}) {
+			continue
+		}
+		if text, err = host.YAMLHookRemove(text, event, instHermesHook); err != nil {
+			return "", err
+		}
+		if text, err = host.YAMLHookAdd(text, event, want, instHermesHookSeconds); err != nil {
+			return "", err
+		}
+	}
+	return text, nil
+}
+
+const instHermesHookSeconds = 30 // Hermes stops a hook there in any case
+
+// instHermesHook reports a hook that starts an Arkism program, wherever it lies.
+func instHermesHook(command string) bool {
+	return strings.TrimSuffix(strings.ToLower(filepath.Base(host.HermesHookClient(command))), ".exe") == "arkism"
+}
+
+// instHermesRemove drops Arkism's hooks from config.yaml, and its server entry when that starts the installed client.
 func instHermesRemove(text string) (string, error) {
+	for _, event := range host.HermesHookEvents {
+		if out, err := host.YAMLHookRemove(text, event, instHermesHook); err == nil { // a layout the installer refused holds no hook of ours
+			text = out
+		}
+	}
 	servers, err := host.YAMLMCPServers(text)
 	if err != nil {
-		return text, nil // a layout the installer refused holds no entry of ours
+		return text, nil // nor a server
 	}
 	if s, ok := servers["arkism"]; !ok || !instClientIn(str(s.Def["command"])) {
 		return text, nil

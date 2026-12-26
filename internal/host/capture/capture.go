@@ -1310,6 +1310,9 @@ func hookFailed(name any, err error) {
 	}
 }
 
+// hookCaptureOnly marks a prompt whose answer nobody reads: it is kept, and nothing is recalled for it.
+const hookCaptureOnly = "arkism_capture_only"
+
 // hookInject answers SessionStart and UserPromptSubmit with recall, work and crew context.
 func hookInject(data map[string]any, name any, stdout io.Writer, accepted *bool) error {
 	return hookInjectWithReceiptChain(data, name, stdout, accepted, nil)
@@ -1327,6 +1330,9 @@ func hookInjectWithReceiptView(data map[string]any, name any, stdout io.Writer, 
 		if skipped {
 			return nil // expired/internal deliveries must not recall or renew memories
 		}
+	}
+	if data[hookCaptureOnly] == true {
+		return nil
 	}
 	sid := str(or(data["session_id"], ""))
 	host.Client, host.Session = capOrigin, sid // the recalls below carry them to the server's receipts

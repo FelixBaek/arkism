@@ -2,8 +2,10 @@ package capture
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -155,6 +157,80 @@ func testInstHermesRoundTrip(t *testing.T, marker, newline string) {
 	if raw, _ := os.ReadFile(cfg); string(raw) != flow {
 		t.Fatal(string(raw))
 	}
+}
+
+// Hermes gets one hook for each of its two events, asks the person itself and gets its own settings back.
+func TestInstHermesHooks(t *testing.T) {
+	root := instInstallFixture(t)
+	hh := host.HermesHome(root)
+	os.MkdirAll(hh, 0o755)
+	cfg, allowed := filepath.Join(hh, "config.yaml"), filepath.Join(hh, "shell-hooks-allowlist.json")
+	before := "model: x\nhooks:\n  pre_llm_call:\n    - command: ~/mine.sh  # keep\n  output_spill:\n    max: 3\nhooks_auto_accept: false\nmcp_servers: {}\n"
+	os.WriteFile(cfg, []byte(before), 0o644)
+	want := host.HermesHookCommand(filepath.Join(root, ".config", "arkism", instClient))
+	check := func(first string) string {
+		t.Helper()
+		instRun(t, root)
+		text := lfText(t, cfg)
+		commands, err := host.YAMLHookCommands(text)
+		if err != nil || !eq(anyStrings(commands["pre_llm_call"]), []any{"~/mine.sh", first}) || !eq(anyStrings(commands["post_llm_call"]), []any{want}) {
+			t.Fatalf("%v %v\n%s", err, commands, text)
+		}
+		return text
+	}
+	once := check(want)
+	if check(want) != once || !strings.Contains(once, "hooks_auto_accept: false\n") || !strings.Contains(once, "timeout: 30\n") || exists(allowed) {
+		t.Fatalf("not stable, or allowed in the person's name:\n%s", once)
+	}
+	if got := host.HermesHooksWaiting(hh); len(got) != 2 {
+		t.Fatal("nobody allowed them yet", got)
+	}
+	// Hermes noted one answer; then the person let it ask no more.
+	raw, _ := json.Marshal(map[string]any{"approvals": []any{map[string]any{"event": "pre_llm_call", "command": want}, map[string]any{"event": "post_llm_call", "command": "other"}}})
+	os.WriteFile(allowed, raw, 0o600)
+	if got := host.HermesHooksWaiting(hh); len(got) != 1 || got[0] != "post_llm_call" {
+		t.Fatal(got)
+	}
+	os.WriteFile(cfg, []byte(strings.Replace(once, "hooks_auto_accept: false", "hooks_auto_accept: true", 1)), 0o644)
+	if got := host.HermesHooksWaiting(hh); len(got) != 0 {
+		t.Fatal(got)
+	}
+
+	// A hook that starts a program that is still there keeps its line, and so the person's answer to it.
+	other := filepath.Join(root, "other", instClient)
+	os.MkdirAll(filepath.Dir(other), 0o755)
+	os.WriteFile(other, []byte("fixture"), 0o700)
+	os.WriteFile(cfg, []byte(strings.Replace(once, strconv.Quote(want), strconv.Quote(host.HermesHookCommand(other)), 1)), 0o644)
+	check(host.HermesHookCommand(other))
+	os.Remove(other)
+	if check(want) != once {
+		t.Fatal(lfText(t, cfg))
+	}
+
+	if _, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
+		t.Fatal(err)
+	}
+	if got := lfText(t, cfg); got != before {
+		t.Fatalf("not restored:\n%s", got)
+	}
+	if after, _ := os.ReadFile(allowed); !bytes.Equal(after, raw) {
+		t.Fatal("the person's answers are Hermes's to keep")
+	}
+
+	// Hooks written in a way that cannot be edited: the file stays as it is and is named.
+	flow := "hooks: {pre_llm_call: [{command: x}]}\n"
+	os.WriteFile(cfg, []byte(flow), 0o644)
+	summary, _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+	if skipped, _ := summary.Get("skipped"); err != nil || !eq(skipped, []any{cfg}) || lfText(t, cfg) != flow {
+		t.Fatal(err, skipped, lfText(t, cfg))
+	}
+}
+
+func anyStrings(list []string) (out []any) {
+	for _, s := range list {
+		out = append(out, s)
+	}
+	return out
 }
 
 // A config with comments (OpenCode reads JSONC) is skipped, untouched, without failing the install.

@@ -6470,7 +6470,13 @@
  "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요.": "L'application renouvelle cette liste chaque minute. Lancez une vérification dans Réglages › Plus › À propos › Dépannage.",
  "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요.": "Aucune analyse n'a été lancée ces 2 dernières heures. Arkism n'analyse que lorsque l'application est ouverte. Lancez une vérification dans Réglages › Plus › À propos › Dépannage.",
  "분석하지 못했어요. 계속되면 설정 › 더 보기 › 정보 › 문제 해결에서 점검해 주세요": "L'analyse a échoué. Si cela continue, lancez la vérification dans Réglages › Plus › À propos › Dépannage",
- "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 더 보기 › 역할별 모델에서 다른 회사 모델을 고르세요": "Le travail de mémoire continue avec le modèle utilisé auparavant. Choisissez un modèle d'une autre entreprise dans Réglages › Plus › Modèles par rôle"
+ "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 더 보기 › 역할별 모델에서 다른 회사 모델을 고르세요": "Le travail de mémoire continue avec le modèle utilisé auparavant. Choisissez un modèle d'une autre entreprise dans Réglages › Plus › Modèles par rôle",
+ "마지막 통신": "Dernier contact",
+ "훅 허용": "Autorisation des hooks",
+ "Hermes에서 허용해야 해요": "Votre autorisation est requise dans Hermes",
+ "지금은 Hermes에서 나눈 대화가 남지 않아요. 이 PC의 터미널에서 hermes chat을 실행하고, 훅을 허용할지 물을 때마다 y로 답한 뒤 새 대화를 여세요.": "Les conversations dans Hermes ne sont pas encore conservées. Lancez hermes chat dans un terminal sur ce PC, répondez y chaque fois qu’il demande d’autoriser un hook, puis ouvrez une nouvelle conversation.",
+ "PC의 Arkism 앱에서 이 화면을 열면 Hermes에서 무엇을 눌러야 하는지 알려 줘요.": "Ouvrez cet écran dans l’application Arkism sur votre PC pour voir quoi faire dans Hermes.",
+ "허용 필요": "Autorisation requise"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

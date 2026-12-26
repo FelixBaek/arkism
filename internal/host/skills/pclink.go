@@ -176,6 +176,9 @@ func pcReport(now float64) []any {
 	out := []any{}
 	for _, origin := range pcOrigins {
 		folder := filepath.Join(pcState, "arkism-capture-pc-"+origin)
+		if os.Getenv("ARKISM_PC_LOCAL") == "1" { // the PC's own Arkism: the hooks write here themselves
+			folder = filepath.Join(host.Home, ".config", "arkism", "local-capture-"+origin)
+		}
 		last, ok, bad := pcMetrics(folder)
 		mark := host.ReadJSONFile(filepath.Join(pcLinkDir, origin+".json"), 1<<20)
 		markOK, _ := parseISO(mark["last_ok"])

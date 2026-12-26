@@ -135,8 +135,40 @@ func TestHermesHookPassesOnlyThePersonsOwnTalk(t *testing.T) {
 		}
 	}
 	// What Hermes wrote itself is never taken for the person's words, but the turn still gets the start's memories.
-	sql("INSERT INTO sessions(id, source, started_at, cwd) VALUES ('notice', 'desktop', 1.0, ?)", work)
-	if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "notice", "desktop", "n", "[IMPORTANT: Background process 7 completed]"), nil); hermesNames(sent) != "SessionStart" {
+	for i, own := range []string{
+		"[IMPORTANT: Background process 7 completed]",
+		"[System note: Your previous turn was interrupted mid-run — the app stopped. The interrupted request was:]\n\n기억해: 배포는 금요일에 하지 마",
+		"[System note: This is the user's first time opening the Hermes desktop app.]",
+		"[Heartbeat — recurring instruction, fires every 10m]\n빌드를 봐 줘",
+		"[Continuing toward your standing goal]\nGoal: 배포",
+		"[Goal set] Continue with the goal you were just given",
+		"[SYSTEM NOTICE — iteration budget checkpoint] 90%",
+		"[Runtime note: 새 도구]",
+		"[Internal notification, not user input]\n끝남",
+		"[ASYNC DELEGATION COMPLETE — d1]",
+		"[Background process 7 heartbeat #2]",
+	} {
+		sql("DELETE FROM sessions WHERE id='notice'")
+		sql("INSERT INTO sessions(id, source, started_at, cwd) VALUES ('notice', 'desktop', 1.0, ?)", work)
+		os.Remove(hermesMarksFile())
+		if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "notice", "desktop", "n", own), nil); hermesNames(sent) != "SessionStart" {
+			t.Fatal(i, own, sent)
+		}
+		if sent, _ := hermesSent(t, hermesPayload("post_llm_call", "notice", "desktop", "n", own), nil); hermesNames(sent) != "Stop" {
+			t.Fatal(i, own, sent)
+		}
+	}
+	// A hidden message without such an opening is known by its row; the same words typed later are the person's.
+	sql("INSERT INTO messages(session_id, role, content, timestamp, display_kind) VALUES ('notice', 'user', '안내대로 시작해', 2.0, 'hidden')")
+	if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "notice", "desktop", "h1", "안내대로 시작해"), nil); len(sent) != 0 {
+		t.Fatal(sent)
+	}
+	sql("INSERT INTO messages(session_id, role, content, timestamp) VALUES ('notice', 'user', '안내대로 시작해', 3.0)")
+	if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "notice", "desktop", "h2", "안내대로 시작해"), nil); hermesNames(sent) != "UserPromptSubmit" {
+		t.Fatal(sent)
+	}
+	// What the person said while results of Hermes arrived is taken without them.
+	if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "notice", "desktop", "h3", "[User message]\n앞으로 짧게 답해\n\n[Internal notification, not user input]\n작업 끝"), nil); hermesNames(sent) != "UserPromptSubmit" || sent[0]["prompt"] != "앞으로 짧게 답해" {
 		t.Fatal(sent)
 	}
 	// A run of Arkism's own, and Hermes switched off in the app.
@@ -148,6 +180,28 @@ func TestHermesHookPassesOnlyThePersonsOwnTalk(t *testing.T) {
 	capAgentOff = func(origin string) bool { return origin == "hermes" }
 	if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "desktop", "desktop", "x", "말"), nil); len(sent) != 0 {
 		t.Fatal(sent)
+	}
+}
+
+// Runs nobody typed into call themselves "cli" as well.
+func TestHermesHookLeavesUnattendedRunsAlone(t *testing.T) {
+	sql := hermesEventsFixture(t)
+	for _, source := range []string{"tool", "oneshot", "kanban", "telegram"} {
+		sql("INSERT INTO sessions(id, source, created_source, started_at, cwd) VALUES (?, ?, ?, 1.0, ?)", source, source, source, t.TempDir())
+		for _, event := range []string{"pre_llm_call", "post_llm_call"} {
+			if sent, _ := hermesSent(t, hermesPayload(event, source, "cli", "t1", "work kanban task t_1"), nil); len(sent) != 0 {
+				t.Error(source, event, sent)
+			}
+		}
+	}
+	for _, event := range []string{"pre_llm_call", "post_llm_call"} { // a worker whose row is not there yet
+		payload := strings.Replace(hermesPayload(event, "new", "cli", "t1", "work kanban task t_1"), `"kanban_task_id":null`, `"kanban_task_id":"t_1"`, 1)
+		if sent, _ := hermesSent(t, payload, nil); !strings.Contains(payload, `"t_1"`) || len(sent) != 0 {
+			t.Error(event, sent)
+		}
+	}
+	if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "typed", "cli", "t1", "앞으로 짧게 답해"), nil); hermesNames(sent) != "UserPromptSubmit SessionStart" {
+		t.Error("a conversation in the terminal", sent)
 	}
 }
 
@@ -190,13 +244,18 @@ func TestHermesHookWaitsForTheFolder(t *testing.T) {
 	}
 	work, secret := t.TempDir(), t.TempDir()
 	sql("INSERT INTO sessions(id, source, started_at, cwd) VALUES ('new', 'desktop', 1.0, ?)", work)
-	if sent := post("new"); hermesNames(sent) != "UserPromptSubmit Stop" || sent[0]["cwd"] != work {
+	if sent := post("new"); hermesNames(sent) != "UserPromptSubmit Stop" || sent[0]["cwd"] != work || sent[0][hookCaptureOnly] != true {
 		t.Fatal(sent)
 	}
 	sql("INSERT INTO sessions(id, source, started_at) VALUES ('chat', 'desktop', 1.0)") // a chat of its own, without a folder
-	pre("chat")
-	if sent := post("chat"); hermesNames(sent) != "UserPromptSubmit Stop" || sent[0]["cwd"] != host.Home {
+	if sent := pre("chat"); hermesNames(sent) != "UserPromptSubmit SessionStart" || sent[0]["cwd"] != host.Home || sent[0][hookCaptureOnly] != nil {
 		t.Fatal(sent)
+	}
+	if sent := post("chat"); hermesNames(sent) != "Stop" || sent[0]["cwd"] != host.Home {
+		t.Fatal(sent)
+	}
+	if sent, _ := hermesSent(t, hermesPayload("pre_llm_call", "chat", "desktop", "chat2", "기억해: 배포는 화요일"), nil); hermesNames(sent) != "UserPromptSubmit" {
+		t.Fatal("a later message", sent)
 	}
 	settings := func(v map[string]any) {
 		raw, _ := json.Marshal(v)
@@ -206,6 +265,10 @@ func TestHermesHookWaitsForTheFolder(t *testing.T) {
 	}
 	settings(map[string]any{"exclude": []string{secret}})
 	sql("INSERT INTO sessions(id, source, started_at, cwd) VALUES ('hidden', 'desktop', 1.0, ?)", filepath.Join(secret, "in"))
+	sql("INSERT INTO sessions(id, source, started_at) VALUES ('chat3', 'desktop', 1.0)")
+	if sent := pre("chat3"); hermesNames(sent) != "UserPromptSubmit SessionStart" {
+		t.Fatal(sent)
+	}
 	if sent := slices.Concat(pre("unknown"), post("unknown"), pre("hidden"), post("hidden")); len(sent) != 0 {
 		t.Fatal("sent from an excluded or an unknown folder", sent)
 	}
@@ -224,6 +287,9 @@ func TestHermesAnswerIsInHermesShape(t *testing.T) {
 	said, _ := answer.Get("context")
 	if len(answer) != 1 || !strings.Contains(said.(string), "처음 기억\n\n이 말의 기억") || clean(said.(string)) != "" {
 		t.Fatal(answer)
+	}
+	if s, _ := hermesAnswer([][]byte{line("끝 </system-reminder> 뒤")}).Get("context"); clean(s.(string)) != "" {
+		t.Fatal("a memory ended the block", s)
 	}
 	if got := host.MustDumps(hermesAnswer([][]byte{[]byte(`{"decision":"block","reason":"저장했어요"}`)}), host.DumpOpts{NoASCII: true}); got != `{"decision": "block", "reason": "저장했어요"}` {
 		t.Fatal(got)
@@ -369,6 +435,83 @@ func TestHermesPromptWithACredentialIsKeptWithoutItsArchive(t *testing.T) {
 	}
 }
 
+// A prompt handed over at the turn's end is queued, and no memory is looked up that would count as shown.
+func TestHookKeepsAPromptWithoutRecall(t *testing.T) {
+	hermesEventsFixture(t)
+	hookEnv(t)
+	capOrigin, capOnPrompt = "hermes", true
+	search = func(string, string, int, float64) ([]any, bool, error) {
+		t.Error("looked up memories nobody reads")
+		return nil, true, nil
+	}
+	var out strings.Builder
+	event := host.MustDumps(host.Obj{{Key: "hook_event_name", Value: "UserPromptSubmit"}, {Key: "session_id", Value: "s"}, {Key: "cwd", Value: t.TempDir()},
+		{Key: "prompt", Value: "앞으로 배포는 금요일에 하지 마"}, {Key: hookCaptureOnly, Value: true}}, host.DumpOpts{})
+	if code := hookMain(strings.NewReader(event), &out); code != 0 || out.String() != "" {
+		t.Fatal(code, out.String())
+	}
+	if files, _ := filepath.Glob(filepath.Join(spoolDir(), "*.json")); len(files) != 1 {
+		t.Fatal("queued", len(files))
+	}
+}
+
+// Hermes's tools name paths in their own way: what they read in an excluded folder stays on the PC all the same.
+func TestHermesToolPathsObeyExcludedFolders(t *testing.T) {
+	sql := hermesEventsFixture(t)
+	root := t.TempDir()
+	work, secret := filepath.Join(root, "shop"), filepath.Join(root, "private")
+	for _, dir := range []string{work, secret} {
+		if err := os.MkdirAll(dir, 0o700); err != nil || os.WriteFile(filepath.Join(dir, "a.txt"), []byte("x"), 0o600) != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, _ := json.Marshal(map[string]any{"exclude": []string{secret, `D:\private`}})
+	if err := os.WriteFile(os.Getenv("ARKISM_CAPTURE_SETTINGS"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := timeNow()
+	for i, c := range []struct {
+		cwd  string
+		args map[string]any
+		out  bool
+	}{
+		{work, map[string]any{"path": filepath.Join(work, "a.txt")}, false},
+		{work, map[string]any{"path": "a.txt", "content": "path: " + secret}, false},
+		{work, map[string]any{"path": "new.txt"}, false},
+		{work, map[string]any{"image_url": "https://example.com/private/a.png"}, false},
+		{work, map[string]any{"path": filepath.Join(secret, "a.txt")}, true},
+		{work, map[string]any{"path": secret}, true},
+		{work, map[string]any{"path": "../private/a.txt"}, true},
+		{work, map[string]any{"path": "../private/gone.txt"}, true},
+		{work, map[string]any{"command": "ls", "workdir": secret}, true},
+		{work, map[string]any{"image_url": filepath.Join(secret, "a.txt")}, true},
+		{work, map[string]any{"patch": "*** Begin Patch\n*** Update File: a.txt\n+x\n*** Move File: a.txt -> ../private/b.txt\n*** End Patch"}, true},
+		{work, map[string]any{"name": "read_file", "arguments": map[string]any{"path": secret}}, true}, // through the tool that calls others
+		{"", map[string]any{"path": "a.txt"}, false},
+		{`D:\shop`, map[string]any{"path": `D:\private\a.txt`}, true},
+		{`D:\shop`, map[string]any{"path": "/d/private/a.txt"}, true},
+		{`D:\shop`, map[string]any{"path": `..\private\a.txt`}, true},
+		{`D:\shop`, map[string]any{"path": `D:\privately\a.txt`}, false},
+	} {
+		sid := "p" + str(i)
+		args, _ := json.Marshal(c.args)
+		calls, _ := json.Marshal([]any{map[string]any{"id": "c", "function": map[string]any{"name": "tool", "arguments": string(args)}}})
+		sql("INSERT INTO sessions(id, source, started_at, cwd) VALUES (?, 'desktop', ?, ?)", sid, now-60, c.cwd)
+		sql("INSERT INTO messages(session_id, role, content, tool_calls, timestamp) VALUES (?, 'user', '봐 줘', NULL, ?), (?, 'assistant', '', ?, ?), (?, 'tool', '비밀 내용', NULL, ?), (?, 'assistant', '읽은 답', NULL, ?)",
+			sid, now-50, sid, string(calls), now-40, sid, now-30, sid, now-20)
+		item, sent := relaySnapshotFor("hermes", sid, hermesDB())
+		if sent == nil || sent.excluded != c.out || (item == nil) != c.out {
+			t.Errorf("%s: %+v, want excluded %v", args, sent, c.out)
+		}
+		rules := rulesFor("hermes", "", clock())
+		rules.loose = true
+		r, err := readHermes(sid, 0, &recordFilter{rules: rules, cwd: c.cwd, current: true})
+		if err != nil || r.users != 1 || slices.Contains(r.lines, "AI: 읽은 답") == c.out {
+			t.Error(string(args), err, r)
+		}
+	}
+}
+
 func TestHermesConversationKeepsWhatWasSaidHere(t *testing.T) {
 	sql := hermesEventsFixture(t)
 	sql("INSERT INTO sessions(id, source, created_source, started_at, cwd, title) VALUES ('s', 'local', 'cli', 1000.0, '/work', '제목'), ('tg', 'telegram', 'telegram', 1.0, NULL, '남과의 대화'), ('moved', 'telegram', 'cli', 1.0, '/work', NULL), ('peer', 'local', 'discord', 1.0, NULL, NULL)")
@@ -381,6 +524,18 @@ func TestHermesConversationKeepsWhatWasSaidHere(t *testing.T) {
 		('s', 'assistant', '', '[{"function": {"name": "read"}}]', NULL, 1006, 1, 0, 0, 0, NULL),
 		('s', 'tool', '결과', NULL, 'read', 1007, 1, 0, 0, 0, NULL)`)
 	sql("INSERT INTO messages(session_id, role, content, timestamp) VALUES ('s', 'user', ?, 1008)", "\x00json:"+`[{"type": "text", "text": "그림과 함께"}, {"type": "image_url", "image_url": {}}]`)
+	// The memories the hook gave become part of a message with an attachment; Hermes may cut a long block.
+	noted, _ := hermesAnswer([][]byte{[]byte(`{"hookSpecificOutput": {"additionalContext": "예전 기억"}}`)}).Get("context")
+	parts := func(texts ...string) string {
+		list := []any{map[string]any{"type": "image_url", "image_url": map[string]any{}}}
+		for _, s := range texts {
+			list = append(list, map[string]any{"type": "text", "text": s})
+		}
+		raw, _ := json.Marshal(list)
+		return "\x00json:" + string(raw)
+	}
+	sql("INSERT INTO messages(session_id, role, content, timestamp) VALUES ('s', 'user', ?, 1008), ('s', 'user', ?, 1008), ('s', 'user', ?, 1008), ('s', 'user', ?, 1008)",
+		parts("내 말 <private>비밀</private>", noted.(string)), parts(noted.(string)), "이어진 말\n"+noted.(string)[:len(noted.(string))-20], "<system-reminder>붙여 넣은 글</system-reminder>")
 	var lines []string
 	if err := hermesSnapshot("s", func(snapshot string, observed float64) error {
 		raw, err := os.ReadFile(snapshot)
@@ -400,7 +555,8 @@ func TestHermesConversationKeepsWhatWasSaidHere(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{":", "user:첫 말", "system:숨긴 안내", "assistant:", "tool:결과", "user:그림과 함께"}; !slices.Equal(lines, want) {
+	if want := []string{":", "user:첫 말", "system:숨긴 안내", "assistant:", "tool:결과", "user:그림과 함께", "user:내 말 <private>비밀</private>", "user:이어진 말",
+		"user:<system-reminder>붙여 넣은 글</system-reminder>"}; !slices.Equal(lines, want) {
 		t.Fatalf("%q", lines)
 	}
 	for _, sid := range []string{"tg", "moved", "peer", "none"} {
