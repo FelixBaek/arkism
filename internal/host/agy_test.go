@@ -252,3 +252,26 @@ func TestAgyRefusedHere(t *testing.T) {
 		t.Fatal("a run got through")
 	}
 }
+
+// Both programs live in ~/.gemini: each counts as here by its own files only.
+func TestWhoseGeminiFolderItIs(t *testing.T) {
+	for _, c := range []struct {
+		files       string
+		gemini, agy bool
+	}{
+		{"", false, false},
+		{"GEMINI.md", true, false}, // as before: nobody else is known to use the folder
+		{"settings.json tmp/x", true, false},
+		{"antigravity-cli/installation_id config/mcp_config.json GEMINI.md skills/a/SKILL.md", false, true},
+		{"antigravity/x .DS_Store", false, true},
+		{"antigravity-cli/x oauth_creds.json", true, true},
+	} {
+		home := t.TempDir()
+		for _, f := range strings.Fields(c.files) {
+			put(t, filepath.Join(home, ".gemini", f), "x", 0o600)
+		}
+		if gemini, agy := GeminiCLIHere(home), AntigravityHere(home); gemini != c.gemini || agy != c.agy {
+			t.Errorf("%q: Gemini CLI %v, Antigravity %v", c.files, gemini, agy)
+		}
+	}
+}

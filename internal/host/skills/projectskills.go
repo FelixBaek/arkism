@@ -86,6 +86,9 @@ func resolveAll(ids []string) (map[string]any, error) {
 func heldInFolder(item map[string]any, target string) bool {
 	known := false
 	for _, a := range knownAgents {
+		if a.id == "antigravity" && !a.here() {
+			continue // a skill turned on for the shared folder's other agents stays where Antigravity is not installed
+		}
 		if slices.ContainsFunc(a.skills, func(dir string) bool { return resolve(expand(dir)) == resolve(target) }) {
 			if known = true; host.SkillHeld(item, a.id) {
 				return true

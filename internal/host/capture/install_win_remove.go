@@ -208,6 +208,12 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, notes []s
 		func() error {
 			return editJSON(filepath.Join(userRoot, instGemini, "settings.json"), dropServer("mcpServers", "skill-router"))
 		},
+		func() error {
+			return editJSON(instAgyFile(userRoot, "hooks.json"), func(data host.Obj) host.Obj { return instAgyHooks(data, nil) })
+		},
+		func() error {
+			return editJSON(instAgyFile(userRoot, "mcp_config.json"), dropServer("mcpServers", "skill-router"))
+		},
 		func() error { return editText(filepath.Join(userRoot, ".grok", "config.toml"), instCodexRemove) },
 		func() error {
 			return editJSON(filepath.Join(userRoot, ".zcode", "cli", "config.json"), func(data host.Obj) host.Obj {
@@ -268,6 +274,7 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, notes []s
 		})
 	}
 	steps = append(steps, func() error { return s.remove(filepath.Join(folder, "hook-codex.cmd")) },
+		func() error { return s.remove(filepath.Join(folder, instAgyWrapper)) },
 		func() error {
 			if err := os.Remove(instRecord(userRoot)); !os.IsNotExist(err) {
 				return err

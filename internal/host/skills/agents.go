@@ -551,7 +551,7 @@ func mergeCodexPlugin(byName map[string]host.Obj, plugin map[string]any, fresh, 
 
 // ---------------------------------------------------------------- agents and their folders (설정 › 에이전트)
 
-// sharedSkills is the one skills dir Codex and Gemini CLI share on this host.
+// sharedSkills is the one skills dir Codex, Gemini CLI and Antigravity share on this host.
 const sharedSkills = "~/.agents/skills"
 
 type knownAgent struct {
@@ -559,6 +559,17 @@ type knownAgent struct {
 	skills   []string
 	chats    string
 	home     string // the folder whose presence means "installed here"
+}
+
+// here reports whether the agent is on this computer. Gemini CLI and Antigravity share one home folder.
+func (a knownAgent) here() bool {
+	switch a.id {
+	case "gemini":
+		return host.GeminiCLIHere(agentsHome)
+	case "antigravity":
+		return host.AntigravityHere(agentsHome)
+	}
+	return isDir(expand(a.home))
 }
 
 var knownAgents = []knownAgent{
@@ -574,10 +585,11 @@ var knownAgents = []knownAgent{
 	{"amp", "Amp", []string{"~/.config/agents/skills"}, "", "~/.config/agents"},
 	{"droid", "Droid", []string{"~/.factory/skills"}, "", "~/.factory"},
 	{"pi", "Pi", []string{"~/.pi/agent/skills"}, "", "~/.pi"},
+	{"antigravity", "Antigravity", []string{"~/.gemini/config/skills", sharedSkills}, "~/.gemini/antigravity-cli/conversations", "~/.gemini"},
 }
 
 // defaultOn agents are read by Arkism from the start; the rest only once the owner adds them.
-var defaultOn = []string{"claude_code", "codex", "gemini", "zcode", "grok", "hermes"}
+var defaultOn = []string{"claude_code", "codex", "gemini", "antigravity", "zcode", "grok", "hermes"}
 
 // hermesDir is Hermes Agent's home as the agents table writes folders: ~/… when it is under home.
 var hermesDir = func() string {
@@ -710,7 +722,7 @@ func agentsInventory(reg registry) []any {
 		known[a.id] = true
 		_, added := reg.added.Get(a.id)
 		enabled := (containsStr(defaultOn, a.id) || added) && !containsStr(reg.removed, a.id)
-		found := exists(expand(a.home))
+		found := a.here()
 		row := host.Obj{{Key: "id", Value: a.id}, {Key: "name", Value: a.name}, {Key: "skills_dirs", Value: stringsAny(a.skills)},
 			{Key: "chats_dir", Value: a.chats}, {Key: "found", Value: found}, {Key: "enabled", Value: enabled}, {Key: "skills", Value: countSkills(a.skills)}}
 		if v := agentVersion(a.id); found && v != "" {
