@@ -5,6 +5,10 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+Nothing yet.
+
+## [0.1.49](https://github.com/FelixBaek/arkism/releases/tag/v0.1.49) — 2026-12-27
+
 Before the update:
 
 - Docker installs now delete access records after 30 days, for the first time at the first start. Set
@@ -34,6 +38,7 @@ Agents and connections:
   six-digit number, read-only unless you choose more, and can disconnect it there.
 - Hermes and Antigravity connect like the other agents. Extraction, reflection and review can run on an Antigravity
   model with your own Google sign-in, once you pick it.
+- A backup model named in `ARKISM_REVIEW_FALLBACK_MODEL` also extracts memories when the main one reaches its limit.
 - What an agent saves while the server is slow is kept on the PC and sent later, once.
 - Agents keep their tools after a sleep, a network change or a server restart. OpenCode and Cursor connect at the first
   install, one broken config stops no other, and prompts are no longer lost when hooks overlap.
