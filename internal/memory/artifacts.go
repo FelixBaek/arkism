@@ -1,8 +1,11 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"path"
+	"strings"
 	"time"
 )
 
@@ -45,6 +48,52 @@ func validArtifact(kind string, data artifactMetadata) bool {
 	}
 	return false
 }
+
+// artifactFilename is the name a kept file is saved under: its own, which the evidence it was
+// uploaded as records (source_ref "file:<name>"), else one made from its kind. A name whose
+// extension says another type gets the extension of the stored one.
+func artifactFilename(sourceRef, kind, mime string) string {
+	ref, isFile := strings.CutPrefix(sourceRef, "file:")
+	name := path.Base(strings.ReplaceAll(ref, "\\", "/"))
+	if !isFile || !validUploadName(name) || strings.Trim(name, ". ") == "" {
+		if name = strings.ReplaceAll(kind, "_", "-"); kind == "pdf" {
+			name = "document"
+		}
+	}
+	ext := path.Ext(name)
+	named := extMIME(strings.ToLower(ext))
+	if named == mime || ext != "" && textMIME(mime) && (named == "" || textMIME(named)) {
+		return name // main.go and notes.md may both be kept as plain text
+	}
+	if named != "" {
+		name = strings.TrimSuffix(name, ext)
+	}
+	return name + mimeExt(mime)
+}
+
+// extMIME is the type a file extension names, "" for one no reader knows.
+func extMIME(ext string) string { return cmp.Or(documentFormats[ext].mime, mediaFormats[ext]) }
+
+func textMIME(mime string) bool {
+	return strings.HasPrefix(mime, "text/") || mime == "application/json" || mime == "message/rfc822"
+}
+
+// mimeExt is the usual extension of a type: the last in the alphabet, so .html before .htm and .jpg before .jpeg.
+func mimeExt(mime string) string {
+	out := ""
+	for ext, f := range documentFormats {
+		if f.mime == mime {
+			out = max(out, ext)
+		}
+	}
+	for ext, m := range mediaFormats {
+		if m == mime {
+			out = max(out, ext)
+		}
+	}
+	return out
+}
+
 func validArtifactRecord(r Record) bool {
 	return sourceHashPattern.MatchString(r.ArtifactGeneration) && validScope(r.Scope) && r.Revision > 0 && r.Status == statusActive && r.Artifact != nil && validArtifact(r.Kind, *r.Artifact) && r.Target != nil && r.Target.Collection == "sources" && r.Target.Revision > 0 && len(r.Sources) == 1 && r.Sources[0].Span == nil && r.Sources[0].Locator == "original" && r.Target.ID == r.Sources[0].SourceID && validRunLabel(r.Sources[0].SourceID, 256) && r.ID == artifactID(r.Scope, r.Sources[0].SourceID, r.Artifact.Digest)
 }

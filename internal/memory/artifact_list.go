@@ -119,9 +119,15 @@ func (s *Service) ListSourceArtifacts(ctx context.Context, token, sourceID strin
 		out.NextCursor = rows[len(rows)-1].ID
 	}
 	for _, r := range rows {
-		out.Items = append(out.Items, FileArtifactResult{ID: r.ID, FileArtifactSpec: FileArtifactSpec{Kind: r.Kind, MIME: r.Artifact.MIME, Digest: r.Artifact.Digest}, Bytes: r.Artifact.Bytes})
+		out.Items = append(out.Items, FileArtifactResult{ID: r.ID, FileArtifactSpec: FileArtifactSpec{Kind: r.Kind, MIME: r.Artifact.MIME, Digest: r.Artifact.Digest}, Bytes: r.Artifact.Bytes, Filename: artifactFilename(r.SourceRef, r.Kind, r.Artifact.MIME)})
 	}
 	return out, nil
+}
+
+// ReadArtifact returns the verified bytes of a kept file.
+func (s *Service) ReadArtifact(ctx context.Context, token string, scope Scope, sourceID, id string) ([]byte, error) {
+	_, content, err := s.readArtifactFile(ctx, token, scope, sourceID, id)
+	return content, err
 }
 
 // shortcut: at most 102 sequential policy calls; batch only with equivalent per-file decisions.

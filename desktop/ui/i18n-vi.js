@@ -6287,7 +6287,8 @@
  "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Trang này đã thay đổi trong lúc đó. Nội dung bạn viết vẫn còn đây.",
  "지금 저장된 글": "Nội dung đang được lưu",
  "다시 저장하면 이 글이 내 글로 바뀌어요.": "Nếu bạn lưu lại, nội dung của bạn sẽ thay thế nội dung này.",
- "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Trang này đã bị xóa trong lúc đó. Hãy sao chép nội dung của bạn nếu vẫn cần."
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Trang này đã bị xóa trong lúc đó. Hãy sao chép nội dung của bạn nếu vẫn cần.",
+ "문서": "Tài liệu"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

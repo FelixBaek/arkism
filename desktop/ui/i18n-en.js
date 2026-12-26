@@ -7583,7 +7583,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "This page changed in the meantime. Your text is still here.",
   "지금 저장된 글": "The page as it is now",
   "다시 저장하면 이 글이 내 글로 바뀌어요.": "If you save again, your text replaces this one.",
-  "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "This page was deleted in the meantime. Copy your text if you still need it." });
+  "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "This page was deleted in the meantime. Copy your text if you still need it.",
+  "문서": "Document" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

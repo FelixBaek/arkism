@@ -6287,7 +6287,8 @@
  "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Esta página mudou nesse meio-tempo. Seu texto continua aqui.",
  "지금 저장된 글": "Texto salvo agora",
  "다시 저장하면 이 글이 내 글로 바뀌어요.": "Se você salvar de novo, seu texto substitui este.",
- "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Esta página foi excluída nesse meio-tempo. Copie seu texto se ainda precisar dele."
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Esta página foi excluída nesse meio-tempo. Copie seu texto se ainda precisar dele.",
+ "문서": "Documento"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

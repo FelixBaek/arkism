@@ -11,9 +11,10 @@ import (
 	"os"
 )
 
-func (s *Service) ReadArtifact(ctx context.Context, token string, scope Scope, sourceID, id string) ([]byte, error) {
+// readArtifactFile returns a kept file's name and verified bytes.
+func (s *Service) readArtifactFile(ctx context.Context, token string, scope Scope, sourceID, id string) (string, []byte, error) {
 	if !validScope(scope) || !validRunLabel(sourceID, 256) || !validRunLabel(id, 256) {
-		return nil, ErrInvalid
+		return "", nil, ErrInvalid
 	}
 	var actor Decision
 	authorize := func(ctx context.Context) error {
@@ -31,7 +32,7 @@ func (s *Service) ReadArtifact(ctx context.Context, token string, scope Scope, s
 		return nil
 	}
 	if err := authorize(ctx); err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	load := func(ctx context.Context, tx Tx) (Record, error) {
 		a, e := tx.Get(ctx, colArtifacts, scope, id)
@@ -59,6 +60,7 @@ func (s *Service) ReadArtifact(ctx context.Context, token string, scope Scope, s
 		}
 		return a, nil
 	}
+	var name string
 	var result []byte
 	err := s.withBlobs(ctx, func(b *lockedBlobs) error {
 		a, e := load(ctx, s.Repo)
@@ -100,7 +102,7 @@ func (s *Service) ReadArtifact(ctx context.Context, token string, scope Scope, s
 			return audit(ctx, tx, scope, actor.PrincipalID, "read:artifacts", id)
 		})
 		if e == nil {
-			result = content
+			name, result = artifactFilename(a.SourceRef, a.Kind, a.Artifact.MIME), content
 		}
 		return e
 	})
@@ -108,9 +110,9 @@ func (s *Service) ReadArtifact(ctx context.Context, token string, scope Scope, s
 		if errors.Is(err, ErrInvalid) {
 			err = ErrUnavailable
 		}
-		return nil, err
+		return "", nil, err
 	}
-	return result, nil
+	return name, result, nil
 }
 
 func (b *lockedBlobs) readArtifactBytes(data artifactMetadata) ([]byte, error) {

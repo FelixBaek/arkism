@@ -1123,7 +1123,8 @@ test("원본 파일 tab downloads a kept file; a candidate with a memory opens t
     "/v1/files/memories/documents/fd1/chunks": () => ({ items: [{ locator: "page:1", hash: "x", status: "extracted", source: { id: "src1" }, candidates: [{ id: "c1", status: "approved", memory_id: "m1" }] }], next_cursor: "" }),
     "/v1/files/memories/documents": () => ({ items: [{ id: "fd1", label: "plan.pdf", status: "done", tags: [], chunks: 1, candidates_created: 1, updated_at: T }], next_cursor: "" }),
     "/v1/sources/src1/artifacts/a1": () => new Uint8Array([1, 2, 3]),
-    "/v1/sources/src1/artifacts": () => ({ items: [{ id: "a1", kind: "original", mime: "application/pdf", bytes: 2048 }] })
+    "/v1/sources/src1/artifacts/a2": () => new Uint8Array([4]),
+    "/v1/sources/src1/artifacts": () => ({ items: [{ id: "a1", kind: "pdf", mime: "application/pdf", bytes: 2048 }, { id: "a2", kind: "document", mime: "text/markdown", bytes: 10, filename: "회의 메모.md" }] })
   });
   await k.start();
   k.table().querySelectorAll(".v4k-seg button")[2].click(); await dom.flush(); await dom.flush();
@@ -1133,6 +1134,10 @@ test("원본 파일 tab downloads a kept file; a candidate with a memory opens t
   await k.press(dlg(), "내려받기"); await dom.flush();
   assert.equal(k.saved.length, 1); assert.equal(k.saved[0][0], "a1.pdf"); assert.deepEqual([...k.saved[0][1]], [1, 2, 3]);
   assert.match(dlg().textContent, /내려받았어요/);
+  // a server that knows the file's own name: shown and saved under it
+  assert.match(dlg().textContent, /회의 메모\.md문서 · text\/markdown/);
+  await k.press(dlg(), "내려받기"); await dom.flush(); // the one button that still says so
+  assert.equal(k.saved[1][0], "회의 메모.md"); assert.deepEqual([...k.saved[1][1]], [4]);
   await k.press(dlg(), "부분"); await dom.flush();
   const chip = dlg().querySelector(".v4k-cand"); assert.ok(chip, "candidate chip");
   assert.equal(chip.title, "이 기억과 바뀐 이력 보기");

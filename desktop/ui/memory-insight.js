@@ -6,12 +6,12 @@
 window.ArkismMemoryInsight = (ctx, tab) => {
   "use strict";
   const { state, $, el, raw, icon, button, request, query, detailShell, openDetail, notice, section, facts, callout } = ctx;
-  // Files kept with the evidence (include attachments): kind, type, size and the same download as 지식 › 원본 파일.
+  // Files kept with the evidence (include attachments): name, type, size and the same download as 지식 › 원본 파일.
   function attachments(list) {
     const K = window.ArkismKnowledge, box = el("div", "dg-list");
     for (const a of list.slice(0, 20)) {
       const row = el("div", "insight-file");
-      row.append(el("span", "", K.ARTIFACT[a.kind] || "파일"), raw(el("small", "meta", [a.mime, ctx.fileSize?.(a.bytes)].filter(Boolean).join(" · "))),
+      row.append(a.filename ? raw(el("span", "", a.filename)) : el("span", "", K.ARTIFACT[a.kind] || "파일"), raw(el("small", "meta", [a.mime, ctx.fileSize?.(a.bytes)].filter(Boolean).join(" · "))),
         K.artifactButton({ button, request, query, saveFile: ctx.saveFile }, a.source_id, a));
       box.append(row);
     }

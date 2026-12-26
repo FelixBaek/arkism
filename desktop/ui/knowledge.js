@@ -548,7 +548,7 @@ window.ArkismKnowledge = (ctx) => {
       const list = el("div", "v4k-evidence");
       const files = ids.flatMap((id) => (kept[id].items || []).map((a) => [id, a]));
       for (const [id, a] of files) {
-        const c = item(a.id, [window.ArkismKnowledge.ARTIFACT[a.kind] || a.kind, a.mime, bytes(a.bytes)]);
+        const c = item(noI18n(el("span", "", a.filename || a.id)), [window.ArkismKnowledge.ARTIFACT[a.kind] || a.kind, a.mime, bytes(a.bytes)]);
         const acts = el("div", "v4s-actions"), dl = window.ArkismKnowledge.artifactButton({ button, request, query, saveFile: save }, id, a);
         acts.append(dl); c.append(acts); list.append(c);
       }
@@ -1566,12 +1566,12 @@ window.ArkismKnowledge.splitText = (text, max = 64 << 10) => {
 };
 // A kept original file (GET /v1/sources/{id}/artifacts/{artifact_id}, which checks the caller again): the word for its kind
 // and a 내려받기 button that says how it went. Also used for the attachments of search and ask results (memory-insight.js).
-window.ArkismKnowledge.ARTIFACT = { code: "코드", ocr: "글자 인식", tool_output: "도구 결과", pdf: "PDF", image: "이미지", screenshot_region: "화면 일부", audio: "소리" };
+window.ArkismKnowledge.ARTIFACT = { document: "문서", code: "코드", ocr: "글자 인식", tool_output: "도구 결과", pdf: "PDF", image: "이미지", screenshot_region: "화면 일부", audio: "소리" };
 window.ArkismKnowledge.artifactButton = ({ button, request, query, saveFile }, sourceId, a) => {
-  const EXT = { "text/plain": ".txt", "application/json": ".json", "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg" };
+  const EXT = { "text/plain": ".txt", "application/json": ".json", "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg" }; // for an older server, which names no file
   const b = button("내려받기", "", null, async () => {
     b.disabled = true;
-    try { saveFile(`${a.id}${EXT[a.mime] || ""}`, await request(`/v1/sources/${encodeURIComponent(sourceId)}/artifacts/${encodeURIComponent(a.id)}?${query()}`, { binary: true }), a.mime); b.textContent = "내려받았어요"; }
+    try { saveFile(a.filename || `${a.id}${EXT[a.mime] || ""}`, await request(`/v1/sources/${encodeURIComponent(sourceId)}/artifacts/${encodeURIComponent(a.id)}?${query()}`, { binary: true }), a.mime); b.textContent = "내려받았어요"; }
     catch (e) { b.textContent = e?.message === "payload_too_large" ? "파일이 너무 커요" : "내려받지 못했어요"; b.disabled = false; }
   });
   return b;

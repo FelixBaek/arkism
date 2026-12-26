@@ -55234,7 +55234,8 @@
                       "source_id",
                       "kind",
                       "mime",
-                      "bytes"
+                      "bytes",
+                      "filename"
                     ],
                     "properties": {
                       "id": {
@@ -55251,6 +55252,9 @@
                       },
                       "bytes": {
                         "type": "integer"
+                      },
+                      "filename": {
+                        "type": "string"
                       }
                     }
                   },
@@ -58708,7 +58712,8 @@
                 "source_id",
                 "kind",
                 "mime",
-                "bytes"
+                "bytes",
+                "filename"
               ],
               "properties": {
                 "id": {
@@ -58725,6 +58730,9 @@
                 },
                 "bytes": {
                   "type": "integer"
+                },
+                "filename": {
+                  "type": "string"
                 }
               }
             },
@@ -64829,7 +64837,8 @@
           "kind",
           "mime",
           "digest",
-          "bytes"
+          "bytes",
+          "filename"
         ],
         "properties": {
           "kind": {
@@ -64858,6 +64867,10 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 524288
+          },
+          "filename": {
+            "type": "string",
+            "description": "The name to save the file under: its own when the evidence it was uploaded as records one, else one made from its kind. The download route sends the same name in Content-Disposition."
           }
         },
         "description": "application/json requires tool_output. Optional digest is SHA-256 of unchanged file bytes."
@@ -64978,7 +64991,8 @@
           "kind",
           "mime",
           "digest",
-          "bytes"
+          "bytes",
+          "filename"
         ],
         "properties": {
           "kind": {
@@ -64990,7 +65004,8 @@
               "pdf",
               "image",
               "screenshot_region",
-              "audio"
+              "audio",
+              "document"
             ]
           },
           "mime": {
@@ -65004,7 +65019,18 @@
               "image/webp",
               "audio/mpeg",
               "audio/wav",
-              "audio/ogg"
+              "audio/ogg",
+              "text/markdown",
+              "text/html",
+              "text/csv",
+              "text/tab-separated-values",
+              "message/rfc822",
+              "application/msword",
+              "application/vnd.ms-excel",
+              "application/vnd.ms-powerpoint",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             ]
           },
           "digest": {
@@ -65018,6 +65044,10 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 209715200
+          },
+          "filename": {
+            "type": "string",
+            "description": "The name to save the file under: its own when the evidence it was uploaded as records one, else one made from its kind. The download route sends the same name in Content-Disposition."
           }
         },
         "description": "Registered original file descriptor. Metadata permits up to200 MiB and the stored kind/MIME combinations; public ingestion remains separately limited to512 KiB inspected text/JSON. Listing is not byte integrity verification."

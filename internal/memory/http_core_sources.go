@@ -39,12 +39,12 @@ func registerSourcesCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetri
 			respond(w, nil, err)
 			return
 		}
-		content, err := s.ReadArtifact(r.Context(), bearer(r), scope, r.PathValue("id"), r.PathValue("artifact_id"))
+		name, content, err := s.readArtifactFile(r.Context(), bearer(r), scope, r.PathValue("id"), r.PathValue("artifact_id"))
 		if err != nil {
 			respond(w, nil, err)
 			return
 		}
-		writeAttachment(w, "application/octet-stream", "artifact.bin", content)
+		writeAttachment(w, "application/octet-stream", name, content)
 	})
 	mux.HandleFunc("POST /v1/sources/ingest", func(w http.ResponseWriter, r *http.Request) {
 		if bearer(r) == "" {

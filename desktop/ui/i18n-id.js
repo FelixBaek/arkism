@@ -6287,7 +6287,8 @@
  "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Halaman ini berubah sementara itu. Teksmu masih ada.",
  "지금 저장된 글": "Teks yang tersimpan sekarang",
  "다시 저장하면 이 글이 내 글로 바뀌어요.": "Jika kamu menyimpan lagi, teksmu menggantikan teks ini.",
- "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Halaman ini dihapus sementara itu. Salin teksmu jika masih diperlukan."
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Halaman ini dihapus sementara itu. Salin teksmu jika masih diperlukan.",
+ "문서": "Dokumen"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

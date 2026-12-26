@@ -185,3 +185,27 @@ func TestArtifactListChanges(t *testing.T) {
 		})
 	}
 }
+
+// A kept file is saved under the name it was uploaded with, and one whose evidence records no
+// name under its kind; the extension always opens what is inside.
+func TestKeptFileName(t *testing.T) {
+	for _, c := range [][4]string{
+		{"file:회의 보고서.docx", "document", knowledgeDOCXMIME, "회의 보고서.docx"},
+		{"file:NOTES.MD", "document", "text/markdown", "NOTES.MD"},
+		{"file:src/main.go", "code", "text/plain", "main.go"},
+		{"file:notes.md", "code", "text/plain", "notes.md"},
+		{"file:README", "document", "text/plain", "README.txt"},
+		{"file:report.docx", "pdf", "application/pdf", "report.pdf"}, // the same text kept from another file
+		{"file:report.docx", "ocr", "text/plain", "report.txt"},
+		{"file:scan.bin", "pdf", "application/pdf", "scan.bin.pdf"},
+		{"file:..", "image", "image/jpeg", "image.jpg"},
+		{"file:C:\\logs\\build.log", "tool_output", "text/plain", "build.log"},
+		{"handoff/17", "tool_output", "application/json", "tool-output.json"},
+		{"knowledge/x", "document", "text/html", "document.html"},
+		{"", "pdf", "application/pdf", "document.pdf"},
+	} {
+		if got := artifactFilename(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("%s %s %s: %q, want %q", c[0], c[1], c[2], got, c[3])
+		}
+	}
+}
