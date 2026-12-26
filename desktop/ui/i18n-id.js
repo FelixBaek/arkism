@@ -4023,7 +4023,6 @@
  "지우는 이유": "Alasan menghapus",
  "메모 (선택)": "Catatan (opsional)",
  "이유를 하나 골라 주세요.": "Pilih satu alasan.",
- "오래된 기억일 수 있어요": "Mungkin memori ini sudah usang",
  "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요.": "Kriteria lulus diisi dengan nilai bawaan server evaluasi. Untuk mengubahnya, buka pengaturan lanjutan.",
  "저장 대기": "Menunggu penyimpanan",
  "중단": "Berhenti",

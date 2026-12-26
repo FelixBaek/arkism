@@ -4023,7 +4023,6 @@
  "지우는 이유": "Motivo para eliminar",
  "메모 (선택)": "Nota (opcional)",
  "이유를 하나 골라 주세요.": "Elige un motivo.",
- "오래된 기억일 수 있어요": "Puede que esté desactualizado",
  "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요.": "Los criterios de aprobación se rellenan con los valores predeterminados del servidor de evaluación. Para cambiarlos, abre los ajustes avanzados.",
  "저장 대기": "Esperando guardado",
  "중단": "Detenido",

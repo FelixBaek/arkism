@@ -4023,7 +4023,6 @@
  "지우는 이유": "Raison de la suppression",
  "메모 (선택)": "Note (facultatif)",
  "이유를 하나 골라 주세요.": "Choisissez une raison.",
- "오래된 기억일 수 있어요": "Ce souvenir est peut-être périmé",
  "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요.": "Les critères de réussite sont remplis avec les valeurs par défaut du serveur d'évaluation. Ouvrez les réglages avancés pour les modifier.",
  "저장 대기": "En attente d'enregistrement",
  "중단": "Arrêté",

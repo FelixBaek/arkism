@@ -4023,7 +4023,6 @@
  "지우는 이유": "Motivo para apagar",
  "메모 (선택)": "Anotação (opcional)",
  "이유를 하나 골라 주세요.": "Escolha um motivo.",
- "오래된 기억일 수 있어요": "Esta memória pode estar desatualizada",
  "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요.": "Os critérios de aprovação vêm dos padrões do servidor de avaliação. Para mudar, abra as configurações avançadas.",
  "저장 대기": "Aguardando salvar",
  "중단": "Interrompido",

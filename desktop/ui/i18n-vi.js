@@ -4023,7 +4023,6 @@
  "지우는 이유": "Lý do xóa",
  "메모 (선택)": "Ghi chú (không bắt buộc)",
  "이유를 하나 골라 주세요.": "Hãy chọn một lý do.",
- "오래된 기억일 수 있어요": "Ký ức này có thể đã cũ",
  "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요.": "Tiêu chí đạt được điền theo giá trị mặc định của máy chủ đánh giá. Muốn đổi, hãy mở cài đặt nâng cao.",
  "저장 대기": "Chờ lưu",
  "중단": "Đã dừng",

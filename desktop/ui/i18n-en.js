@@ -4953,7 +4953,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "지우는 이유": "Reason for removing",
   "메모 (선택)": "Note (optional)",
   "이유를 하나 골라 주세요.": "Pick a reason.",
-  "오래된 기억일 수 있어요": "This may be outdated",
 });
 Object.assign(window.ArkismI18nEN.patterns, {
   "지운 이유: {0}{1}": "Removed because: {0}{1}"

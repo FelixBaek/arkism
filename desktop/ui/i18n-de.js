@@ -4023,7 +4023,6 @@
  "지우는 이유": "Grund fürs Löschen",
  "메모 (선택)": "Notiz (optional)",
  "이유를 하나 골라 주세요.": "Wähle bitte einen Grund aus.",
- "오래된 기억일 수 있어요": "Diese Erinnerung ist vielleicht veraltet",
  "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요.": "Die Bestehenskriterien kommen aus den Standardwerten des Evaluierungsservers. Öffne die erweiterten Einstellungen, um sie zu ändern.",
  "저장 대기": "Wartet aufs Speichern",
  "중단": "Gestoppt",
