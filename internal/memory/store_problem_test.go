@@ -26,6 +26,7 @@ func TestStoreProblemsNameTheSettingWithoutRawText(t *testing.T) {
 		"SQLSTATE unknown":         &pgconn.PgError{Code: "pw';--", Message: raw},
 		"was not found":            &net.DNSError{Err: raw, Name: raw},
 		"is PostgreSQL running":    fmt.Errorf("%s: %w", raw, syscall.ECONNREFUSED),
+		"nothing accepts":          fmt.Errorf("%s: %w", raw, syscall.Errno(10061)), // on Windows
 		"did not answer in time":   fmt.Errorf("%s: %w", raw, context.DeadlineExceeded),
 		"cannot be reached":        errors.New(raw),
 		"is not a PostgreSQL addr": func() error { _, err := NewPostgres(context.Background(), "not an address pw@"); return err }(),

@@ -41,12 +41,18 @@ func connectProblem(err error) error {
 		problem += " (SQLSTATE " + sqlState(refused) + ")"
 	case errors.As(err, &name):
 		problem = "the host in MEMORY_DATABASE_URL was not found"
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case ConnectionRefused(err):
 		problem = "nothing accepts connections at the address in MEMORY_DATABASE_URL; is PostgreSQL running?"
 	case errors.Is(err, context.DeadlineExceeded):
 		problem = "PostgreSQL at MEMORY_DATABASE_URL did not answer in time"
 	}
 	return &StoreProblem{problem, ErrUnavailable}
+}
+
+// ConnectionRefused reports that nothing listens where err tried to connect. Windows reports it as 10061
+// (WSAECONNREFUSED); syscall.ECONNREFUSED is a number that Go made up there and no call returns.
+func ConnectionRefused(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.Errno(10061))
 }
 
 // sqlState is a PostgreSQL error's code when it has the standard form, else "unknown".

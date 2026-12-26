@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/FelixBaek/arkism/internal/memory"
 )
@@ -92,6 +95,32 @@ func TestDaemonFailureNamesTheCauseWithoutValues(t *testing.T) {
 	_, err := net.Listen("tcp", "127.0.0.1:99999")
 	if got := daemonFailureMessage(during("the listen address", err, "-listen")); !strings.Contains(got, "it is not an address such as 127.0.0.1:8091; check -listen") {
 		t.Errorf("listen: %q", got)
+	}
+}
+
+// The reason is there on Windows as well, whose socket errors have numbers that Go's constants do not match.
+func TestDaemonFailureSaysWhyANetworkStepFailed(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := busy.Addr().String()
+	_, taken := net.Listen("tcp", address)
+	_ = busy.Close()
+	_, refused := net.DialTimeout("tcp", address, 10*time.Second)
+	onWindows := func(op string, code syscall.Errno) error {
+		return &net.OpError{Op: op, Net: "tcp", Err: os.NewSyscallError(op, code)}
+	}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{taken, "in use"}, {onWindows("listen", 10048), "in use"}, {onWindows("listen", 10049), "not an address of this computer"},
+		{refused, "nothing accepts connections there"}, {onWindows("dial", 10061), "nothing accepts connections there"},
+	} {
+		if got := daemonFailureMessage(during("the listen address", c.err, "-listen")); !strings.Contains(got, c.want) || strings.Contains(got, address) {
+			t.Errorf("%v: %q, want %q", c.err, got, c.want)
+		}
 	}
 }
 
