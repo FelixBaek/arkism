@@ -127,6 +127,16 @@ func (u *uploadBody) arrived(n int, err error) {
 	}
 }
 
+// resumed starts the clock again after a pause that the server asked for: no byte could come, so it counts for nothing.
+func (u *uploadBody) resumed() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.since, u.until = time.Now(), time.Time{}
+	if !u.closed {
+		u.clock.Reset(u.left)
+	}
+}
+
 // finish ends the upload with its request: work that goes on after a time limit must not touch the connection.
 func (u *uploadBody) finish() {
 	u.mu.Lock()
