@@ -318,6 +318,13 @@ export function createSkillViews(deps) {
     return null;
   }
 
+  // The row of the open skill says what the check of its files found, without drawing the list again.
+  function repaintBadge(sk) {
+    const row = [...deps.$("#table").querySelectorAll(".v4s-row")].find((r) => r.dataset.id === `skill:${sk.id}`), badge = skillBadge(sk);
+    row?.querySelector(".v4s-badge")?.remove();
+    if (badge) row?.insertBefore(badge, row.querySelector(".v4s-uses"));
+  }
+
   // 분류 chip (전체 · a category) with its count; 도구 › 플러그인·MCP use the same one. A label in pieces is translated piece by piece.
   function filterChip(label, count, active, onPick) {
     const c = deps.el("button", `chip${active ? " active" : ""}`); c.type = "button";
@@ -841,7 +848,7 @@ export function createSkillViews(deps) {
       const check = await deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}/check?${deps.query()}`).catch(() => null);
       if (!(check?.verdict in VERDICTS) || check.version_id !== sk.version_id) return;
       fileChecks.set(sk.version_id, check);
-      if (g === deps.generation && when.isConnected) paintChecks();
+      if (g === deps.generation && when.isConnected) { paintChecks(); repaintBadge(sk); }
     }
     await Promise.all([loadVersion(), loadFileCheck()]);
     function renderVersion(v, parent) {
