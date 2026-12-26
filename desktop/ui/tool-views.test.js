@@ -735,7 +735,7 @@ test("a server that is off everywhere can be taken off the list, asked once more
   s.deps.request = async (path, opt) => { if (fail) throw fail; const body = JSON.parse(opt.body); s.calls.push(body); return { agent_tools: { requests: [{ id: "r1", status: "pending", requested_at: NOW, ...body }] } }; };
   const open = (e) => { s.v.toolDetail(e); return s.doc.querySelectorAll(".detail").at(-1); };
   assert.ok(!btn(open({ ...off, agents: { codex: "on" } }), "목록에서 지우기"), "on somewhere: only 연결 끊기");
-  assert.ok(!btn(open({ ...off, name: "arkism" }), "목록에서 지우기"), "Arkism's own server stays");
+  for (const name of ["arkism", "skill-router"]) assert.ok(!btn(open({ ...off, name }), "목록에서 지우기"), "Arkism's own server stays, under both of its names");
   const d = open(off);
   btn(d, "목록에서 지우기").click();
   assert.match(d.textContent, /목록에서 지울까요\? 보관해 둔 설정도 함께 지워요\./);
@@ -780,4 +780,18 @@ test("what only an unused agent holds is left out, and its note leaves a shared 
   assert.deepEqual(t.plugins.map((p) => p.name), ["no-agent"]);
   assert.deepEqual(t.servers.map((e) => [e.name, e.agents, e.note]), [["shared", { claude_code: "on" }, ""], ["broken", { claude_code: "on" }, "연결 실패"]]);
   assert.deepEqual(t.servers[0].login, {});
+});
+
+test("a server that only a hidden agent has on does not look off", async () => {
+  const s = await views();
+  s.deps.agentsOff = ["codex"]; s.deps.shownAgents = () => s.deps.AGENTS.filter(([k]) => k !== "codex").slice(0, 2);
+  s.deps.request = async () => ({ agent_tools: { servers: [{ name: "wake", transport: "stdio", agents: { claude_code: "off", codex: "on" } }, { name: "both", transport: "stdio", agents: { claude_code: "on", codex: "on" } }] } });
+  const [wake, both] = (await s.v.loadTools()).servers;
+  assert.deepEqual([wake.agents, both.agents], [{ claude_code: "off", codex: "on" }, { claude_code: "on" }]);
+  s.v.toolDetail(wake);
+  const d = s.doc.querySelectorAll(".detail").at(-1);
+  assert.doesNotMatch(d.textContent, /꺼짐/);
+  assert.ok(!btn(d, "목록에서 지우기"));
+  assert.ok(btn(d, "연결 끊기"));
+  assert.ok(d.querySelectorAll(".cn-chip.on").some((x) => /Codex/.test(x.textContent)), "the agent that has it can be picked");
 });
