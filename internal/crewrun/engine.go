@@ -722,16 +722,20 @@ func (x *runExec) beside(id string, sources []string) bool {
 
 // approvedInput is an approved value with the person's {approved, note}. As text it is the value; by path both can
 // be read; as JSON (a script's stdin, a stored output) it is one object, with a value that is no object as "output".
+// A field that the value has itself stays the value's.
 type approvedInput struct {
 	value any
 	said  map[string]any
 }
 
 func (a approvedInput) at(key string) any {
-	if v, ok := a.said[key]; ok {
-		return v
+	object, ok := a.value.(map[string]any)
+	if _, own := object[key]; !own {
+		if v, said := a.said[key]; said {
+			return v
+		}
 	}
-	if _, object := a.value.(map[string]any); !object && key == "output" {
+	if !ok && key == "output" {
 		return a.value
 	}
 	return walkPath(a.value, []string{key})
@@ -739,12 +743,12 @@ func (a approvedInput) at(key string) any {
 
 func (a approvedInput) MarshalJSON() ([]byte, error) {
 	m := map[string]any{}
+	maps.Copy(m, a.said)
 	if v, ok := a.value.(map[string]any); ok {
 		maps.Copy(m, v)
 	} else {
 		m["output"] = a.value
 	}
-	maps.Copy(m, a.said)
 	return json.Marshal(m)
 }
 

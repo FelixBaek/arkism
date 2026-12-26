@@ -1467,6 +1467,8 @@ func TestApprovedDraftReachesTheNextStep(t *testing.T) {
 		"passed on":   {line(draft("초안"), ok, node("late", "wait", "duration", "0s"), node("yes", "condition", "expr", "in.approved and in.output == '초안'"), post), `[초안] 초안 / ok / true`},
 		"script":      {line(draft("초안"), ok, node("cat", "code", "lang", "sh", "code", "cat"), post), `[{"approved":true,"note":"ok","output":"초안"}] 초안 / ok / true`},
 		"nothing":     {line(ok, post), `[{"approved":true,"note":"ok"}]  / ok / true`},
+		"own fields":  {line(draft(`{"output":"초안","note":"출처 둘","approved":false}`), ok, post), `[{"approved":false,"note":"출처 둘","output":"초안"}] 초안 / 출처 둘 / false`},
+		"own, script": {line(draft(`{"output":"초안","note":""}`), ok, node("cat", "code", "lang", "sh", "code", "cat"), post), `[{"approved":true,"note":"","output":"초안"}] 초안 /  / true`},
 		"asked twice": {line(draft("초안"), node("first", "approval"), ok, post), `[초안] 초안 / ok / true`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1488,6 +1490,28 @@ func TestApprovedDraftReachesTheNextStep(t *testing.T) {
 				t.Fatalf("the approval's own output changed: %s", got)
 			}
 		})
+	}
+}
+
+// What the person wrote with the approval reaches the next AI step after the draft, unless the author chose the places.
+func TestApprovalNoteReachesTheNextAIStep(t *testing.T) {
+	const note = "\n\nNote from the person who approved it:\nok"
+	for goal, want := range map[string]string{
+		"": "초안" + note, "{{input}}": "초안" + note,
+		"다듬어 줘":         "다듬어 줘\n\nInput from the previous step:\n초안" + note,
+		"다듬어 줘: {{in}}": "다듬어 줘: 초안",
+		"{{in.note}}":   "ok",
+	} {
+		for _, between := range [][]Node{nil, {node("late", "wait", "duration", "0s"), node("yes", "condition", "expr", "in.approved")}} {
+			steps := append([]Node{node("draft", "code", "lang", "sh", "code", "echo 초안"), node("ok", "approval")}, between...)
+			fs := newFakeStore(wf("auto", chain(append(steps, node("ai", "ai_once", "prompt", goal))...)))
+			e := testEngine(t, fs)
+			log := fakeAI(t, e)
+			r := decideAndDrive(t, e, fs, runOnce(t, e, "auto", nil), true)
+			if got := specs(t, log); r.State.Status != "succeeded" || len(got) != 1 || got[0].Task != want {
+				t.Fatalf("%q: %s %v %+v", goal, r.State.Status, statuses(r), got)
+			}
+		}
 	}
 }
 

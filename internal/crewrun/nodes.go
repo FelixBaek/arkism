@@ -65,7 +65,9 @@ import (
 //	github     args (JSON list or space-separated, each a template), repo_dir. Runs gh with no shell, 2 min.
 //	approval   question (template). Waits until a person decides (POST /v1/crew/runs/{id}/decision);
 //	           port "approve" or "reject"; output {approved, note}. After an approval the next step gets what
-//	           the approval itself got ({{in}}), with {{in.approved}} and {{in.note}}; after a refusal only those two.
+//	           the approval itself got ({{in}}), with {{in.approved}} and {{in.note}} unless that has fields of
+//	           these names; after a refusal only those two. An AI step that gets it without a placeholder of its
+//	           author's (taskText) also gets the note.
 //	condition  expr (see EvalCondition). Port "yes" or "no"; output is the input.
 //	merge      output is an object keyed by source node id.
 //	loop       path (to a list in the input; empty means the input itself), concurrency (1-16, default 1).
@@ -340,14 +342,18 @@ func render(tpl string, input any) string {
 }
 
 // taskText fills a step's goal: written in plain words with no {{input}}, the previous step's result is added after it,
-// so nobody has to place variables by hand.
+// so nobody has to place variables by hand. What a person wrote when approving that result follows it.
 func (x *runExec) taskText(tpl string, input any) string {
-	if strings.TrimSpace(tpl) == "" {
-		return textOf(input)
+	prev, note := textOf(input), ""
+	if a, ok := input.(approvedInput); ok && textOf(a.said["note"]) != "" {
+		note = "\n\nNote from the person who approved it:\n" + textOf(a.said["note"])
+	}
+	if own := strings.TrimSpace(tpl); own == "" || own == "{{input}}" { // the editor's default
+		return prev + note
 	}
 	task := x.fill(tpl, input)
-	if prev := strings.TrimSpace(textOf(input)); prev != "" && !tmplRe.MatchString(tpl) {
-		task += "\n\nInput from the previous step:\n" + prev
+	if prev = strings.TrimSpace(prev); prev != "" && !tmplRe.MatchString(tpl) {
+		task += "\n\nInput from the previous step:\n" + prev + note
 	}
 	return task
 }
