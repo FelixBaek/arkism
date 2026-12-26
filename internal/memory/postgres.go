@@ -217,6 +217,9 @@ type classifierWriteRefusal struct{}
 func (classifierWriteRefusal) Error() string { return ErrDenied.Error() }
 func (classifierWriteRefusal) Unwrap() error { return ErrDenied }
 
+// errStoreBusy: other writers held what the statement waited for.
+var errStoreBusy = reasonError{ErrConflict, "busy: other work is writing right now; try again in a moment"}
+
 func pgErr(err error) error {
 	if err == nil {
 		return nil
@@ -235,6 +238,9 @@ func pgErr(err error) error {
 		}
 		if e.Code == "40001" || e.Code == "40P01" {
 			return transientTransactionError{}
+		}
+		if e.Code == "55P03" { // a lock_timeout ran out
+			return errStoreBusy
 		}
 		// The caller only answers 503, so the cause is named here; the message may quote data and stays out.
 		slog.Warn("PostgreSQL statement failed", "code", e.Code, "routine", e.Routine, "table", e.TableName, "constraint", e.ConstraintName)

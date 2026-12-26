@@ -103,14 +103,32 @@ BEGIN
   JOIN arkism.principals p ON p.id=m.principal_id WHERE m.organization_id=org AND m.project_id=project AND m.principal_id=x AND m.active AND p.active);
 END $$;
 
--- The end of a rename, when the rows have moved: the decision counts follow, the OAuth grants and API keys
--- that name the old space end (0018, 0019), and nobody keeps a grant for the old name. A row left behind
--- undoes the whole rename.
+-- A space that is erased or renamed also takes back the codes an assistant has not redeemed yet: each would
+-- still make a grant for the old name (0018 ends only the grants that exist).
+CREATE OR REPLACE FUNCTION arkism.oauth_revoke_space(org text, project text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
+DECLARE n integer := 0; gid text;
+BEGIN
+ IF NOT arkism.has_permission(org,project,'db:write') THEN
+  RETURN 0;
+ END IF;
+ DELETE FROM arkism.oauth_codes WHERE workspace_id=org AND project_id=project AND used_at IS NULL;
+ FOR gid IN SELECT g.id FROM arkism.oauth_grants g WHERE g.workspace_id=org AND g.project_id=project AND g.revoked_at IS NULL LOOP
+  PERFORM arkism.oauth_revoke(gid,'space_removed');
+  n := n+1;
+ END LOOP;
+ RETURN n;
+END $$;
+
+-- The end of a rename, when the rows have moved: the decision counts follow, the OAuth grants, unredeemed
+-- codes and API keys that name the old space end (0018, 0019), and nobody keeps a grant for the old name. A
+-- row left behind undoes the whole rename.
 CREATE OR REPLACE FUNCTION arkism.close_space(org text, source text, target text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
 DECLARE k text;
 BEGIN
  PERFORM arkism.space_admin(org,source), arkism.space_admin(org,target);
+ DELETE FROM arkism.oauth_codes WHERE workspace_id=org AND project_id=source AND used_at IS NULL;
  FOR k IN SELECT g.id FROM arkism.oauth_grants g WHERE g.workspace_id=org AND g.project_id=source AND g.revoked_at IS NULL LOOP
   PERFORM arkism.oauth_revoke(k,'space_removed');
  END LOOP;
