@@ -195,11 +195,11 @@ class BaseClient:
         and why. Framework adapters return it from their remember tool."""
         return remember_message(self.remember(scope, text, **options))
 
-    def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False, include_sections=False):
+    def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False, include_sections=True):
         """Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile).
-        Its text fits max_tokens and memory_ids names the memory of each line; include_sections adds the entries with their provenance."""
+        Its text fits max_tokens and memory_ids names the memory of each line; sections holds the entries with their provenance, several times the size of the text, and include_sections=False leaves them out."""
         options = {"max_tokens": max_tokens, "project_key": project_key, "include_private": "true" if include_private else None,
-                   "include_sections": "true" if include_sections else None}
+                   "include_sections": None if include_sections else "false"}
         return self.request("GET", "/v1/profile", {**scope, **{k: v for k, v in options.items() if v is not None}})
 
     def reflect(self, scope, query, **options):

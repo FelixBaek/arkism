@@ -13,8 +13,8 @@ package memory
 // Lessons, progress logs and general knowledge stay with recall. Within a section the user's own
 // statements come first, then the most recently changed. The text block fits max_tokens: every
 // section first gets up to profileFirstPass items, then the rest fill in section order, and omitted
-// counts what did not fit. memory_ids names the memories behind the text; the sections, which repeat
-// each entry with its provenance, come only when asked for, because the caller set a budget.
+// counts what did not fit. memory_ids names the memories behind the text. The sections repeat each
+// entry with its provenance; a caller that set the budget to save context leaves them out.
 //
 // It reads memories the way GET /v1/memories does (ListMemories): the caller's read:memories grant
 // per item, live rows only, reach for the given project_key (personal and general when none). With an
@@ -62,8 +62,8 @@ type ProfileInput struct {
 	ProjectKey string
 	// IncludePrivate adds private memories for a person; restricted ones never appear.
 	IncludePrivate bool
-	// IncludeSections adds the entries with their provenance next to the text.
-	IncludeSections bool
+	// OmitSections leaves out the entries with their provenance, which repeat the text.
+	OmitSections bool
 }
 
 // Profile is the assembled summary. Text is the block for a system prompt; MemoryIDs are the memories
@@ -147,7 +147,7 @@ func (s *Service) GetProfile(ctx context.Context, token string, in ProfileInput)
 		}
 	}
 	fitProfile(&out, entries)
-	if !in.IncludeSections {
+	if in.OmitSections {
 		out.Sections = nil
 	}
 	return out, nil
@@ -354,18 +354,20 @@ func parseProfileQuery(raw string) (ProfileInput, error) {
 			return ProfileInput{}, checkFields(rangeRule("max_tokens", 0, profileMinTokens, profileMaxTokens))
 		}
 	}
+	includeSections := true
 	for _, f := range []struct {
 		name string
 		to   *bool
-	}{{"include_private", &in.IncludePrivate}, {"include_sections", &in.IncludeSections}} {
-		switch q.Get(f.name) {
-		case "", "false":
-		case "true":
-			*f.to = true
+	}{{"include_private", &in.IncludePrivate}, {"include_sections", &includeSections}} {
+		switch v := q.Get(f.name); v {
+		case "":
+		case "true", "false":
+			*f.to = v == "true"
 		default:
 			return ProfileInput{}, invalidf("%s: must be true or false", f.name)
 		}
 	}
+	in.OmitSections = !includeSections
 	return in, nil
 }
 

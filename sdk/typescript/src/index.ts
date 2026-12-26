@@ -1131,9 +1131,11 @@ export class ArkismClient {
     return rememberMessage(await this.remember(scope, text, options));
   }
 
-  /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens and memory_ids names the memory of each line; includeSections adds the entries with their provenance. */
+  /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens and memory_ids names the memory of each line; sections holds the entries with their provenance, several times the size of the text, and includeSections false leaves them out. */
+  getProfile(scope: Scope, options?: { maxTokens?: number; projectKey?: string; includePrivate?: boolean; includeSections?: true }): Promise<WireResponseProfile & Required<Pick<WireResponseProfile, "sections">>>;
+  getProfile(scope: Scope, options?: { maxTokens?: number; projectKey?: string; includePrivate?: boolean; includeSections?: boolean }): Promise<WireResponseProfile>;
   getProfile(scope: Scope, options: { maxTokens?: number; projectKey?: string; includePrivate?: boolean; includeSections?: boolean } = {}): Promise<WireResponseProfile> {
-    return this.request("GET", "/v1/profile", { ...scope, max_tokens: options.maxTokens, project_key: options.projectKey, include_private: options.includePrivate, include_sections: options.includeSections });
+    return this.request("GET", "/v1/profile", { ...scope, max_tokens: options.maxTokens, project_key: options.projectKey, include_private: options.includePrivate, include_sections: options.includeSections === false ? false : undefined });
   }
 
   /** Reflect: an answer drawn from the scope's memories (POST /v1/reflect); options are the other ReflectInput fields. */
