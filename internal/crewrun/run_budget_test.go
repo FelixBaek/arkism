@@ -241,6 +241,26 @@ func TestParallelExpertsAskOnce(t *testing.T) {
 	}
 }
 
+// A step with several calls goes on with them while the run waits for the answer about another step of the turn: none is
+// paid for twice.
+func TestStepGoesOnBesideAMoneyQuestion(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Budget: &AgentBudget{MonthlyUSD: 5}}}
+	g := &Graph{Nodes: []Node{node("start", "start"), node("ask", "expert", "expert", "ex", "access", "read"),
+		node("helped", "ai", "access", "read", "collab", "on", "workers", `[{"name":"조사원"},{"name":"작성자"}]`), node("end", "end")},
+		Edges: []Edge{edge("start", "ask"), edge("start", "helped"), edge("ask", "end"), edge("helped", "end")}}
+	e, fs := budgetEngine(t, ex)
+	e.Store, fs.meetings.spend["ex"] = fs, 5.2
+	log := fakeAI(t, e)
+	r := driven(t, e, called(t, fs, wf("w", g), g).ID)
+	if n := r.State.Nodes; r.State.Status != "waiting" || n["ask"].Status != "waiting" || n["helped"].Status != "done" || n["helped"].Runs != 1 || len(specs(t, log)) != 5 {
+		t.Fatal(r.State.Status, r.State.Summary, statuses(r), len(specs(t, log)))
+	}
+	fs.decide(t, r.ID, "ask", true)
+	if r = driven(t, e, r.ID); r.State.Status != "succeeded" || r.State.Nodes["helped"].Runs != 1 || len(specs(t, log)) != 6 {
+		t.Fatal(r.State.Status, r.State.Summary, statuses(r), len(specs(t, log)))
+	}
+}
+
 // A run called by @name asks too, for the expert that was called, also when that expert works by a workflow: the call
 // waits with its child. A $ workflow that another one calls cannot wait, so it says why it stopped.
 func TestCalledExpertLimit(t *testing.T) {

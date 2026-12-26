@@ -83,6 +83,38 @@ func TestFlowAttemptReserveIsAtomicAndNeverRedispatches(t *testing.T) {
 	}
 }
 
+// A step at work goes on with its model calls while the run waits on account of another step of the turn: refusing them
+// would throw away what the step has paid for.
+func TestFlowAttemptGoesOnBesideAWaitingStep(t *testing.T) {
+	for _, kind := range []string{"budget", "capacity", "approval"} {
+		f, run, in := flowAttemptFixture(t)
+		st := *run.CrewRun
+		st.Nodes["end"] = CrewRunNode{Status: "waiting", Runs: 1}
+		st.Status, st.Waiting = "waiting", &CrewRunWaiting{NodeID: "end", Kind: kind, Question: "계속할까요?"}
+		run, e := f.svc.UpdateCrewRun(testCtx, tokEngine, run.ID, CrewRunUpdate{Scope: scopeA, ExpectedRevision: run.Revision, LeaseToken: in.LeaseToken, Run: st})
+		if e != nil {
+			t.Fatal(kind, e)
+		}
+		if a := attemptReserve(t, f, run.ID, in); !a.DispatchAllowed {
+			t.Fatal(kind, a)
+		}
+		in.NodeID, in.CallKey = "end", "main/retry1"
+		if _, e := f.svc.ReserveFlowAttempt(testCtx, tokEngine, run.ID, in); e == nil {
+			t.Fatal(kind, "a step that waits made a call")
+		}
+		run, _ = f.repo.Get(testCtx, colCrewRuns, scopeA, run.ID)
+		st = *run.CrewRun
+		st.Status, st.Waiting = "failed", nil
+		if _, e = f.svc.UpdateCrewRun(testCtx, tokEngine, run.ID, CrewRunUpdate{Scope: scopeA, ExpectedRevision: run.Revision, LeaseToken: in.LeaseToken, Run: st}); e != nil {
+			t.Fatal(kind, e)
+		}
+		in.NodeID = "research"
+		if _, e := f.svc.ReserveFlowAttempt(testCtx, tokEngine, run.ID, in); !errors.Is(e, ErrConflict) {
+			t.Fatal(kind, "a finished run made a call", e)
+		}
+	}
+}
+
 func TestFlowAttemptSettlementKeepsActualEstimateAndUnknownSeparate(t *testing.T) {
 	f, run, in := flowAttemptFixture(t)
 	in.MaxInputTokens, in.MaxOutputTokens = 100, 100

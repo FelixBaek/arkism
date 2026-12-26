@@ -123,7 +123,8 @@ func (s *Service) flowAttemptNode(ctx context.Context, tx Tx, token string, run 
 		}
 		return flowAttemptMeetingNode(ctx, tx, run, n, in, st.Status)
 	}
-	if st.Status != "running" || run.CrewRun.Status != "running" {
+	// The run may wait for an answer meanwhile, on account of another step of the turn.
+	if st.Status != "running" || run.CrewRun.Status != "running" && run.CrewRun.Status != "waiting" {
 		return ErrConflict
 	}
 	return nil

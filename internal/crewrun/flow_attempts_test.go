@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -14,6 +15,14 @@ func (f *childStoreFake) ReserveFlowAttempt(_ context.Context, run Run, in FlowA
 	f.requests = append(f.requests, in)
 	if f.reserveErr != nil {
 		return FlowAttemptReservation{}, f.reserveErr
+	}
+	// Like the server's flowAttemptNode: only a step at work makes calls, in a run that is not over (a team's follow its meeting).
+	if r, ok := f.runs[run.ID]; ok {
+		st := r.State.Nodes[in.NodeID]
+		team := slices.ContainsFunc(r.State.Definition.Graph.Nodes, func(n Node) bool { return n.ID == in.NodeID && n.Type == "team" })
+		if !team && (st == nil || st.Status != "running" || terminal(r.State.Status)) {
+			return FlowAttemptReservation{}, &APIError{409, "revision_conflict"}
+		}
 	}
 	key := fmt.Sprintf("%s/%s/%d/%s", run.ID, in.NodeID, in.Attempt, in.CallKey)
 	if old, ok := f.attempts[key]; ok {
