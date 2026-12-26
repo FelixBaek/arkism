@@ -40,7 +40,8 @@ import (
 //	           fence, done, cwd (template), timeout (default 20m), retries (0-3), access (read: look only;
 //	           write, the default: edit files inside cwd, which it then needs; full: the CLI's no-limits mode).
 //	           A step that may write is not started again, by retries or on the fallback model, once its tool has
-//	           started: it fails with effect_unknown.
+//	           started: it fails with effect_unknown. So does a read step that was seen to call a tool which its
+//	           owner connected to the CLI (MCP).
 //	           Runs RUNNER run-node --json with {model, effort, instructions, task, cwd, access, timeout_s, once, skills} on stdin and reads {ok, output,
 //	           model, effort, cli, duration_ms, error}; ok=false fails the node. Output {output, model, effort,
 //	           cli, duration_ms}. With two or more port names on its outgoing edges (back edges too) the

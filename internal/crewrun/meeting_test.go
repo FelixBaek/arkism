@@ -751,6 +751,22 @@ func TestMeetingObservationFailedFallbackSpendAndLabels(t *testing.T) {
 	}
 }
 
+// The turn of a member who had used a connected tool of the owner's is not done again on the fallback model.
+func TestMeetingTurnThatMayHaveActedIsNotRepeated(t *testing.T) {
+	for err, calls := range map[error]int{effectUnknown("exit_1"): 1, failf("ai_failed", "exit_1"): 2} {
+		x, sp := meetingObservationFixture()
+		sp.agent.FallbackModel = "fallback"
+		n := 0
+		x.e.MeetingAI = func(context.Context, aiSpec) (aiAnswer, error) {
+			n++
+			return aiAnswer{Stopped: map[int]string{1: "effect_unknown"}[calls]}, err
+		}
+		if _, got := x.call(context.Background(), sp, "role", "task"); !errors.Is(got, err) || n != calls {
+			t.Fatal(err, n, got)
+		}
+	}
+}
+
 func TestMeetingObservationSnapshotUsesActuallyReadRevision(t *testing.T) {
 	x, _ := meetingObservationFixture()
 	x.m.TeamSnapshot = nil
