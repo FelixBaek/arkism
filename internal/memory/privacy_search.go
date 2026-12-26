@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -43,8 +44,12 @@ const (
 
 // privacyNotSearched are the stores the search leaves out, and why. Accounts, API keys and connected apps have tables
 // outside these stores and are not searched either.
+//
+// The audit log holds words a person typed: the reason of a decision or an answer (up to 500 letters), and the start of
+// request bodies where the server was told to keep them. It is most of a large database, has no index on words, and
+// nobody may change a row of it; the audit retention takes the words. The app's page and the API name it.
 var privacyNotSearched = map[string]string{
-	"audit_events":            "who did what to which record, by id",
+	"audit_events":            "who did what to which record and the reason they gave, until the audit retention removes it",
 	colProviderUsage:          "counts of model use",
 	colBlobs:                  "bytes of the files a space keeps",
 	colSessionArchiveChunks:   "read with the conversation they belong to",
@@ -130,9 +135,9 @@ type privacySearchStore interface {
 }
 
 // privacyPhrase is what a person looks for, in lower case: with its letters composed and decomposed (NFC and NFD), and
-// also as JSON writes them.
+// also as JSON writes them. stored is every way the document of a record may write it.
 type privacyPhrase struct {
-	forms, quoted []string
+	forms, quoted, stored []string
 }
 
 func newPrivacyPhrase(q string) (privacyPhrase, error) {
@@ -147,7 +152,33 @@ func newPrivacyPhrase(q string) (privacyPhrase, error) {
 			p.quoted = append(p.quoted, strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(form))
 		}
 	}
+	p.stored = slices.Clone(p.quoted)
+	// A text may be JSON itself, such as what a tool answered, with other letters or signs as \uXXXX. The document
+	// quotes its backslash, once more for JSON inside JSON. A capital has a number of its own there, so the phrase is
+	// also looked for as it was typed.
+	for _, form := range slices.Compact(append(slices.Clone(p.forms), norm.NFC.String(q), norm.NFD.String(q))) {
+		for _, escaped := range []string{escapedLetters(form, func(r rune) bool { return r >= utf8.RuneSelf }), escapedLetters(form, func(r rune) bool { return strings.ContainsRune("&<>", r) })} {
+			if escaped != form {
+				p.stored = append(p.stored, strings.ReplaceAll(escaped, "\x00", `\\`), strings.ReplaceAll(escaped, "\x00", `\\\\`))
+			}
+		}
+	}
 	return p, nil
+}
+
+// escapedLetters writes the letters as JSON may, uXXXX after a NUL that stands for its backslashes.
+func escapedLetters(text string, which func(rune) bool) string {
+	var out strings.Builder
+	for _, r := range text {
+		if !which(r) {
+			out.WriteRune(r)
+			continue
+		}
+		for _, unit := range utf16.Encode([]rune{r}) {
+			fmt.Fprintf(&out, "\x00u%04x", unit)
+		}
+	}
+	return out.String()
 }
 
 // privacyPlace is where a text says the phrase: how many letters into it, and how many it takes. partial: only inside a
@@ -340,6 +371,12 @@ func (p privacyPhrase) inValue(v any, found func(string, privacyPlace) bool) boo
 			return true
 		}
 		place, said := p.find(v)
+		if (!said || place.partial) && strings.Contains(v, `\u`) { // JSON in a text
+			plain := string(unescaped([]byte(v)))
+			if at, again := p.find(plain); again {
+				v, place, said = plain, at, true
+			}
+		}
 		return !said || found(v, place)
 	case []any:
 		return !slices.ContainsFunc(v, func(inner any) bool { return !p.inValue(inner, found) })

@@ -6387,7 +6387,6 @@
  "지울 기록": "Catatan yang akan dihapus",
  "볼 권한이 없어 찾지 못했어요": "Tidak dicari karena tidak ada izin",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Hanya admin yang bisa mencari catatan orang lain.",
- "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Tidak dicari: lampiran asli, struktur kode, akun dan kunci akses, cadangan server, dan file percakapan yang tersisa di tiap komputer.",
  "이 계정은 개인정보를 찾아 지울 수 없어요.": "Akun ini tidak bisa mencari dan menghapus data pribadi.",
  "기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.": "Memori dihapus bersama catatan asli sumbernya dan memori lain dari catatan itu. Percakapan dan dokumen dihapus seluruhnya.",
  "이 계정에 지울 권한이 없어요.": "Akun ini tidak punya izin untuk menghapusnya.",
@@ -6517,7 +6516,9 @@
  "설정을 저장하지 못했어요.": "Tidak bisa menyimpan pengaturan.",
  "대화 지우기": "Hapus percakapan",
  "이 대화를 지울까요?": "Hapus percakapan ini?",
- "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Percakapan yang disimpan akan dihapus dan tidak bisa dikembalikan. File asli agen dan isi memori tetap ada."
+ "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Percakapan yang disimpan akan dihapus dan tidak bisa dikembalikan. File asli agen dan isi memori tetap ada.",
+ "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Kata Latin pendek dan angka hanya ditemukan jika berdiri sendiri. Coba juga nama yang lebih panjang atau nomor lengkapnya.",
+ "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Tidak dicari: alasan dan isi permintaan yang tersimpan di log aktivitas, lampiran asli, struktur kode, akun dan kunci akses, cadangan server, dan file percakapan yang tersisa di tiap komputer."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7805,7 +7806,6 @@
  "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "{0} catatan percakapan asli dan memori lain dari sumber yang sama juga ikut terhapus. Jumlah memori lainnya tidak dapat diperiksa.",
  "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Pencarian berhenti ({0}). Sejauh ini ditemukan {1}, dan masih ada tempat yang belum dicari.",
  "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} di antaranya dipakai bersama oleh semua orang.",
- "같은 원본에서 나와 함께 지워지는 기록: {0}": "Ikut terhapus, dari sumber yang sama: {0}",
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Memeriksa apa saja yang ikut terhapus… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} tidak dapat dihapus. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Tidak ada yang dihapus karena apa saja yang ikut terhapus tidak dapat diperiksa ({0}).",
@@ -7818,7 +7818,14 @@
  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Pengeditan, penghapusan, pemulihan, dan persetujuan skill dihitung sejak {0}.",
  "연결 요청 {0}개": "Permintaan koneksi: {0}",
  "답을 보내지 못했어요 ({0}).": "Tidak dapat mengirim jawaban ({0}).",
- "적어도 {0}까지 보관해요": "Disimpan setidaknya sampai {0}"
+ "적어도 {0}까지 보관해요": "Disimpan setidaknya sampai {0}",
+ "한 번에 접수한 삭제 요청 {0}건 중 {1}건이 서버에서 끝났어요": "Permintaan penghapusan yang dikirim bersama: {0}, selesai di server: {1}",
+ "{0}건은 상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.": "Status {0} permintaan tidak dapat dibaca. Belum diketahui apakah semuanya sudah terhapus.",
+ "이전 내역 {0}개 더 보기": "Tampilkan {0} entri sebelumnya",
+ "이 앱에서 지난 7일 동안 접수한 요청만, 최근 {0}건까지 보여 드려요.": "Hanya permintaan dari aplikasi ini dalam 7 hari terakhir yang ditampilkan, hingga {0} terbaru.",
+ "함께 지워지는 기록: {0}": "Ikut terhapus: {0}",
+ "함께 지워지는 기록 가운데 {0}개는 모두가 함께 쓰는 것이에요.": "Dari yang ikut terhapus, dipakai bersama semua orang: {0}",
+ "“{0}” 찾기를 멈췄어요. 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Pencarian “{0}” dihentikan. Sejauh ini ditemukan {1}. Masih ada tempat yang belum dicari."
  },
  "fallback": [
  "현재 순위 기준 보기",

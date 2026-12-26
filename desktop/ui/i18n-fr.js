@@ -6387,7 +6387,6 @@
  "지울 기록": "Enregistrements à effacer",
  "볼 권한이 없어 찾지 못했어요": "Non recherché, accès refusé",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Seul un administrateur peut chercher dans les enregistrements d'autres personnes.",
- "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "La recherche ne couvre pas les pièces jointes d'origine, la structure du code, les comptes et clés d'accès, les sauvegardes du serveur ni les fichiers de conversation restés sur chaque ordinateur.",
  "이 계정은 개인정보를 찾아 지울 수 없어요.": "Ce compte ne peut pas rechercher ni effacer les données personnelles.",
  "기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.": "Une mémoire est effacée avec l'original dont elle vient et les autres mémoires issues de cet original. Les conversations et les documents sont effacés en entier.",
  "이 계정에 지울 권한이 없어요.": "Ce compte n'a pas l'autorisation de les effacer.",
@@ -6517,7 +6516,9 @@
  "설정을 저장하지 못했어요.": "Impossible d'enregistrer le réglage.",
  "대화 지우기": "Supprimer la conversation",
  "이 대화를 지울까요?": "Supprimer cette conversation ?",
- "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "La conversation conservée sera supprimée, sans retour possible. Les fichiers d'origine de l'agent et le contenu des souvenirs restent."
+ "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "La conversation conservée sera supprimée, sans retour possible. Les fichiers d'origine de l'agent et le contenu des souvenirs restent.",
+ "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Les mots latins courts et les nombres ne sont trouvés que s'ils apparaissent seuls. Essayez aussi le nom plus long ou le numéro complet.",
+ "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "La recherche ne couvre pas les motifs et contenus de requêtes conservés dans le journal d'activité, les pièces jointes d'origine, la structure du code, les comptes et clés d'accès, les sauvegardes du serveur ni les fichiers de conversation restés sur chaque ordinateur."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7805,7 +7806,6 @@
  "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "Les {0} enregistrement(s) de conversation d'origine et les autres souvenirs issus des mêmes sources seront aussi supprimés. Leur nombre n'a pas pu être vérifié.",
  "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "La recherche s'est arrêtée ({0}). Elle a trouvé {1} résultat(s) jusqu'ici et certains endroits n'ont pas encore été parcourus.",
  "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} d'entre eux sont partagés par tous.",
- "같은 원본에서 나와 함께 지워지는 기록: {0}": "Aussi supprimés, issus des mêmes sources : {0}",
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Vérification de ce qui serait aussi supprimé… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} ne peuvent pas être supprimés. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Rien n'a été supprimé, car il n'a pas été possible de vérifier ce qui le serait aussi ({0}).",
@@ -7818,7 +7818,14 @@
  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Les modifications, suppressions, restaurations et approbations de compétences sont comptées depuis le {0}.",
  "연결 요청 {0}개": "Demandes de connexion : {0}",
  "답을 보내지 못했어요 ({0}).": "Impossible d’envoyer la réponse ({0}).",
- "적어도 {0}까지 보관해요": "Gardé au moins jusqu'au {0}"
+ "적어도 {0}까지 보관해요": "Gardé au moins jusqu'au {0}",
+ "한 번에 접수한 삭제 요청 {0}건 중 {1}건이 서버에서 끝났어요": "Demandes d'effacement envoyées ensemble : {0}, terminées sur le serveur : {1}",
+ "{0}건은 상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.": "État illisible : {0}. On ne sait pas encore si tout est effacé.",
+ "이전 내역 {0}개 더 보기": "Afficher {0} entrées plus anciennes",
+ "이 앱에서 지난 7일 동안 접수한 요청만, 최근 {0}건까지 보여 드려요.": "Seules les demandes faites depuis cette application ces 7 derniers jours sont affichées, jusqu'aux {0} plus récentes.",
+ "함께 지워지는 기록: {0}": "Aussi supprimés : {0}",
+ "함께 지워지는 기록 가운데 {0}개는 모두가 함께 쓰는 것이에요.": "Parmi eux, partagés avec tout le monde : {0}",
+ "“{0}” 찾기를 멈췄어요. 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Recherche de « {0} » arrêtée. Trouvés jusqu'ici : {1}. Certains endroits n'ont pas encore été explorés."
  },
  "fallback": [
  "현재 순위 기준 보기",

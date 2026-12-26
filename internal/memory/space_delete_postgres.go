@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 )
 
@@ -33,6 +34,9 @@ func (p *Postgres) SpaceArtifacts(ctx context.Context, space Scope, limit int) (
 func (p *Postgres) EraseSpace(ctx context.Context, space Scope, only *spaceClear) (map[string]int64, error) {
 	if !validScope(space) {
 		return nil, ErrInvalid
+	}
+	if busy, err := p.spaceCopying(ctx, space); err != nil || busy { // it would carry on with half of the space, or fill the deleted one again
+		return nil, cmp.Or(err, ErrConflict)
 	}
 	if only != nil {
 		return p.clearSpaceRecords(ctx, space, only)

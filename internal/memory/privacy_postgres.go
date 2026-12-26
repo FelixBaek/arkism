@@ -554,6 +554,11 @@ func (p *Postgres) PrivacyFence(ctx context.Context, in PrivacyFenceInput) (Priv
 	return result, nil
 }
 
+// privacyStillCitingSQL counts the level's records that still rest on an erased source, store by store like
+// privacyImpactRecordsSQL.
+const privacyStillCitingSQL = `SELECT count(*) FROM memory_records WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4
+ AND collection=ANY($6) AND (EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(doc->'sources')='array' THEN doc->'sources' ELSE '[]'::jsonb END) x WHERE x->>'source_id'=ANY($5)) OR doc->>'source_event_id'=ANY($5))`
+
 func (p *Postgres) VerifyPrivacyPurge(ctx context.Context, scope Scope, impact PrivacyImpact) (PrivacyPurgeReport, error) {
 	if p.tx == nil || checkScope(scope) != nil {
 		return PrivacyPurgeReport{}, ErrInvalid
@@ -568,7 +573,7 @@ func (p *Postgres) VerifyPrivacyPurge(ctx context.Context, scope Scope, impact P
 		}
 	}
 	var remaining int
-	if err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4 AND collection NOT IN ('jobs','audit_events','provider_usage','blobs') AND (EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(doc->'sources')='array' THEN doc->'sources' ELSE '[]'::jsonb END) x WHERE x->>'source_id'=ANY($5)) OR doc->>'source_event_id'=ANY($5))`, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, impact.SourceEventIDs).Scan(&remaining); err != nil {
+	if err := p.q().QueryRow(ctx, privacyStillCitingSQL, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, impact.SourceEventIDs, privacyCitingStores).Scan(&remaining); err != nil {
 		return report, pgErr(err)
 	}
 	if remaining != 0 {

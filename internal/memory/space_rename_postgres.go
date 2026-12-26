@@ -113,7 +113,7 @@ func (p *Postgres) renameSpace(ctx context.Context, mv spaceMove, execute bool) 
 			return err
 		}
 		report = planned
-		if err = pg.moveSpace(ctx, m, slices.Sorted(maps.Keys(report.Records))); err == nil && m.lost {
+		if err = pg.moveSpace(ctx, m, slices.Sorted(maps.Keys(report.Records))); err == nil && m.kept {
 			err = pg.keepFormerName(ctx, mv.from, mv.to)
 		}
 		if err != nil || mv.actor == "" {
@@ -225,17 +225,28 @@ func (p *Postgres) checkSpaceRename(ctx context.Context, mv spaceMove) error {
 		return ErrHandleTaken
 	}
 	var busy bool
-	err = p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND status=$4 AND lease_until > now())
- OR $5 AND EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND kind=ANY($6) AND updated_at > $7 AND workspace_id=$2
-  AND doc->'space_job'->>'state'='queued' AND (project_id=$3 OR doc->'space_job'->'target'->>'project_id'=$3))`,
-		colJobs, from.WorkspaceID, from.ProjectID, JobStatusRunning, mv.actor != "", []string{spaceJobExport, spaceJobImport, spaceJobClone}, time.Now().Add(-spaceJobTimeout-time.Minute)).Scan(&busy)
+	err = p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND status=$4 AND lease_until > now())`,
+		colJobs, from.WorkspaceID, from.ProjectID, JobStatusRunning).Scan(&busy)
 	if err != nil {
 		return pgErr(err)
+	}
+	if !busy && mv.actor != "" {
+		if busy, err = p.spaceCopying(ctx, from); err != nil {
+			return err
+		}
 	}
 	if busy {
 		return ErrConflict
 	}
 	return nil
+}
+
+// spaceCopying says whether an export or an import of the space, or a copy from or to it, runs in the server. The row of
+// a copy lies in its source, which the person who asks may not see, so the database looks (migration 0026).
+func (p *Postgres) spaceCopying(ctx context.Context, space Scope) (bool, error) {
+	var busy bool
+	err := p.q().QueryRow(ctx, `SELECT arkism.space_copying($1,$2,$3)`, space.WorkspaceID, space.ProjectID, time.Now().Add(-spaceJobTimeout-time.Minute)).Scan(&busy)
+	return busy, spaceGrantErr(err)
 }
 
 // spaceRow is one stored record of the space being renamed.
@@ -297,14 +308,15 @@ func (p *Postgres) moveSpace(ctx context.Context, m *spaceRenamer, collections [
 	return spaceGrantErr(err)
 }
 
-// keepFormerName adds the old name to those the space had (formerNames); a record of an earlier rename has moved along.
+// keepFormerName adds the old name to those the space had (formerNames), also a second time: the ids follow every rename.
+// A record of an earlier rename has moved along.
 func (p *Postgres) keepFormerName(ctx context.Context, from, to Scope) error {
 	now, id := time.Now().UTC(), scopedSingletonID(formerNames, to)
 	r, err := p.Get(ctx, colJobs, to, id)
 	if errors.Is(err, ErrNotFound) {
 		return p.Insert(ctx, colJobs, Record{ID: id, Scope: to, Kind: "space_former_names", Status: JobStatusDone, Revision: 1, Tags: []string{from.ProjectID}, CreatedAt: now, UpdatedAt: now})
 	}
-	if err != nil || slices.Contains(r.Tags, from.ProjectID) {
+	if err != nil {
 		return err
 	}
 	r.Tags, r.Revision, r.UpdatedAt = append(r.Tags, from.ProjectID), r.Revision+1, now

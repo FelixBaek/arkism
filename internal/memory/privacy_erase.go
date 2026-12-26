@@ -61,7 +61,7 @@ type PrivacyEraseOutput struct {
 	Erased    int                   `json:"erased"` // records that are gone, go in the background, or no longer said the phrase
 	Deletions []PrivacyErasure      `json:"deletions"`
 	Failed    []PrivacyEraseFailure `json:"failed"`
-	Takes     []PrivacyRecord       `json:"takes,omitempty"` // dry run: other records that rest on the same sources and go too
+	Takes     []PrivacyRecord       `json:"takes,omitempty"` // dry run: other records that rest on the same sources, or were written from what goes, and go too
 }
 
 // Why a record that is out of use is not erased.
@@ -85,6 +85,7 @@ type privacyEraser struct {
 	out           *PrivacyEraseOutput
 	dry           bool
 	sources, work []privacyTarget
+	loose, gone   []string // dry run: memories that go by themselves, and what goes with a source and may be cited
 }
 
 // ErasePersonalData erases records a search found, unless one no longer says the phrase.
@@ -125,6 +126,9 @@ func (s *Service) ErasePersonalData(ctx context.Context, token string, in Privac
 			}
 		}
 		e.request(ctx, "work_checkpoint", e.free(ctx, "work_checkpoint", e.work))
+		if err := e.takeDerived(ctx); err != nil {
+			return out, err // who is asked must not be told less than what goes
+		}
 	}
 	out.Takes = slices.DeleteFunc(out.Takes, func(taken PrivacyRecord) bool { return slices.Contains(in.Items, taken) })
 	return out, ctx.Err()
@@ -220,6 +224,9 @@ func (e *privacyEraser) done(item PrivacyRecord, err error) {
 		return
 	}
 	code, _ := errorResponse(err)
+	if errors.Is(err, errPrivacyHeld) {
+		code = privacyCodeHeld
+	}
 	e.out.Failed = append(e.out.Failed, PrivacyEraseFailure{PrivacyRecord: item, Code: code})
 }
 
@@ -240,6 +247,12 @@ func (e *privacyEraser) erase(ctx context.Context, item PrivacyRecord, r Record)
 		}
 	}
 	if e.dry {
+		if item.Collection == colMemories {
+			e.loose = append(e.loose, item.ID)
+			if r.Proposal != nil { // the entry it was reviewed as
+				e.takes(e.level, *r.Proposal)
+			}
+		}
 		e.done(item, nil)
 		return
 	}
@@ -353,13 +366,16 @@ func (e *privacyEraser) take(ctx context.Context, kind string, ids []string) err
 		return err
 	}
 	impact, err := e.s.previewPrivacyDeletion(ctx, e.token, in)
+	if err != nil {
+		return err // then nothing of it goes
+	}
+	e.takes(e.level, impact.Records...)
 	for _, ref := range impact.Records {
-		taken := PrivacyRecord{Collection: ref.Collection, ID: ref.ID, UserID: e.level.UserID, AgentID: e.level.AgentID}
-		if !slices.Contains(e.out.Takes, taken) {
-			e.out.Takes = append(e.out.Takes, taken)
+		if ref.Collection == colMemories || ref.Collection == colObservations {
+			e.gone = append(e.gone, ref.ID)
 		}
 	}
-	return err
+	return nil
 }
 
 // eraseRecord erases what no source and no privacy deletion takes along.

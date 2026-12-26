@@ -5,7 +5,10 @@
 --   * a copy starts a new name with the grants of that person and of the server's own workers;
 --   * a rename gives the new name every grant of the old one, and takes them from the old name at the end.
 -- Each grant is as it is in the source, so nobody gets more than they have there. A name that keeps a row
--- of any table, or that another person or agent has a grant for, is in use and is refused.
+-- of any table, or that another person or agent has a grant for, is in use and is refused. Of a deleted space
+-- two things stay under its name: the audit row that says who deleted it, which holds the name until the audit
+-- retention removes it, and the decision counts, which nothing removes. Those alone do not hold a name; the
+-- space that takes it starts counting anew.
 
 -- The administrator's principal id; NULL for the schema owner's own connection.
 CREATE OR REPLACE FUNCTION arkism.space_admin(org text, project text) RETURNS text
@@ -68,7 +71,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
 DECLARE who text := arkism.space_admin(org,source);
 BEGIN
  RETURN source<>target
-  AND NOT EXISTS (SELECT 1 FROM arkism.space_contents(org,target) x WHERE x.n>0 AND x.part<>'grant')
+  AND NOT EXISTS (SELECT 1 FROM arkism.space_contents(org,target) x WHERE x.n>0 AND x.part<>'grant' AND x.name<>'decision_daily_counts')
   AND NOT EXISTS (SELECT 1 FROM arkism.project_memberships m JOIN arkism.principals p ON p.id=m.principal_id
    WHERE m.organization_id=org AND m.project_id=target AND p.role IN ('human','agent')
     AND p.id IS DISTINCT FROM CASE WHEN moving THEN who END);
@@ -81,6 +84,7 @@ BEGIN
  IF NOT arkism.space_name_free(org,source,target,moving) THEN
   RAISE EXCEPTION 'project name in use' USING ERRCODE='AKS02';
  END IF;
+ DELETE FROM arkism.decision_daily_counts WHERE workspace_id=org AND project_id=target;
  INSERT INTO arkism.project_memberships AS t (organization_id,project_id,principal_id,active)
   SELECT org,target,m.principal_id,m.active FROM arkism.project_memberships m JOIN arkism.principals p ON p.id=m.principal_id
   WHERE m.organization_id=org AND m.project_id=source AND (moving OR p.id=who OR p.role NOT IN ('human','agent'))
@@ -89,6 +93,20 @@ BEGIN
   SELECT x.principal_id,org,target,x.action,x.allowed FROM arkism.principal_permissions x JOIN arkism.principals p ON p.id=x.principal_id
   WHERE x.organization_id=org AND x.project_id=source AND (moving OR p.id=who OR p.role NOT IN ('human','agent'))
   ON CONFLICT (principal_id,organization_id,project_id,action) DO UPDATE SET allowed=t.allowed OR excluded.allowed;
+END $$;
+
+-- Whether an export or an import of a space, or a copy from or to it, was started since then and has not ended:
+-- the space may then not be deleted, cleared or renamed. The row of a copy lies in its source.
+CREATE OR REPLACE FUNCTION arkism.space_copying(org text, project text, since timestamptz) RETURNS boolean
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,arkism AS $$
+BEGIN
+ IF NOT arkism.has_permission(org,project,'db:write') AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles
+   WHERE rolname=COALESCE(NULLIF(current_setting('role',true),'none'),session_user::text) AND (rolsuper OR rolbypassrls OR rolname='arkism_init')) THEN
+  RAISE EXCEPTION 'write permission required' USING ERRCODE='AKS01';
+ END IF;
+ RETURN EXISTS (SELECT 1 FROM arkism.memory_records WHERE collection='jobs' AND kind IN ('space_export','space_import','space_clone')
+  AND updated_at>since AND workspace_id=org AND doc->'space_job'->>'state'='queued'
+  AND (project_id=project OR doc->'space_job'->'target'->>'project_id'=project));
 END $$;
 
 -- Those of the names that have no access to the space, for whoever may write for everybody there: an import
@@ -144,11 +162,11 @@ END $$;
 
 REVOKE ALL ON FUNCTION arkism.space_admin(text,text), arkism.space_contents(text,text), arkism.space_inventory(text,text),
  arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text),
- arkism.space_strangers(text,text,text[]) FROM PUBLIC;
+ arkism.space_strangers(text,text,text[]), arkism.space_copying(text,text,timestamptz) FROM PUBLIC;
 DO $$ DECLARE role_name text; BEGIN
  FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','arkism_app'] LOOP
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=role_name) THEN
-   EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.space_inventory(text,text), arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text), arkism.space_strangers(text,text,text[]) TO %I', role_name);
+   EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.space_inventory(text,text), arkism.space_name_free(text,text,text,boolean), arkism.open_space(text,text,text,boolean), arkism.close_space(text,text,text), arkism.space_strangers(text,text,text[]), arkism.space_copying(text,text,timestamptz) TO %I', role_name);
   END IF;
  END LOOP;
 END $$;

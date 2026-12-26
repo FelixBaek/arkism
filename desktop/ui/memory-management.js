@@ -17,7 +17,7 @@
   function deletionStatus(job) {
     const d = job?.privacy_deletion || {}, r = d.report || {};
     const labels = { requested: "지우기 요청을 받았어요", authorized: "곧 지우기 시작해요", quarantined: "아무도 볼 수 없게 막았고 곧 지워요", discovering_impact: "함께 지울 것을 찾고 있어요", purging_runtime: "실행 기록을 지우고 있어요", purging_derived: "원본과 여기서 나온 기억을 지우고 있어요", waiting_for_retention_or_backup: "서버에서 지웠고 예전 백업이 사라지기를 기다려요", verifying: "다 지워졌는지 확인하고 있어요", completed: "서버에서 다 지웠어요", partial: "아직 남은 것이 있어 다시 지우고 있어요", failed: "끝까지 지우지 못했어요", held: "보관해야 하는 자료라 지우기를 멈췄어요", cancelled: "지우기를 취소했어요" };
-    return { label: labels[d.state] || "상태를 알 수 없어요", accessRemoved: r.live_access_removed === true,
+    return { label: labels[d.state] || "상태를 알 수 없어요", accessRemoved: r.live_access_removed === true, erased: ["completed", "waiting_for_retention_or_backup"].includes(d.state),
       runtimePurged: r.runtime_purged === true, derivedPurged: r.derived_purged === true, artifactsPurged: r.artifacts_purged === true,
       backup: r.backup_expiry_pending ? "지우기 전에 만든 백업에 아직 남아 있을 수 있어요" : r.backup_oldest_retained_at ? "지우기 전에 만든 백업은 이제 없어요" : "아직 확인하지 않았어요",
       externalVerification: "내려받은 파일이나 따로 만든 사본은 여기서 지워지지 않아요." };

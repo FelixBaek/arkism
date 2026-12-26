@@ -10,6 +10,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -662,17 +663,51 @@ func (s *Service) DeleteWikiPage(ctx context.Context, token, id string, in WikiP
 	if err != nil {
 		return out, err
 	}
-	// A full window may hide a page that links here: refuse rather than leave a link dangling.
-	if len(rows) > wikiListLimit {
-		return out, ErrConflict
-	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		out.Deleted, out.Unlinked = []string{}, []string{}
 		page := Record{ID: id, Revision: in.ExpectedRevision}
+		if len(rows) > wikiListLimit { // a page outside the window may link here
+			if rows, err = s.wikiPagesLinkingTo(ctx, tx, in.Scope, id); err != nil {
+				return err
+			}
+		}
 		if err := s.deleteWikiPages(ctx, tx, in.Scope, d.PrincipalID, rows, []Record{page}, &out); err != nil {
 			return err
 		}
 		return audit(ctx, tx, in.Scope, d.PrincipalID, "wiki:page_deleted", id)
 	})
 	return out, err
+}
+
+// wikiPagesLinkingTo reads every page of a large wiki and returns those that link to the page.
+func (s *Service) wikiPagesLinkingTo(ctx context.Context, tx Tx, scope Scope, id string) ([]Record, error) {
+	store, ok := tx.(interface {
+		RecordsAfter(context.Context, Scope, string, string, int) ([]Record, error)
+	})
+	if !ok {
+		return nil, ErrConflict // refuse rather than leave a link dangling
+	}
+	page, err := s.getWikiPage(ctx, tx, scope, id)
+	if err != nil {
+		return nil, err
+	}
+	slug, linking := page.Wiki.Page.Slug, []Record{}
+	for after := ""; ; {
+		rows, err := store.RecordsAfter(ctx, scope, colWikiPages, after, 100)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if r.ID <= after {
+				return nil, ErrUnavailable
+			}
+			after = r.ID
+			if p := wikiPageOf(r); p != nil && (p.Reviewed != nil && slices.Contains(p.Reviewed.Links, slug) || p.Draft != nil && slices.Contains(p.Draft.Links, slug)) {
+				linking = append(linking, r)
+			}
+		}
+		if len(rows) < 100 {
+			return linking, nil
+		}
+	}
 }

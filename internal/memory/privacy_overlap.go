@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 )
 
+// errPrivacyHeld refuses an erasure of which a legal hold keeps a part.
+var errPrivacyHeld = reasonError{ErrConflict, "a legal hold keeps a part of it"}
+
 type privacyOverlapStore interface {
 	CheckPrivacyOverlap(context.Context, Scope, string, string, PrivacyImpact, bool) error
 }
@@ -49,10 +52,12 @@ func (p *Postgres) CheckPrivacyOverlap(ctx context.Context, scope Scope, id, tar
 	if err != nil {
 		return pgErr(err)
 	}
-	if blocked {
+	switch {
+	case blocked && holding:
 		return ErrConflict
-	}
-	if holding {
+	case blocked:
+		return errPrivacyHeld
+	case holding:
 		return p.checkArtifactHoldBoundary(ctx, scope, id)
 	}
 	return nil

@@ -6387,7 +6387,6 @@
  "지울 기록": "Registros a apagar",
  "볼 권한이 없어 찾지 못했어요": "Não pesquisado: sem permissão",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Só um administrador pode buscar nos registros de outras pessoas.",
- "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "A busca não inclui os anexos originais, a estrutura do código, contas e chaves de acesso, backups do servidor nem arquivos de conversa que ficaram em cada computador.",
  "이 계정은 개인정보를 찾아 지울 수 없어요.": "Esta conta não pode buscar nem apagar dados pessoais.",
  "기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.": "Uma memória é apagada junto com o original de onde veio e as outras memórias desse original. Conversas e documentos são apagados por inteiro.",
  "이 계정에 지울 권한이 없어요.": "Esta conta não tem permissão para apagá-los.",
@@ -6517,7 +6516,9 @@
  "설정을 저장하지 못했어요.": "Não foi possível salvar a configuração.",
  "대화 지우기": "Excluir conversa",
  "이 대화를 지울까요?": "Excluir esta conversa?",
- "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "A conversa guardada será excluída e não poderá ser restaurada. Os arquivos originais do agente e o conteúdo das memórias continuam."
+ "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "A conversa guardada será excluída e não poderá ser restaurada. Os arquivos originais do agente e o conteúdo das memórias continuam.",
+ "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Palavras latinas curtas e números só são encontrados quando aparecem sozinhos. Tente também o nome mais longo ou o número completo.",
+ "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "A busca não inclui os motivos e conteúdos de solicitações guardados no registro de atividades, os anexos originais, a estrutura do código, contas e chaves de acesso, backups do servidor nem arquivos de conversa que ficaram em cada computador."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7805,7 +7806,6 @@
  "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "Os {0} registros da conversa original e as outras memórias da mesma origem também serão apagados. Não foi possível verificar quantas são.",
  "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "A busca parou ({0}). Até agora encontrou {1}, e ainda há lugares não pesquisados.",
  "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} deles são compartilhados por todos.",
- "같은 원본에서 나와 함께 지워지는 기록: {0}": "Também apagados, da mesma origem: {0}",
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Verificando o que mais seria apagado… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} não podem ser apagados. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Nada foi apagado, porque não foi possível verificar o que mais seria apagado ({0}).",
@@ -7818,7 +7818,14 @@
  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Edições, remoções, restaurações e aprovações de skills são contadas desde {0}.",
  "연결 요청 {0}개": "Pedidos de conexão: {0}",
  "답을 보내지 못했어요 ({0}).": "Não foi possível enviar a resposta ({0}).",
- "적어도 {0}까지 보관해요": "Fica guardada pelo menos até {0}"
+ "적어도 {0}까지 보관해요": "Fica guardada pelo menos até {0}",
+ "한 번에 접수한 삭제 요청 {0}건 중 {1}건이 서버에서 끝났어요": "Pedidos de exclusão enviados juntos: {0}; concluídos no servidor: {1}",
+ "{0}건은 상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.": "Não foi possível ler o estado de {0}. Ainda não se sabe se tudo foi apagado.",
+ "이전 내역 {0}개 더 보기": "Mostrar mais {0} registros anteriores",
+ "이 앱에서 지난 7일 동안 접수한 요청만, 최근 {0}건까지 보여 드려요.": "São mostrados apenas os pedidos feitos neste app nos últimos 7 dias, até os {0} mais recentes.",
+ "함께 지워지는 기록: {0}": "Também apagados: {0}",
+ "함께 지워지는 기록 가운데 {0}개는 모두가 함께 쓰는 것이에요.": "Do que também será apagado, compartilhado com todos: {0}",
+ "“{0}” 찾기를 멈췄어요. 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Busca por “{0}” interrompida. Encontrados até agora: {1}. Ainda há lugares não pesquisados."
  },
  "fallback": [
  "현재 순위 기준 보기",

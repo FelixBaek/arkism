@@ -312,6 +312,37 @@ func TestPostgresPersonalDataSearchReadsAnEncryptedSpace(t *testing.T) {
 	}
 }
 
+// A text that is JSON itself, such as what a tool answered, may write its letters as numbers. They are found all the
+// same, shown as letters, and erased.
+func TestPostgresPersonalDataInJSONText(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := ownersScope(e.project)
+	once := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: `{"name":"\ud64d\uae38\ub3d9","seat":"window"}`})
+	twice := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: `{"answer":"{\"name\":\"\\ud64d\\uae38\\ub3d9\"}"}`})
+	e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: `{"name":"\ud64d\uae38"}`})
+	cyrillic := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: `{"name":"\u0418\u0432\u0430\u043d"}`})
+	found := e.personalData(t, e.owner, own, "홍길동")
+	if len(found.Items) != 2 {
+		t.Fatalf("found %+v", found.Items)
+	}
+	for _, f := range found.Items {
+		if !strings.Contains(f.Passage, "홍길동") {
+			t.Errorf("%s is shown as %q", f.ID, f.Passage)
+		}
+	}
+	if found := e.personalData(t, e.owner, own, "Иван"); len(found.Items) != 1 || found.Items[0].ID != cyrillic.ID {
+		t.Fatalf("found %+v", found.Items)
+	}
+	if out := e.erase(t, e.owner, own, "홍길동", found.records()); out.Erased != 2 {
+		t.Fatalf("erase = %+v", out)
+	}
+	for _, r := range []Record{once, twice} {
+		if left, err := e.admin.Get(testCtx, colMemories, own, r.ID); err == nil && left.Text != "" {
+			t.Errorf("%s still says %q", r.ID, left.Text)
+		}
+	}
+}
+
 // storedMarkerRowsIn counts the stored records whose bytes or searchable columns say marker, audit entries aside.
 func storedMarkerRowsIn(t *testing.T, p *Postgres, marker string) int {
 	t.Helper()
@@ -367,13 +398,17 @@ func TestPostgresPersonalDataReadsNoOtherRows(t *testing.T) {
 		t.Fatalf("read %d rows to %+v, found %v: %v", seen, last, rows, err)
 	}
 	user := "team:bob"
-	plan := e.planOf(t, e.bob, privacyRowsSQL(colMemories, true, false), e.bobS.WorkspaceID, e.bobS.ProjectID, q.Phrase.quoted, user, nil, "", "", "", 10, colMemories, false)
+	plan := e.planOf(t, e.bob, privacyRowsSQL(colMemories, true, false), e.bobS.WorkspaceID, e.bobS.ProjectID, q.Phrase.stored, user, nil, "", "", "", 10, colMemories, false)
 	if readsManyRows(plan) {
 		t.Fatalf("the search reads other rows:\n%s", plan)
 	}
 	plan = e.planOf(t, e.bob, privacyImpactRecordsSQL, e.bobS.WorkspaceID, e.bobS.ProjectID, user, "", []string{"nowhere"}, []string{"no-trace"}, []string{}, privacyCitingStores, 1000)
 	if readsManyRows(plan) {
 		t.Fatalf("a deletion reads the audit log:\n%s", plan)
+	}
+	plan = e.planOf(t, e.bob, privacyStillCitingSQL, e.bobS.WorkspaceID, e.bobS.ProjectID, user, "", []string{"nowhere"}, privacyCitingStores)
+	if readsManyRows(plan) {
+		t.Fatalf("the check of a deletion reads the audit log:\n%s", plan)
 	}
 }
 

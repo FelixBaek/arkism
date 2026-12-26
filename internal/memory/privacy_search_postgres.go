@@ -103,7 +103,7 @@ func (p *Postgres) privacyLevels(ctx context.Context, q privacyRowsQuery) (found
 
 func (p *Postgres) privacyRows(ctx context.Context, q privacyRowsQuery, user *string) ([]privacyRow, privacyKey, int, error) {
 	last, seen := q.After, 0
-	args := []any{q.Space.WorkspaceID, q.Space.ProjectID, q.Phrase.quoted, user, q.IDs, q.After.UserID, q.After.AgentID, q.After.ID, q.Limit}
+	args := []any{q.Space.WorkspaceID, q.Space.ProjectID, q.Phrase.stored, user, q.IDs, q.After.UserID, q.After.AgentID, q.After.ID, q.Limit}
 	records := !slices.Contains([]string{storeEntities, storeRelations, storeRetrievalTraces}, q.Store)
 	if records {
 		args = append(args, q.Store, q.Store == colSessionArchives)
