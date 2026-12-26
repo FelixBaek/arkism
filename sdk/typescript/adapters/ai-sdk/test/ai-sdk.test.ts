@@ -57,7 +57,7 @@ test("tools recall approved memories and propose candidates", { skip }, async ()
   assert.match(String(await tools.remember.execute!({ text: "a secret" }, opts)), /Not saved.*secret_detected/);
   const capture = calls[2].body as { event: { type: string; origin_product: string }; claims: Array<{ text: string }> };
   assert.deepEqual([calls[2].url, capture.event.type, capture.event.origin_product, capture.claims[0].text],
-    ["http://x/v1/capture", "explicit_remember", "ai-sdk-adapter", "Uses pnpm"]);
+    ["http://x/v1/capture", "turn_completed", "ai-sdk-adapter", "Uses pnpm"]);
 });
 
 test("an outage is logged and the agent goes on; strict raises", { skip }, async (t) => {

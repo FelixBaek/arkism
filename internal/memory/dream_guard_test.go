@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -285,7 +286,7 @@ func TestDreamFaithfulRefusesInjectedRewrites(t *testing.T) {
 }
 
 // A classifier's newer_version from an inferred claim never retires a memory a person wrote: the
-// candidate waits, the person's memory stays active, and an invalidation proposal is left for a person.
+// person's memory stays active and the claim is rejected, with nothing left for a person to decide.
 func TestDreamNewerVersionFromInferenceLeavesPersonsMemory(t *testing.T) {
 	s := newDreamSeed(t, nil)
 	f := s.f
@@ -298,21 +299,21 @@ func TestDreamNewerVersionFromInferenceLeavesPersonsMemory(t *testing.T) {
 	d := &dreamer{s: f.svc, token: s.worker, scope: scopeA, set: dreamConfig(), principal: "dream-worker", runID: "dream-run-pinned",
 		run: &DreamRun{seen: map[string]int64{}}, known: map[string]int64{}, deadline: time.Now().Add(time.Minute)}
 	ctx := context.WithValue(testCtx, dreamRunKey{}, d.runID)
-	if err := d.settle(ctx, inferred, judgeCandidate(inferred, 0.5)); err != nil {
+	if err := errors.Join(d.save(ctx, true), d.settle(ctx, inferred, judgeCandidate(inferred, 0.5))); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.run.Changes) != 0 || len(d.run.Skipped) != 1 || d.run.Skipped[0].Reason != "needs_person" {
-		t.Fatal("an inferred newer_version retired a person's memory", d.run.Changes, d.run.Skipped)
+	s.expectRejectedFor(t, d.run, inferred, written, "needs_person")
+}
+
+// expectRejectedFor: the run rejected claim because it may not replace kept, which stands with no proposal.
+func (s dreamSeed) expectRejectedFor(t *testing.T, run *DreamRun, claim, kept Record, reason string) {
+	t.Helper()
+	if len(run.Skipped) != 0 || len(run.Changes) != 1 || run.Changes[0].Op != "reject" || run.Changes[0].Reason != reason+" kept "+kept.ID {
+		t.Fatal("the claim was not rejected for what stands", run.Changes, run.Skipped)
 	}
-	s.expect(t, "pinned", map[string]map[string]string{colMemories: {written.ID: "active"}, "memory_candidates": {inferred.ID: "candidate"}})
-	proposals := 0
-	for _, r := range f.repo.store[colMaintenance] {
-		if r.Maintenance != nil && r.Maintenance.Type == invalidationType && r.Maintenance.Memory != nil && r.Maintenance.Memory.ID == written.ID && r.Maintenance.Reason == "outdated" {
-			proposals++
-		}
-	}
-	if proposals != 1 {
-		t.Fatal("no proposal left for a person", proposals)
+	s.expect(t, reason, map[string]map[string]string{colMemories: {kept.ID: "active"}, "memory_candidates": {claim.ID: "rejected"}})
+	if n := s.outdatedProposals(kept.ID); n != 0 {
+		t.Fatal("a question left for a person", n)
 	}
 }
 
@@ -360,27 +361,21 @@ func TestDreamUserStatedNewerVersionSupersedesPersonsMemory(t *testing.T) {
 }
 
 // A review entry that contradicts a person's memory and wins only by being newer does not retire it:
-// the entry waits and an invalidation proposal is left for a person.
+// an inferred one is rejected.
 func TestDreamNewerContradictionLeavesPersonsMemory(t *testing.T) {
 	s := newDreamSeed(t, nil)
 	earlier := time.Now().Add(-48 * time.Hour)
 	written := dreamPatch(t, s.f, colMemories, s.f.activeMemory("the standup is at 9am").ID, func(r *Record) { r.EffectiveAt = &earlier })
 	inferred := s.classifiedCandidate(t, "the standup moved to 10am", "inference", CandidateClassification{Risk: "low", Relation: "contradiction", DupHint: written.ID})
 	d, ctx := s.testDreamer("dream-run-contra")
-	j := d.judgeContradiction(ctx, inferred, judgeCandidate(inferred, 0.5))
-	if j.action != "supersede" {
+	j, err := d.judgeContradiction(ctx, inferred, judgeCandidate(inferred, 0.5))
+	if err != nil || j.action != "supersede" {
 		t.Fatal("the newer entry should win the contradiction", j)
 	}
-	if err := d.settle(ctx, inferred, j); err != nil {
+	if err := errors.Join(d.save(ctx, true), d.settle(ctx, inferred, j)); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.run.Changes) != 0 || len(d.run.Skipped) != 1 || d.run.Skipped[0].Reason != "needs_person" {
-		t.Fatal("a newer inferred entry retired a person's memory", d.run.Changes, d.run.Skipped)
-	}
-	s.expect(t, "contra", map[string]map[string]string{colMemories: {written.ID: "active"}, "memory_candidates": {inferred.ID: "candidate"}})
-	if n := s.outdatedProposals(written.ID); n != 1 {
-		t.Fatal("no proposal left for a person", n)
-	}
+	s.expectRejectedFor(t, d.run, inferred, written, "needs_person")
 }
 
 // An open conflict between two memories that only time separates stays open when the older one is a
@@ -487,8 +482,8 @@ func TestDreamMergeLeavesPersonsMemoryOut(t *testing.T) {
 }
 
 // E2E round 3: a semantic or user memory the user stated is now compared too. An inferred newer_version of it
-// never retires it: the entry waits and an invalidation proposal is left for a person.
-func TestDreamInferredNewerVersionLeavesUserStatementWithProposal(t *testing.T) {
+// never retires it: the entry is rejected.
+func TestDreamInferredNewerVersionLeavesUserStatement(t *testing.T) {
 	s := newDreamSeed(t, nil)
 	stated := dreamPatch(t, s.f, colMemories, s.f.activeMemory("The API timeout is 30 seconds.").ID, func(r *Record) {
 		r.Kind = "semantic"
@@ -496,14 +491,8 @@ func TestDreamInferredNewerVersionLeavesUserStatementWithProposal(t *testing.T) 
 	})
 	inferred := s.classifiedCandidate(t, "The API timeout is now 60 seconds.", "inference", CandidateClassification{Risk: "low", Relation: "newer_version", DupHint: stated.ID})
 	d, ctx := s.testDreamer("dream-run-stated")
-	if err := d.settle(ctx, inferred, judgeCandidate(inferred, 0.5)); err != nil {
+	if err := errors.Join(d.save(ctx, true), d.settle(ctx, inferred, judgeCandidate(inferred, 0.5))); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.run.Changes) != 0 || len(d.run.Skipped) != 1 || d.run.Skipped[0].Reason != "would_retire_user_statement" {
-		t.Fatal("an inferred newer_version retired the user's statement", d.run.Changes, d.run.Skipped)
-	}
-	s.expect(t, "stated", map[string]map[string]string{colMemories: {stated.ID: "active"}, "memory_candidates": {inferred.ID: "candidate"}})
-	if n := s.outdatedProposals(stated.ID); n != 1 {
-		t.Fatal("no proposal left for a person", n)
-	}
+	s.expectRejectedFor(t, d.run, inferred, stated, "would_retire_user_statement")
 }

@@ -1566,6 +1566,9 @@ func applyTransition(ctx context.Context, tx Tx, col string, in ChangeInput, r *
 	r.UpdatedAt = time.Now().UTC()
 	if review != nil {
 		applyReviewDecision(r, *review, d)
+		if review.ordered {
+			r.Tags = asOrdered(r.Tags)
+		}
 	}
 	if in.ReasonCode != "" {
 		r.Removal = &Removal{Code: in.ReasonCode, Note: in.Reason, By: d.PrincipalID, At: r.UpdatedAt}

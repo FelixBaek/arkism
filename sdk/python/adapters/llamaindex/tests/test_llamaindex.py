@@ -96,7 +96,7 @@ class LlamaIndexAdapterTest(unittest.TestCase):
         self.assertIn("secret_detected", refused)
         body = server.calls[2][3]
         self.assertEqual((server.calls[2][1], body["event"]["type"], body["event"]["origin_product"], body["claims"][0]["text"]),
-                         ("/v1/capture", "explicit_remember", "llamaindex-adapter", "Uses pnpm"))
+                         ("/v1/capture", "turn_completed", "llamaindex-adapter", "Uses pnpm"))
 
     def test_an_outage_is_logged_or_raised(self):
         client, ask = ArkismClient(dead_url()), [ChatMessage(role="user", content="hi")]

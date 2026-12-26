@@ -33,8 +33,9 @@ var (
 	claimDecisionStatuses = []string{"proposed", "confirmed", "dropped"}
 	// temporaryWords are request words that limit a statement to now, in the extractor's
 	// languages; the extractor's own temporary flag covers the rest. "temporarily" is left out:
-	// it mostly describes a lasting fact ("when the DB is temporarily down, retry").
-	temporaryWords = regexp.MustCompile(`(?i)이번만|이번 한 ?번만|이번에만|오늘만|당분간|일단 지금은|this time only|just this once|only this time|for now\b|for today only`)
+	// it mostly describes a lasting fact ("when the DB is temporarily down, retry"), and so are 오늘 하루,
+	// 이번 주만 and 지금만 ("오늘 하루 한 일을 매일 정리한다"): with a permission oneTimePermission knows them.
+	temporaryWords = regexp.MustCompile(`(?i)이번만|이번 한 ?번만|이번에만|오늘만|당분간|일단 지금은|this time only|just this once|only this time|for now\b|for today only|just for today|tonight only`)
 	// temporaryKinds are the request kinds the words apply to: in a lesson, decision or event
 	// "this time only" describes what happened, and expiring it would lose a lasting memory.
 	temporaryKinds = []string{"user", "procedural"}

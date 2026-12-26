@@ -75,7 +75,7 @@ func (s *Service) adoptOrderedRule(ctx context.Context, token string, scope Scop
 	}
 	claim := m
 	claim.Status, claim.Classification, claim.Tags = "candidate", nil, append(slices.Clone(m.Tags), "basis:explicit_user")
-	if orderRefusal(claim) != "" {
+	if orderRefusal(claim) != "" || !s.mayDirect(ctx, token, scope) {
 		return ruleWaits
 	}
 	d := s.newInstantDreamer(token, scope, actor, m)
@@ -92,7 +92,7 @@ func (s *Service) adoptOrderedRule(ctx context.Context, token string, scope Scop
 
 // logRule makes the memory carry the rule, adopts its directive and logs both as one undoable change.
 func (d *dreamer) logRule(ctx context.Context, m Record, rule string) error {
-	fresh, err := d.openInstantRun(ctx)
+	fresh, err := d.openInstantRun(ctx, m.ID)
 	if err != nil {
 		return err
 	}
@@ -136,30 +136,33 @@ func (d *dreamer) logRule(ctx context.Context, m Record, rule string) error {
 	return err
 }
 
-// openInstantRun continues the memory's instant run, or starts a fresh one when there is none to undo.
-func (d *dreamer) openInstantRun(ctx context.Context) (fresh bool, err error) {
-	cur, err := d.s.Repo.Get(ctx, colJobs, d.scope, d.runID)
-	switch {
-	case errors.Is(err, ErrNotFound):
-	case err != nil:
-		return false, err
-	case instantKept(cur, time.Now().UTC()):
-		d.run = cur.DreamRun
-		d.run.seen = map[string]int64{}
-		return false, nil
-	default:
-		d.runID += "-" + ID()
+// openInstantRun continues the run that activated the memory at capture, or starts a fresh one when there is
+// none to undo.
+func (d *dreamer) openInstantRun(ctx context.Context, memoryID string) (fresh bool, err error) {
+	next := d.runID
+	for _, id := range []string{d.runID, reconcileRunID(memoryID)} {
+		cur, err := d.s.Repo.Get(ctx, colJobs, d.scope, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return false, err
+		}
+		if instantKept(cur, time.Now().UTC()) {
+			d.runID, d.run = id, cur.DreamRun
+			d.run.seen = map[string]int64{}
+			return false, nil
+		}
+		next = d.runID + "-" + ID()
 	}
+	d.runID = next
 	return true, d.save(ctx, true)
 }
 
-// waitingRule adds the rule the user ordered to the candidate that already waits with the same words, so
-// that whoever approves it adopts the rule too.
+// waitingRule makes the candidate that already waits with the same words the user's order and gives it the
+// rule: whoever approves it adopts the rule too, and the dream does not drop it (leftForPerson).
 func (s *Service) waitingRule(ctx context.Context, scope Scope, cand Record, rule string) (Record, error) {
-	if ruleOf(cand) != "" {
-		return cand, nil
-	}
 	next := cand
+	next.Tags = asOrdered(cand.Tags)
 	if err := ruleTag(&next, rule); err != nil {
 		return cand, err
 	}
@@ -187,43 +190,119 @@ func actorID(ctx context.Context) string {
 	return d.PrincipalID
 }
 
-// standingClaim answers a claim that the candidate standing (captureStanding) already makes. An order
-// activates the one that waits, and puts its rule in force. ok is false when the order's rule could not be
-// put on it: the claim then needs a candidate of its own.
-func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInput, c CaptureClaim, scope Scope, standing, reason string, item CaptureItem) (CaptureItem, bool) {
-	done := item
-	done.Status, done.Reason, done.CandidateID = "merged", reason, standing
-	if c.Supersedes != nil || !userOrder(in, c.Basis) {
-		return done, true
-	}
-	active := done
-	active.Status, active.Reason, active.MemoryID = "accepted", "instant_activation", standing
+// standingClaim answers a claim that the candidate standing (captureStanding) already makes: with the memory
+// it became, or for an order by activating the one that waits as the user's own statement and putting its rule
+// in force, or by saying why a person still decides. done is false when the claim must be captured anew on its
+// own evidence: calling it a duplicate would drop what the user ordered.
+func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInput, c *CaptureClaim, scope Scope, standing, reason string, item CaptureItem) (out CaptureItem, done bool, err error) {
 	cand, err := s.Repo.Get(ctx, "memory_candidates", scope, standing)
 	if err != nil {
-		return item, c.Rule == ""
+		return item, true, err
 	}
+	out = item
+	out.Status, out.Reason, out.CandidateID = "merged", reason, standing
+	if cand.Status == "approved" {
+		out.MemoryID = standing // its live memory keeps the candidate's id
+	}
+	if c.Supersedes != nil || !userOrder(in, c.Basis) {
+		return out, true, nil
+	}
+	// An order changes what is stored, which who may only read cannot do.
+	if _, err = s.authorize(ctx, token, "write:memory_candidates", scope, "", ""); errors.Is(err, ErrDenied) {
+		return out, true, nil
+	} else if err != nil {
+		return item, true, err
+	}
+	active := out
+	active.Status, active.Reason, active.MemoryID = "accepted", "instant_activation", standing
 	if cand.Status == "approved" {
 		if c.Rule == "" {
-			return done, true
+			return out, true, nil
+		}
+		// A person may have approved it in other words: the rule in force says what the user ordered.
+		if m, err := s.Repo.Get(ctx, colMemories, scope, standing); err != nil {
+			return item, true, err
+		} else if statementOf(m.Text) != statementOf(c.Text) {
+			return item, false, nil
 		}
 		switch s.adoptOrderedRule(ctx, token, scope, standing, c.Rule) {
 		case ruleAdopted:
-			return active, true
+			return active, true, nil
 		case ruleStands:
-			done.MemoryID = standing
-			return done, true
+			return out, true, nil
 		}
-		return item, false
+		return item, false, nil
 	}
-	if c.Rule != "" {
+	actor, _ := ctx.Value(requestActorKey{}).(Decision)
+	own := cand.CreatedBy == actor.PrincipalID
+	if c.Rule != "" && (ruleOf(cand) == "" || !orderedByUser(cand)) {
+		// Only the caller's own claim takes the rule over, and only from who may write rules (mayDirect). What an
+		// old hook stored is no order even with the marks of one (looseHook).
+		if !own && actor.Role != roleHuman || slices.Contains(c.labels, needsPersonTag) || looseHook(cand.Generator) {
+			carryHolds(c, cand)
+			return item, false, nil
+		}
 		if cand, err = s.waitingRule(ctx, scope, cand, c.Rule); err != nil {
-			return item, false
+			carryHolds(c, cand)
+			return item, false, nil
 		}
 	}
-	if ok, _ := s.activateInstantly(ctx, token, scope, cand, orderRefusal); ok {
-		return active, true
+	if slices.Contains(c.labels, needsPersonTag) { // this caller's rule waits (mayDirect)
+		return out, true, nil
 	}
-	return done, true
+	order := cand
+	order.Tags = asOrdered(cand.Tags)
+	why := orderRefusal(order)
+	if held := heldReason(why); held != "review_required" {
+		out.Reason = held
+		return out, true, s.leaveToPerson(ctx, scope, cand)
+	}
+	// A rule only the AI saw, or one its caller may not write, keeps waiting beside the plain words the user ordered.
+	if c.Rule == "" && ruleOf(cand) != "" && (needsPerson(cand) || !statedByUser(cand)) && !openQuestion(cand) && !slices.Contains(cand.Tags, dreamUndoneTag) {
+		return item, false, nil
+	}
+	if why != "" {
+		return out, true, nil
+	}
+	ok, why := s.activateInstantly(ctx, token, scope, order, true)
+	if ok {
+		return active, true, nil
+	}
+	if why == "not_permitted" && !own { // a write-only caller has only its own claim activated (instantDreamer)
+		return item, false, nil
+	}
+	return out, true, nil
+}
+
+// leaveToPerson marks a claim the AI had noticed once an order for the same words was held: the user was told
+// that they decide, so the dream may not.
+func (s *Service) leaveToPerson(ctx context.Context, scope Scope, cand Record) error {
+	if needsPerson(cand) || orderedByUser(cand) {
+		return nil
+	}
+	return s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		r, err := tx.Get(ctx, "memory_candidates", scope, cand.ID)
+		if err != nil || r.Status != "candidate" {
+			return err
+		}
+		r.Tags, r.UpdatedAt = append(slices.Clone(r.Tags), needsPersonTag), time.Now().UTC()
+		r.Revision++
+		return tx.Replace(ctx, "memory_candidates", r, r.Revision-1)
+	})
+}
+
+// carryHolds keeps a claim that is captured anew beside the waiting record of its words from getting past
+// what holds that one: a person took it back, or it waits on an open question.
+func carryHolds(c *CaptureClaim, cand Record) {
+	c.labels = slices.Clone(c.labels)
+	if slices.Contains(cand.Tags, dreamUndoneTag) {
+		c.labels = append(c.labels, dreamUndoneTag)
+	}
+	if openQuestion(cand) {
+		c.labels = append(c.labels, openQuestionTag)
+	} else if needsPerson(cand) {
+		c.labels = append(c.labels, needsPersonTag)
+	}
 }
 
 // settleRule decides what a write-time decision means for a claim that carries a rule. A duplicate stands
@@ -256,7 +335,7 @@ func (r *reconciler) duplicateRule(ctx context.Context, res ReconcileResult) Rec
 	if err != nil {
 		return reconcileAdded("target_unavailable")
 	}
-	same := slices.Equal(wordRuns(old.Text), wordRuns(r.cand.Text))
+	same := statementOf(old.Text) == statementOf(r.cand.Text)
 	if same && r.ordered {
 		switch r.d.s.adoptOrderedRule(ctx, r.d.token, r.d.scope, old.ID, ruleOf(r.cand)) {
 		case ruleStands:

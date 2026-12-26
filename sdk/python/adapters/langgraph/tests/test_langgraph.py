@@ -74,8 +74,8 @@ class LanggraphStoreTest(unittest.TestCase):
         store.put(("memories", "u1"), "style", {"tone": "short", "lang": "en"})
         bodies = [c[3] for c in server.calls]
         self.assertEqual([(b["event"]["type"], b["event"]["origin_product"], b["claims"][0]["subject"], b["claims"][0]["text"]) for b in bodies],
-                         [("explicit_remember", "langgraph-adapter", "package-manager", "Uses pnpm"),
-                          ("explicit_remember", "langgraph-adapter", "style", '{"lang": "en", "tone": "short"}')])
+                         [("turn_completed", "langgraph-adapter", "package-manager", "Uses pnpm"),
+                          ("turn_completed", "langgraph-adapter", "style", '{"lang": "en", "tone": "short"}')])
         with self.assertRaises(NotImplementedError):
             store.delete(("memories", "u1"), "package-manager")
         self.assertEqual(len(server.calls), 2)

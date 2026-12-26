@@ -173,11 +173,20 @@ func (s *Service) AssistantRemember(ctx context.Context, token string, scope Sco
 	if item.Status == "rejected" {
 		return AssistantRememberResult{}, assistantRejection(item.Reason)
 	}
-	note := assistantPendingNote
-	if item.Status == "accepted" {
-		note = "Active now."
+	return AssistantRememberResult{Status: item.Status, Reason: item.Reason, CandidateID: item.CandidateID, MemoryID: item.MemoryID, Note: assistantNote(item)}, nil
+}
+
+// assistantNote says what happened to the fact: a repeated one is not stored again.
+func assistantNote(item CaptureItem) string {
+	switch {
+	case item.Status == "accepted":
+		return "Active now."
+	case item.Status == "merged" && item.MemoryID != "":
+		return "Already an active memory. Nothing new was saved."
+	case item.Status == "merged":
+		return "The same fact was sent before and waits for review. It is not an active memory until the owner approves it."
 	}
-	return AssistantRememberResult{Status: item.Status, Reason: item.Reason, CandidateID: item.CandidateID, MemoryID: item.MemoryID, Note: note}, nil
+	return assistantPendingNote
 }
 
 // assistantRejection maps a refused claim to the error the /v1 API uses for the same cause.

@@ -86,7 +86,7 @@ func TestPrivateReviewPreservesSafeBatchAndNextRun(t *testing.T) {
 					var decisions []any
 					for _, c := range []map[string]any{bad, safe} {
 						if strings.Contains(user, "ITEM "+str(c["id"])+" ") {
-							decisions = append(decisions, map[string]any{"id": c["id"], "risk": "low", "risk_reasons": []any{}, "dup_hint": ""})
+							decisions = append(decisions, map[string]any{"id": c["id"], "risk": "low", "risk_reasons": []any{}, "dup_hint": "", "verdict": "keep"})
 						}
 					}
 					return decisions, nil
@@ -103,7 +103,7 @@ func TestPrivateReviewPreservesSafeBatchAndNextRun(t *testing.T) {
 							classified = append(classified, str(c["id"]))
 							rev, _ := num(field(body, "expected_revision"))
 							c["revision"] = rev + 1
-							c["classification"] = map[string]any{"risk": field(body, "risk"), "by": "reviewer"}
+							c["classification"] = map[string]any{"risk": field(body, "risk"), "risk_reasons": field(body, "risk_reasons"), "verdict": field(body, "verdict"), "by": "reviewer"}
 							return c, nil
 						}
 					}

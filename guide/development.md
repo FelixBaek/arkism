@@ -309,11 +309,13 @@ unless the caller sets TypeScript `retryUnsafe: true` / Python
 A failed connection is not retried. Besides the per-route methods
 they have helpers: `recall(scope, query, options)` (`POST /v1/search`),
 `reflect(scope, query, options)` (`POST /v1/reflect`), `remember(scope, text,
-options)` (one `explicit_remember` capture; with `basis` `explicit_user`, which says that
-the user told you to keep it, it is active at once, otherwise it becomes a candidate that the AI
-review activates, or holds for a person when it is high risk; the answer is 200 even
-when the claim was refused), `remember_text`/`rememberText` (the same, answered as one
-sentence that says whether it was saved, already known or refused and why), `recall_text`/`recallText(scope, query, options)` (the recall
+options)` (one capture; with Python `user_request=True` / TypeScript `userRequest: true`,
+only for what the user told you to remember, it is an `explicit_remember` order and active at once
+unless the server holds it, a password for example. Without it, whatever the `basis`, it is a
+`turn_completed` claim: a candidate that the AI review activates or holds for a person, refused in a
+space with `extraction_enabled` off; the answer is 200 even when the claim was refused),
+`remember_text`/`rememberText` (the same, answered as one sentence that says whether it was saved,
+already known or refused and why), `recall_text`/`recallText(scope, query, options)` (the recall
 hits as prompt lines under a header that marks them as data, `""` when nothing
 matched), `capture_text`/`captureText(scope, content, options)` (one queued
 `POST /v1/memories/ingest` item; extracted claims stay candidates; a document id
@@ -373,7 +375,7 @@ Each adapter offers the same three pieces in the framework's own shape:
 | Piece | What it does |
 |---|---|
 | Memory read | Recalls approved memories for the current question and puts them into the model's context as a system message under a header that marks them as data, not instructions (a retriever, a message helper or a model middleware). |
-| Memory write | Sends the conversation as `role: text` lines to `POST /v1/memories/ingest`. Extracted claims become candidates; each is used once the AI review and the dream activate it, and high-risk ones wait for a person. A session id appends to one document. |
+| Memory write | Sends the conversation as `role: text` lines to `POST /v1/memories/ingest`. Extracted claims become candidates; the AI review and the dream activate what is worth keeping and reject the rest; a few, such as a password written out, wait for a person. A session id appends to one document. |
 | Tools | `recall_memory` (search approved memories) and `remember` (propose one memory as a candidate). |
 
 A failed request (server down, permission missing) is logged and the agent run goes
@@ -382,8 +384,8 @@ Sending a conversation needs more than recall: the server answers an agent token
 403 unless a person has added `add_document` to the space's MCP tools.
 
 No adapter approves anything: model output always starts as a candidate.
-Arkism's AI review and the dream then activate low- and medium-risk ones and
-leave high-risk ones for a person ([server mode](server.md)).
+Arkism's AI review and the dream then activate or reject them; a few, such as a
+password written out, wait for a person ([server mode](server.md)).
 
 | Framework | Package (folder) | Shape |
 |---|---|---|

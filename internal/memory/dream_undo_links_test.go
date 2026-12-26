@@ -118,7 +118,7 @@ func orderedRule(t *testing.T, f *fixture, event, text string) Record {
 	return f.get(f.human, colMemories, scopeA, item.MemoryID)
 }
 
-func enforcedRules(t *testing.T, f *fixture) []string {
+func enforcedRules(t testing.TB, f *fixture) []string {
 	t.Helper()
 	list, err := f.svc.directives(testCtx, scopeA, "context")
 	if err != nil {

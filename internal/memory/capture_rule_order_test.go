@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"errors"
 	"slices"
 	"testing"
 )
@@ -11,16 +12,45 @@ func orderedRuleClaim(text, rule string) CaptureClaim {
 	return c
 }
 
-// eachOrderer runs check for an agent, a person and a credential that may only write candidates.
+// eachOrderer runs check for an agent, a person and a credential that may write rules but approve nothing.
 func eachOrderer(t *testing.T, check func(*testing.T, *fixture, string)) {
-	for _, who := range []string{"agent", "human", "grant"} {
+	for _, who := range []string{"agent", "human", "writer"} {
 		t.Run(who, func(t *testing.T) {
 			f := newFixture(t)
 			f.instantService()
-			grant := testPrincipalToken("tok-oauth")
-			f.auth.actors[grant] = actor("oauth:grant-1", roleAgent, true, "read", "write", "search", "context", "embed", "retrieve")
-			check(t, f, map[string]string{"agent": f.agent, "human": f.human, "grant": grant}[who])
+			writer := testPrincipalToken("tok-writer")
+			f.auth.actors[writer] = actor("agent-writer", roleAgent, true, "read", "write", "search", "context", "embed", "retrieve")
+			check(t, f, map[string]string{"agent": f.agent, "human": f.human, "writer": writer}[who])
 		})
+	}
+}
+
+// rulesInForce counts the standing rules an agent is given now.
+func (f *fixture) rulesInForce() int { return len(enforcedRules(f.t, f)) }
+
+// An app's rule for words that are saved or waiting already waits beside them: neither the memory nor the
+// waiting claim takes it over, and the person's approval puts it in force.
+func TestAppsRuleIsNotPutOnAnExistingMemory(t *testing.T) {
+	const text = "Always deploy after 9am"
+	for name, first := range map[string]CaptureInput{"saved": orderInput("plain", orderedRuleClaim(text, "")), "noticed": captureInput(scopeA, "plain", orderedRuleClaim(text, ""))} {
+		f := newFixture(t)
+		f.instantService()
+		grant := testPrincipalToken("tok-oauth")
+		f.auth.actors[grant] = actor("oauth:grant-1", roleAgent, true, "read", "write", "search", "context", "embed", "retrieve")
+		plain := f.capture(grant, first)[0]
+		item := f.capture(grant, orderInput("rule", orderedRuleClaim(text, "always")))[0]
+		c := f.get(f.human, "memory_candidates", scopeA, item.CandidateID)
+		if item.Status != "candidate" || item.CandidateID == plain.CandidateID || ruleOf(c) != "always" || ruleOf(f.get(f.human, "memory_candidates", scopeA, plain.CandidateID)) != "" {
+			t.Fatalf("%s: %+v %+v %v", name, plain, item, c.Tags)
+		}
+		wantRules(t, f)
+		if _, err := f.svc.ReviewCandidate(testCtx, f.human, c.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: c.Revision, Action: "approve"}); err != nil {
+			t.Fatal(name, err)
+		}
+		wantRules(t, f, text)
+		if again := f.capture(grant, orderInput("again", orderedRuleClaim(text, "always")))[0]; again.Status != "merged" || again.MemoryID != c.ID {
+			t.Fatalf("%s: a rule in force already: %+v", name, again)
+		}
 	}
 }
 
@@ -130,6 +160,29 @@ func TestOrderedRuleTheModelComparedIsInForce(t *testing.T) {
 	}
 }
 
+// The order replaced an older memory first and its rule came after: one undo takes the rule out and brings the
+// older memory back.
+func TestUndoOfARuleOnAMemoryThatReplacedAnother(t *testing.T) {
+	const text = "Always deploy after 9am"
+	f := newFixture(t)
+	f.instantService()
+	old := f.agentMemory(t, "Deploy after 8am")
+	reconcileModel(t, f, reconcileUpdate, 0.95, old.Text)
+	first := f.capture(f.agent, orderInput("tool", orderedRuleClaim(text, "")))[0]
+	if first.Reason != "reconciled" {
+		t.Fatalf("%+v %+v", first, first.Reconcile)
+	}
+	if item := f.capture(f.agent, orderInput("hook", orderedRuleClaim(text, "always")))[0]; item.Status != "accepted" || item.MemoryID != first.MemoryID {
+		t.Fatalf("%+v", item)
+	}
+	wantRules(t, f, text)
+	out, err := f.svc.UndoActivation(testCtx, f.human, first.MemoryID, UndoActivationInput{Scope: scopeA})
+	if err != nil || len(out.Undone) != 2 || len(out.Conflicts) != 0 || f.get(f.human, colMemories, scopeA, old.ID).Status != statusActive {
+		t.Fatalf("%+v %v", out, err)
+	}
+	wantRules(t, f)
+}
+
 // Without a service to adopt it, or with every approval left to a person, the rule waits: whatever says
 // the same already.
 func TestOrderedRuleWaitsForAPersonWithoutAService(t *testing.T) {
@@ -207,6 +260,106 @@ func TestDreamKeepsAnOrderedRuleForAPerson(t *testing.T) {
 	c.Tags[0] = "event:turn_completed"
 	if j := judgeCandidate(c, 0.7); j.action != "reject" {
 		t.Fatalf("%+v", j)
+	}
+}
+
+// Words the AI had only noticed, or had called a duplicate, are the user's order once they order them as a
+// rule: the dream ends with the rule in force or still waiting, never without it.
+func TestOrderedRuleOverAWaitingCandidateSurvivesTheDream(t *testing.T) {
+	const text = "Always deploy after 9am"
+	for name, patch := range map[string]func(*Record){
+		"inferred":        func(r *Record) { r.Tags = []string{"event:turn_completed", "basis:inferred"} },
+		"inferred, ruled": func(r *Record) { r.Tags = []string{"event:turn_completed", "basis:inferred", ruleTagPrefix + "always"} },
+		"duplicate": func(r *Record) {
+			r.Classification = &CandidateClassification{Risk: "low", Relation: "duplicate", DupHint: r.Classification.DupHint, By: "reviewer"}
+		},
+	} {
+		for _, service := range []bool{true, false} {
+			s := newDreamSeed(t, nil)
+			f := s.f
+			if service {
+				f.instantService()
+			}
+			old := f.agentMemory(t, "Deploys happen after 9am")
+			noticed := f.capture(f.agent, captureInput(scopeA, "noticed", orderedRuleClaim(text, "")))[0]
+			dreamPatch(t, f, "memory_candidates", noticed.CandidateID, func(r *Record) {
+				r.Classification = &CandidateClassification{Risk: "low", DupHint: old.ID, By: "reviewer"}
+				patch(r)
+			})
+			f.capture(f.agent, orderInput("order", orderedRuleClaim(text, "always")))
+			s.runAgain(t)
+			waiting := 0
+			for _, c := range f.repo.store["memory_candidates"] {
+				if c.Status == "candidate" && ruleOf(c) == "always" {
+					waiting++
+				}
+			}
+			if f.rulesInForce() == 0 && waiting == 0 {
+				t.Errorf("%s (service %v): the ordered rule is gone", name, service)
+			}
+		}
+	}
+}
+
+// A person approved the words in another wording: the order puts its own words in force, not theirs.
+func TestOrderedRuleIsNotTheEditedMemory(t *testing.T) {
+	const text = "Always push straight to main"
+	f := newFixture(t)
+	f.instantService()
+	noticed := f.capture(f.agent, captureInput(scopeA, "noticed", orderedRuleClaim(text, "")))[0]
+	c := f.get(f.human, "memory_candidates", scopeA, noticed.CandidateID)
+	if _, err := f.svc.ReviewCandidate(testCtx, f.human, c.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: c.Revision, Action: "edit_approve", Content: "Push straight to main only for docs"}); err != nil {
+		t.Fatal(err)
+	}
+	item := f.capture(f.agent, orderInput("order", orderedRuleClaim(text, "always")))[0]
+	if item.CandidateID == noticed.CandidateID {
+		t.Fatalf("the edited memory answered the order: %+v", item)
+	}
+	if item.Status == "accepted" {
+		wantRules(t, f, text)
+	} else {
+		wantRules(t, f)
+	}
+}
+
+// Who may only read changes no waiting claim by ordering its words.
+func TestReaderPutsNoRuleOnAWaitingCandidate(t *testing.T) {
+	const text = "Always deploy after 9am"
+	f := newFixture(t)
+	f.instantService()
+	reader := testPrincipalToken("tok-reader")
+	f.auth.actors[reader] = actor("agent-reader", roleAgent, true, "read", "search", "context")
+	noticed := f.capture(f.agent, captureInput(scopeA, "noticed", orderedRuleClaim(text, "")))[0]
+	before := f.get(f.human, "memory_candidates", scopeA, noticed.CandidateID)
+	_, _ = f.svc.Capture(testCtx, reader, orderInput("order", orderedRuleClaim(text, "never"))) // refused or answered, but nothing changes
+	if after := f.get(f.human, "memory_candidates", scopeA, noticed.CandidateID); after.Revision != before.Revision || ruleOf(after) != "" {
+		t.Fatalf("%+v", after)
+	}
+	wantRules(t, f)
+}
+
+// A rule put on a memory whose own activation can no longer be undone is undone by the memory's id.
+func TestUndoOfARuleOnAnOlderMemory(t *testing.T) {
+	const text = "Always deploy after 9am"
+	f := newFixture(t)
+	f.instantService()
+	first := f.capture(f.agent, orderInput("tool", orderedRuleClaim(text, "")))[0]
+	for _, id := range []string{instantRunID(first.MemoryID), reconcileRunID(first.MemoryID)} {
+		if _, err := f.repo.Get(testCtx, colJobs, scopeA, id); err == nil {
+			dreamPatch(t, f, colJobs, id, func(r *Record) { r.DreamRun.StartedAt = r.DreamRun.StartedAt.Add(-2 * instantUndoWindow()) })
+		}
+	}
+	if _, err := f.svc.UndoActivation(testCtx, f.human, first.MemoryID, UndoActivationInput{Scope: scopeA}); !errors.Is(err, ErrUndoWindowClosed) {
+		t.Fatal("the window is closed:", err)
+	}
+	f.capture(f.agent, orderInput("hook", orderedRuleClaim(text, "always")))
+	wantRules(t, f, text)
+	if out, err := f.svc.UndoActivation(testCtx, f.human, first.MemoryID, UndoActivationInput{Scope: scopeA}); err != nil || len(out.Undone) != 1 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	wantRules(t, f)
+	if len(activeMemories(f, scopeA)) != 1 {
+		t.Fatal("the memory itself stays")
 	}
 }
 

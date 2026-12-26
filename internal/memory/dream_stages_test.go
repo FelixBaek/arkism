@@ -176,14 +176,14 @@ func checkDreamStages(t *testing.T, s dreamModelSeed, item DreamRunItem) {
 	}
 	s.expect(t, "after", map[string]map[string]string{
 		colMemories:         {s.ko.ID: "superseded", s.en1.ID: "superseded", s.en2.ID: "superseded", s.other.ID: "active", s.vim.ID: "active", s.code.ID: "superseded", s.standup.ID: "superseded", s.standupNew.ID: "active", s.lunch.ID: "active", s.rule.ID: "active"},
-		"memory_candidates": {s.lunchNew.ID: "candidate"},
+		"memory_candidates": {s.lunchNew.ID: "rejected"}, // inferred, with no known order: what stands stays
 		"memory_relations":  {s.relID: "resolved"},
 	})
 	skipped := map[string]string{}
 	for _, k := range run.Skipped {
 		skipped[k.Target] = k.Reason
 	}
-	if skipped["memory_candidates/"+s.lunchNew.ID] != "contradiction_undecidable" || !slices.Contains(slices.Collect(maps.Values(skipped)), "insight_thin") || !slices.Contains(slices.Collect(maps.Values(skipped)), "merge_invalid") {
+	if !slices.Contains(slices.Collect(maps.Values(skipped)), "insight_thin") || !slices.Contains(slices.Collect(maps.Values(skipped)), "merge_invalid") {
 		t.Fatal("skips", skipped)
 	}
 	promo, _ := s.changeOf(run, "promote_skill")

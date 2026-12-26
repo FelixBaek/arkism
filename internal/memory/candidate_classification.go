@@ -7,9 +7,10 @@ import (
 	"time"
 )
 
-// AI classifies, people approve (ADR-0022). A classification only orders the review list: it never changes a
-// candidate's status or text. A principal with the classifier role can do nothing else: every approval path
-// requires a human or service role, and the Postgres guard trigger refuses its other writes.
+// A classification never changes a candidate's status or text by itself (ADR-0022): the dream settles the
+// candidate by its verdict (judgeCandidate), or a person does with MEMORY_DREAM=manual. A principal with the
+// classifier role can do nothing else: every approval path requires a human or service role, and the Postgres
+// guard trigger refuses its other writes.
 
 const roleClassifier = "classifier"
 
@@ -123,7 +124,9 @@ func (s *Service) ClassifyCandidate(ctx context.Context, token, id string, in Ca
 		now := time.Now().UTC()
 		if r.Classification != nil {
 			c.EvidenceSpan = r.Classification.EvidenceSpan
-			if c.DupHint == "" { // the relation belongs to the memory it names, so both carry over together
+			// The relation belongs to the memory it names, so both carry over together. A verdict is a new look at
+			// the candidate: naming no memory, it says that there is none.
+			if c.DupHint == "" && c.Verdict == nil {
 				c.DupHint, c.Relation = r.Classification.DupHint, r.Classification.Relation
 			}
 		}
@@ -137,6 +140,9 @@ func (s *Service) ClassifyCandidate(ctx context.Context, token, id string, in Ca
 		out = r
 		return audit(ctx, tx, in.Scope, d.PrincipalID, "classify:memory_candidates", id)
 	})
+	if e == nil {
+		s.noteDreamActivity(ctx, in.Scope) // the dream settles what was judged
+	}
 	return out, e
 }
 

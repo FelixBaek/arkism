@@ -194,6 +194,12 @@ func TestClassifyCandidateRecordsRelationToTheSimilarMemory(t *testing.T) {
 		if e != nil || r.Status != "candidate" || r.Classification.Relation != rel || r.Classification.DupHint != "m1" {
 			t.Fatal(rel, "kept", r.Classification, e)
 		}
+		// a verdict that names no memory says that there is none
+		if v, e := f.svc.ClassifyCandidate(testCtx, cls, c.ID, CandidateClassifyInput{Scope: scopeA, ExpectedRevision: r.Revision, Risk: "low", Verdict: &CandidateVerdict{Action: "keep"}}); e != nil || v.Classification.Relation != "" || v.Classification.DupHint != "" {
+			t.Fatal(rel, "judged again", v.Classification, e)
+		} else {
+			r = v
+		}
 		// naming another memory without a relation drops the old one
 		r, e = f.svc.ClassifyCandidate(testCtx, cls, c.ID, CandidateClassifyInput{Scope: scopeA, ExpectedRevision: r.Revision, Risk: "medium", DupHint: "m2"})
 		if e != nil || r.Classification.Relation != "" || r.Classification.DupHint != "m2" {
