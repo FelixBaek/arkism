@@ -40,43 +40,46 @@ func TestRestartPutsTheSameEntryBack(t *testing.T) {
 		{"grok", ".grok/config.toml", grokConfig},
 		{"codex", ".codex/config.toml", codexConfig},
 	} {
-		t.Run(c.agent, func(t *testing.T) {
-			home := mcpHome(t, map[string]any{})
-			t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
-			p := filepath.Join(home, c.file)
-			write(t, p, c.text)
-			before, err := os.Stat(p)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := mcpRestart(c.agent, "wake", loadStash()); err != nil {
-				t.Fatal(err)
-			}
-			after, err := os.Stat(p)
-			if err != nil || os.SameFile(before, after) {
-				t.Fatal("the config was not written again", err)
-			}
-			if got := mcpRead(t, p); got != c.text {
-				t.Fatalf("after a restart %q", got)
-			}
-			if left := orMap(loadStash()[c.agent]); len(left) != 0 {
-				t.Fatal("still stashed", left)
-			}
+		t.Run(c.agent, func(t *testing.T) { restartKeepsTheFile(t, c.agent, c.file, c.text) })
+	}
+}
 
-			off := switches[c.agent]
-			if c.agent == "codex" { // its switch uses the Codex CLI, which is not here
-				off = codexFile.switchMCP
-			}
-			if err := off("wake", false, loadStash()); err != nil || strings.Contains(mcpRead(t, p), "wake-mcp") {
-				t.Fatal("not taken out", err)
-			}
-			if err := mcpRestart(c.agent, "wake", loadStash()); err != nil {
-				t.Fatal(err)
-			}
-			if got := mcpRead(t, p); got != c.text {
-				t.Fatalf("after a stopped restart %q", got)
-			}
-		})
+func restartKeepsTheFile(t *testing.T, agent, file, text string) {
+	t.Helper()
+	home := mcpHome(t, map[string]any{})
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	p := filepath.Join(home, file)
+	write(t, p, text)
+	before, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mcpRestart(agent, "wake", loadStash()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(p)
+	if err != nil || os.SameFile(before, after) {
+		t.Fatal("the config was not written again", err)
+	}
+	if got := mcpRead(t, p); got != text {
+		t.Fatalf("after a restart %q", got)
+	}
+	if left := orMap(loadStash()[agent]); len(left) != 0 {
+		t.Fatal("still stashed", left)
+	}
+
+	off := switches[agent]
+	if agent == "codex" { // its switch uses the Codex CLI, which is not here
+		off = codexFile.switchMCP
+	}
+	if err := off("wake", false, loadStash()); err != nil || strings.Contains(mcpRead(t, p), "wake-mcp") {
+		t.Fatal("not taken out", err)
+	}
+	if err := mcpRestart(agent, "wake", loadStash()); err != nil {
+		t.Fatal(err)
+	}
+	if got := mcpRead(t, p); got != text {
+		t.Fatalf("after a stopped restart %q", got)
 	}
 }
 
@@ -145,6 +148,21 @@ func TestRestartOfAClaudeCodeServer(t *testing.T) {
 	}
 }
 
+// listedServer is where the inventory finds a server of Gemini CLI or Grok: in the agent's own file or in the stash.
+func listedServer(name string) string {
+	var where []string
+	held, stash := fileAgentServers(), loadStash()
+	for _, agent := range []string{"gemini", "grok"} {
+		if held[agent][name] != nil {
+			where = append(where, agent)
+		}
+		if orMap(stash[agent])[name] != nil {
+			where = append(where, agent+" stash")
+		}
+	}
+	return strings.Join(where, ", ")
+}
+
 // Taking a server off the list drops the settings kept for it, and an entry that an agent has in its own file as
 // switched off. While an agent has it on nothing is touched, and doing it twice is no error.
 func TestRemoveForgetsAServerThatIsOffEverywhere(t *testing.T) {
@@ -152,18 +170,6 @@ func TestRemoveForgetsAServerThatIsOffEverywhere(t *testing.T) {
 	grok, gemini := filepath.Join(home, ".grok/config.toml"), filepath.Join(home, ".gemini/settings.json")
 	write(t, grok, strings.Replace(grokConfig, "command = \"wake-mcp\" # local\n", "command = \"wake-mcp\"\nenabled = false\n", 1))
 	write(t, gemini, geminiSettings)
-	listed := func(name string) (where []string) { // what the inventory is made of
-		held, stash := fileAgentServers(), loadStash()
-		for _, agent := range []string{"gemini", "grok"} {
-			if held[agent][name] != nil {
-				where = append(where, agent)
-			}
-			if orMap(stash[agent])[name] != nil {
-				where = append(where, agent+" stash")
-			}
-		}
-		return where
-	}
 	remove := func(name string) error {
 		return applyRequest(map[string]any{"agent": "shared", "kind": "mcp_remove", "name": name, "enabled": false}, loadStash())
 	}
@@ -176,18 +182,18 @@ func TestRemoveForgetsAServerThatIsOffEverywhere(t *testing.T) {
 	if err := mcpSwitch("gemini", "wake", false, loadStash()); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(listed("wake"), ", "); got != "gemini stash, grok" {
+	if got := listedServer("wake"); got != "gemini stash, grok" {
 		t.Fatal("before the removal", got)
 	}
 	for range 2 {
 		if err := remove("wake"); err != nil {
 			t.Fatal(err)
 		}
-		if got := listed("wake"); len(got) != 0 || strings.Contains(mcpRead(t, grok), "wake") {
+		if got := listedServer("wake"); got != "" || strings.Contains(mcpRead(t, grok), "wake") {
 			t.Fatal("still there", got, mcpRead(t, grok))
 		}
 	}
-	if got := strings.Join(listed("github"), ", "); got != "gemini, grok" {
+	if got := listedServer("github"); got != "gemini, grok" {
 		t.Fatal("another server went with it", got)
 	}
 	if err := remove("no such name"); err == nil {

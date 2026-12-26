@@ -122,6 +122,20 @@ func checkRows(defs map[string]any, calls host.Obj) map[string]string {
 	return out
 }
 
+// ageAnswers makes the servers' last answers that old.
+func ageAnswers(t *testing.T, seconds float64) {
+	t.Helper()
+	cache := readOrdered(toolsCache)
+	for i, kv := range cache {
+		row := asObj(kv.Value)
+		row.Set("at", nowFloat()-seconds)
+		cache[i].Value = row
+	}
+	if err := writeState(toolsCache, cache); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestServerChecksKeepTheReasonAndAskAgain(t *testing.T) {
 	swapToolinfo(t, "u.json")
 	oldState := agentsState
@@ -141,17 +155,6 @@ func TestServerChecksKeepTheReasonAndAskAgain(t *testing.T) {
 	for name := range answer {
 		defs[name] = map[string]any{"command": name}
 	}
-	age := func(seconds float64) { // as if the last answers were that old
-		cache := readOrdered(toolsCache)
-		for i, kv := range cache {
-			row := asObj(kv.Value)
-			row.Set("at", nowFloat()-seconds)
-			cache[i].Value = row
-		}
-		if err := writeState(toolsCache, cache); err != nil {
-			t.Fatal(err)
-		}
-	}
 	probe := func(budget int) {
 		t.Helper()
 		if _, err := serverTools(defs, budget, prober); err != nil {
@@ -166,12 +169,12 @@ func TestServerChecksKeepTheReasonAndAskAgain(t *testing.T) {
 		t.Fatal(got)
 	}
 	delete(defs, "idle")
-	age(7200)
+	ageAnswers(t, 7200)
 	probe(9)
 	if asked["gone"] != 2 || asked["slow"] != 1 || asked["works"] != 1 {
 		t.Fatal("after two hours only the failure that costs nothing is tried again:", asked)
 	}
-	age(25 * 3600)
+	ageAnswers(t, 25*3600)
 	forgetServer("works")
 	probe(1)
 	if asked["works"] != 2 || asked["gone"] != 2 {
