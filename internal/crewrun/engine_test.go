@@ -139,9 +139,9 @@ func (f *fakeStore) UpdateRun(_ context.Context, r Run) (Run, error) {
 		return Run{}, &APIError{400, "invalid_request"} // like validCrewRunWaiting: the step a run waits on waits too
 	}
 	c := clone(r)
-	c.State.Decisions = nil // kept from the stored run, except for nodes sent back to pending
+	c.State.Decisions = nil // kept from the stored run, except for approvals and notify steps sent back to pending
 	for id, d := range old.State.Decisions {
-		if n := r.State.Nodes[id]; n == nil || n.Status != "pending" {
+		if n := r.State.Nodes[id]; n == nil || n.Status != "pending" || f.asksForMoney(old.State, id) {
 			if c.State.Decisions == nil {
 				c.State.Decisions = map[string]Decision{}
 			}
@@ -151,6 +151,19 @@ func (f *fakeStore) UpdateRun(_ context.Context, r Run) (Run, error) {
 	c.Revision = old.Revision + 1
 	f.runs[r.ID] = c
 	return clone(c), nil
+}
+
+func (f *fakeStore) asksForMoney(st RunState, id string) bool {
+	var def *Crew
+	for i := range f.crew {
+		if f.crew[i].ID == st.CrewID {
+			def = &f.crew[i].Crew
+		}
+	}
+	if st.Definition != nil {
+		def = st.Definition
+	}
+	return def != nil && def.Graph != nil && slices.ContainsFunc(def.Graph.Nodes, func(n Node) bool { return n.ID == id && n.Type != "approval" && n.Type != "notify" })
 }
 
 func (f *fakeStore) decide(t *testing.T, id, node string, approve bool) {

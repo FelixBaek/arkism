@@ -445,10 +445,12 @@ func (s *Service) UpdateCrewRun(ctx context.Context, token, id string, in CrewRu
 		if err := checkFlowChildrenTerminal(ctx, tx, r, in.Run.Status); err != nil {
 			return err
 		}
-		approvals, err := s.runApprovals(ctx, tx, in.Scope, old)
+		def, err := s.runDefinition(ctx, tx, in.Scope, old)
 		if err != nil {
 			return err
 		}
+		approvals := map[string]bool{}
+		addApprovals(approvals, def)
 		if !keepsApprovals(old, in.Run, approvals) {
 			return ErrInvalid
 		}
@@ -456,7 +458,7 @@ func (s *Service) UpdateCrewRun(ctx context.Context, token, id string, in CrewRu
 		if run.InvocationMode != old.InvocationMode {
 			return ErrInvalid
 		}
-		keepCrewRunFields(&run, old, r.Revision)
+		keepCrewRunFields(&run, old, def, r.Revision)
 		if run.Nodes == nil {
 			run.Nodes = map[string]CrewRunNode{}
 		}
@@ -476,15 +478,12 @@ func (s *Service) UpdateCrewRun(ctx context.Context, token, id string, in CrewRu
 	return out, err
 }
 
-// runApprovals are the approval nodes of the graph a run follows: a flow run's
-// pinned definition, else the crew item as it was when the run started. The
-// current graph stands in for a definition that is no longer kept; the engine
-// ends such a run.
-func (s *Service) runApprovals(ctx context.Context, tx Tx, scope Scope, old *CrewRun) (map[string]bool, error) {
-	approvals := map[string]bool{}
+// runDefinition holds the graph a run follows: a flow run's pinned definition,
+// else the crew item as it was when the run started. The current graph stands
+// in for a definition that is no longer kept; the engine ends such a run.
+func (s *Service) runDefinition(ctx context.Context, tx Tx, scope Scope, old *CrewRun) (*Crew, error) {
 	if old.InvocationMode == "flow" && old.Definition != nil {
-		addApprovals(approvals, old.Definition)
-		return approvals, nil
+		return old.Definition, nil
 	}
 	it, err := tx.Get(ctx, colCrew, scope, old.CrewID)
 	if err != nil {
@@ -498,13 +497,12 @@ func (s *Service) runApprovals(ctx context.Context, tx Tx, scope Scope, old *Cre
 			return nil, err
 		}
 	}
-	addApprovals(approvals, it.Crew)
-	return approvals, nil
+	return it.Crew, nil
 }
 
 // keepCrewRunFields copies onto a progress update the fields only the store
 // sets, and keeps the decisions still in force.
-func keepCrewRunFields(run, old *CrewRun, revision int64) {
+func keepCrewRunFields(run, old *CrewRun, def *Crew, revision int64) {
 	run.CancelRequested = old.CancelRequested
 	if old.InvocationMode == "flow" {
 		run.Deadline = old.Deadline
@@ -520,13 +518,20 @@ func keepCrewRunFields(run, old *CrewRun, revision int64) {
 	// A back edge that sends an approval node to pending again needs a new decision.
 	run.Decisions = nil
 	for id, dec := range old.Decisions {
-		if n, ok := run.Nodes[id]; !ok || n.Status != "pending" {
+		if n, ok := run.Nodes[id]; !ok || n.Status != "pending" || asksForMoney(def, id) {
 			if run.Decisions == nil {
 				run.Decisions = map[string]CrewRunDecision{}
 			}
 			run.Decisions[id] = dec
 		}
 	}
+}
+
+// asksForMoney tells whether the question a step waits on is about money: that yes counts for the whole run, not for
+// the step. An approval and a notify step ask about their own work.
+func asksForMoney(def *Crew, id string) bool {
+	n, ok := flowNode(def, id)
+	return ok && n.Type != "approval" && n.Type != "notify"
 }
 
 func validateCrewRunStart(in CrewRunInput) (bool, error) {

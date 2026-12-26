@@ -367,6 +367,43 @@ func TestCrewRunApprovalOutputAndLoopBack(t *testing.T) {
 	requireDecision(t, f.repo, "flow_approved", "approval")
 }
 
+// A yes to a money question counts for the whole run, so it stays when its step is stored as pending once more. What a
+// person said about the work of an approval or a notify step does not.
+func TestCrewRunKeepsMoneyDecisions(t *testing.T) {
+	f, _ := crewRunFixture(t)
+	c := crewWorkflow("글쓰기", "글쓰기")
+	c.Graph.Nodes = append(c.Graph.Nodes, CrewNode{ID: "tell", Type: "notify", Title: "알림", Config: map[string]string{"channel": "slack", "text": "끝"}})
+	c.Graph.Edges = append(c.Graph.Edges, CrewEdge{From: "ok", To: "tell", Port: "approve"})
+	w := f.crew(c)
+	for id, kept := range map[string]bool{"a": true, "ok": false, "tell": false} {
+		run := newCrewRun(w.ID)
+		run.Trigger = "manual"
+		run.Nodes["tell"] = CrewRunNode{Status: "pending"}
+		r, err := f.svc.CreateCrewRun(testCtx, tokEngine, CrewRunInput{Scope: scopeA, Run: run})
+		if err != nil {
+			t.Fatal(err)
+		}
+		run = *r.CrewRun
+		run.Nodes[id] = CrewRunNode{Status: "waiting"}
+		run.Status, run.Waiting = "waiting", &CrewRunWaiting{NodeID: id, Kind: map[bool]string{true: "budget", false: "approval"}[kept]}
+		if r, err = f.svc.UpdateCrewRun(testCtx, tokEngine, r.ID, CrewRunUpdate{Scope: scopeA, ExpectedRevision: r.Revision, Run: run}); err != nil {
+			t.Fatal(id, err)
+		}
+		if r, err = f.svc.DecideCrewRun(testCtx, f.human, r.ID, CrewRunDecisionInput{Scope: scopeA, ExpectedRevision: r.Revision, NodeID: id, Approve: true}); err != nil {
+			t.Fatal(id, err)
+		}
+		run = *r.CrewRun
+		run.Nodes[id] = CrewRunNode{Status: "pending"}
+		run.Status, run.Waiting = "running", nil
+		if r, err = f.svc.UpdateCrewRun(testCtx, tokEngine, r.ID, CrewRunUpdate{Scope: scopeA, ExpectedRevision: r.Revision, Run: run}); err != nil {
+			t.Fatal(id, err)
+		}
+		if r.CrewRun.Decisions[id].Approve != kept {
+			t.Fatal(id, r.CrewRun.Decisions)
+		}
+	}
+}
+
 // 실패한 곳부터 다시: a person may start a run with the finished nodes of a
 // failed one; a copied approval carries that person's decision.
 func TestCrewRunResumedFromFinishedNodes(t *testing.T) {

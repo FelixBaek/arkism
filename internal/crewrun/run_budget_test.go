@@ -241,6 +241,39 @@ func TestParallelExpertsAskOnce(t *testing.T) {
 	}
 }
 
+// A yes holds for the rest of the run, also when it is stored again before the approved step starts (a branch beside it is
+// skipped, a check sends the step back) and the run then stops for something else.
+func TestMoneyYesIsKept(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Budget: &AgentBudget{MonthlyUSD: 5}}}
+	first, later := node("first", "expert", "expert", "ex", "access", "read"), node("later", "expert", "expert", "ex")
+	for name, c := range map[string]struct {
+		g     *Graph
+		calls int
+	}{
+		"skipped branch": {&Graph{Nodes: []Node{node("start", "start"), first, check(t, "check", 1, "0"), node("repair", "ai"), node("gate", "approval"), later, node("end", "end")},
+			Edges: []Edge{edge("start", "first"), edge("start", "check"), edge("check", "repair", "fail"), edge("check", "end", "pass"), edge("first", "gate"), edge("gate", "later", "approve"), edge("later", "end")}}, 2},
+		"sent back": {&Graph{Nodes: []Node{node("start", "start"), first, check(t, "check", 2, "0"), node("gate", "approval"), later, node("end", "end")},
+			Edges: []Edge{edge("start", "first"), edge("first", "check"), back("check", "first", "fail", 3), edge("check", "gate", "pass"), edge("gate", "later", "approve"), edge("later", "end")}}, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, fs := budgetEngine(t, ex, wf("w", c.g))
+			fs.meetings.spend["ex"] = 5.2
+			log := fakeAI(t, e)
+			r := runOnce(t, e, "w", "질문")
+			fs.decide(t, r.ID, "first", true)
+			if r = driven(t, e, r.ID); r.State.Status != "waiting" || r.State.Waiting.NodeID != "gate" || !r.State.Decisions["first"].Approve {
+				t.Fatal(r.State.Status, r.State.Summary, statuses(r), r.State.Decisions)
+			}
+			fs.decide(t, r.ID, "gate", true)
+			again := budgetRestart(t, fs)
+			again.Runner = e.Runner
+			if r = driven(t, again, r.ID); r.State.Status != "succeeded" || len(specs(t, log)) != c.calls {
+				t.Fatal("asked again", r.State.Status, r.State.Summary, statuses(r), r.State.Waiting)
+			}
+		})
+	}
+}
+
 // A step with several calls goes on with them while the run waits for the answer about another step of the turn: none is
 // paid for twice.
 func TestStepGoesOnBesideAMoneyQuestion(t *testing.T) {

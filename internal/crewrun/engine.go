@@ -963,7 +963,9 @@ func (x *runExec) followBacks(edges []Edge) {
 		for n := range x.behind(ed.To) {
 			st := x.state(n)
 			st.Status, st.Port, st.Output, st.Error, st.StartedAt, st.FinishedAt, st.Tokens = "pending", "", "", "", nil, nil, 0
-			delete(x.run.State.Decisions, n) // an approval asks again; the server drops it too
+			if t := x.nodes[n].Type; t == "approval" || t == "notify" { // asks again; the server drops the answer too
+				delete(x.run.State.Decisions, n)
+			}
 		}
 	}
 }
@@ -1170,8 +1172,8 @@ func (x *runExec) resumeLocked(ctx context.Context) (bool, error) {
 			x.closeRun("stopped", "예산을 넘어 사람이 멈췄어요")
 			return false, x.saveLocked(ctx, w.NodeID)
 		}
-		// The step starts again under the same number. Only that start is stored: the server drops the decision of a
-		// step stored as pending.
+		// The step starts again under the same number. Only that start is stored: an older server drops the decision
+		// of a step stored as pending.
 		x.budgetOK = true
 		st.Status, st.StartedAt, st.Runs, x.run.State.Status = "pending", nil, max(0, st.Runs-1), "running"
 		return true, nil
