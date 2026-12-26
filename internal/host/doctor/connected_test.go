@@ -69,8 +69,21 @@ func TestMCPEntryThroughEnvAndSwitchedOff(t *testing.T) {
 	f := healthy(t, http.StatusOK)
 	hermes, codex := filepath.Join(host.HermesHome(f.home), "config.yaml"), filepath.Join(f.home, ".codex", "config.toml")
 	client := f.env.client()
+	hook := host.HermesHookCommand(client)
+	var approvals []any
+	for _, event := range host.HermesHookEvents {
+		approvals = append(approvals, map[string]any{"event": event, "command": hook})
+	}
+	write(t, filepath.Join(filepath.Dir(hermes), "shell-hooks-allowlist.json"), jsonText(t, map[string]any{"approvals": approvals}), 0o600)
 	yaml := func(more string) {
-		write(t, hermes, "mcp_servers:\n  arkism:\n    command: env\n    args: [ARKISM_RUNTIME=hermes, \""+client+"\", skill-router]\n"+more, 0o600)
+		text := "mcp_servers:\n  arkism:\n    command: env\n    args: [ARKISM_RUNTIME=hermes, \"" + client + "\", skill-router]\n" + more
+		for _, event := range host.HermesHookEvents {
+			var err error
+			if text, err = host.YAMLHookAdd(text, event, hook, 30); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(t, hermes, text, 0o600)
 	}
 	toml := func(more string) {
 		write(t, codex, "[mcp_servers.skill-router]\n# "+client+"\ncommand = \"env\"\nargs = [\n  \"ARKISM_RUNTIME=codex\",\n  '"+client+"',\n]\n"+more+"\n[mcp_servers.other]\nenabled = false\n", 0o600)
