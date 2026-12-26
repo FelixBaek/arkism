@@ -52,7 +52,7 @@ class GenerateSDKTest(unittest.TestCase):
         limit = re.search(r"/\*\* (Longest wait .*?) \*/\n  timeoutMs", ts)[1]
         readme = (generate_sdk.ROOT / "sdk/typescript/README.md").read_text(encoding="utf-8")
         for text in (limit, readme):
-            self.assertRegex(" ".join(text.split()), r"Node\.js itself ends a `?fetch`? that gets no answer for 5 minutes")
+            self.assertRegex(" ".join(text.split()), r"Node\.js itself ends a `?fetch`? that gets no answer for 5 minutes, also while its body is still being sent")
 
     def test_composed_schemas_preserve_known_siblings(self):
         t = generate_sdk.ts_type

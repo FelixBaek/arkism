@@ -176,7 +176,7 @@ TS_RUNTIME = '''export interface ClientOptions {
   fetch?: typeof fetch;
   /** Retry on 429 and 503 (on by default, see RetryOptions). */
   retry?: RetryOptions;
-  /** Longest wait for one whole answer, sending the request included; then the call fails with ArkismError status 0. By default longer than the server may take: @TIMEOUT_S@000 ms, @SPACE_TIMEOUT_S@000 ms to rename, import or download a space, and for a body over 240 KB @UPLOAD_IDLE_S@ s and 1 s for every 16 KB more. Node.js itself ends a fetch that gets no answer for 5 minutes, as a space rename may; pass a fetch with a longer limit for it. 0 waits without a limit. */
+  /** Longest wait for one whole answer, sending the request included; then the call fails with ArkismError status 0. By default longer than the server may take: @TIMEOUT_S@000 ms, @SPACE_TIMEOUT_S@000 ms to rename, import or download a space, and for a body over 240 KB @UPLOAD_IDLE_S@ s and 1 s for every 16 KB more. Node.js itself ends a fetch that gets no answer for 5 minutes, also while its body is still being sent; pass a fetch with a longer limit to rename a large space or to send a file that takes longer. 0 waits without a limit. */
   timeoutMs?: number;
 }
 
