@@ -202,6 +202,9 @@
   .rv-act { margin-top: 8px; }
   .rv-act .btn { flex: 1 1 0; padding: 0 8px; min-height: 50px; }
   .row.v4s-row .v4s-title { white-space: normal; }
+  .row.v4s-row:not(.v4k-row) { flex-wrap: wrap; gap: 4px 12px; } /* a skill keeps its badge and its use count: app.css hides all but the first part of a row */
+  .row.v4s-row:not(.v4k-row) > .v4s-text { flex: 1 1 50%; }
+  .row.v4s-row:not(.v4k-row) > :is(.v4s-badge, .v4s-uses) { display: inline-flex; justify-content: flex-end; }
   .v4-set .setting:has(> .segment) { flex-direction: column; align-items: stretch; gap: 12px; }
   .v4-set .segment .tab, .v4-set .segment .tab.active { flex: 1 1 auto; padding: 0 10px; justify-content: center; }
 }
@@ -209,6 +212,7 @@
 /* ---------------------------------------------------------------- every page keeps to the same column */
 .app:is(.memory-mode, .skills-mode, .v4-connect).wide .panel-main > *, .pg-content, .pg-content.v4-set:not(.v4-set-agents, .v4-set-categories), .app.home-plain .home-first { max-width: none; }
 .app:is(.memory-mode, .skills-mode, .v4-connect).wide .panel-main > :is(.controls, .chips, .stats) { width: auto; }
+.app.wide .panel-main > .notice { width: auto; } /* it has side margins: full width went past the right edge */
 .set-more { border: 0; border-radius: 0; background: none; }
 .set-more-row, .set-more-row + .set-more-row { padding: 18px 0; border: 0; border-bottom: 1px solid var(--nc-line); }
 .set-more-row strong { font-size: calc(16px * var(--fs, 1)); }

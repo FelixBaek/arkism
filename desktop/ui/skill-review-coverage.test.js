@@ -8,8 +8,12 @@ globalThis.window = globalThis;
 globalThis.document = createDocument();
 require("./skill-review.js");
 require("./skill-execution.js");
-let changesModule;
-test.before(async () => { changesModule = await import("./modules/skillChanges.mjs"); });
+require("./failure.js");
+let changesModule, sha256, inAgentFolder;
+test.before(async () => {
+  changesModule = await import("./modules/skillChanges.mjs");
+  ({ sha256 } = await import("./modules/sha256.mjs")); ({ inAgentFolder } = await import("./modules/skillViews.mjs"));
+});
 
 const scope = { workspace_id: "w" };
 const baseState = () => ({ server: "s/", token: "t", scope: { ...scope }, view: "skills", selected: "skill:sk1", caps: { role: "human" }, defaults: { ssh_host: "eval" } });
@@ -38,13 +42,14 @@ function records() {
 }
 
 // check: what the automatic check says per version, on top of a clean one.
-function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary, resolve, check = {}, version } = {}) {
+function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary, resolve, check = {}, version, refuse = {} } = {}) {
   const doc = createDocument(); globalThis.document = doc;
   const h = house(doc), state = baseState(), db = records(), calls = [], posts = [];
   let reloads = 0, went = -1;
   const request = async (path, opt) => {
     calls.push(path);
     if (fail.has(path.split("?")[0])) throw new Error("boom");
+    if (refuse[path.split("?")[0]]) throw Object.assign(new Error("refused"), refuse[path.split("?")[0]]); // { status, code, detail }
     if (path === "/v1/evaluations/summary") {
       const target = JSON.parse(opt.body).target;
       if (summary) return summary(target);
@@ -64,7 +69,7 @@ function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary, resol
   const execution = (v) => h.el("div", "exec", `exec:${v.id}`), trial = (s, v) => h.el("details", "trial", `trial:${v}`);
   // The step card, the 평가 결과 card and the page's right panel sit under one root so a lookup sees all three.
   const side = Object.assign(improveSide(h, (i) => { went = i; }), { version }), panel = window.ArkismSkillReview({ state, el: h.el, button: h.button, request, query: () => "q=1", reload: async () => { reloads++; }, execution, trial,
-    versionFiles: changesModule.versionFiles, changes: changesModule.skillChanges({ el: h.el, raw: h.raw, findingText: (x) => `뜻:${x}` }) })(sk, mode, side), root = h.el("div");
+    sha256, inAgentFolder, versionFiles: changesModule.versionFiles, changes: changesModule.skillChanges({ el: h.el, raw: h.raw, findingText: (x) => `뜻:${x}` }) })(sk, mode, side), root = h.el("div");
   root.append(panel, side.extra, side.box); doc.body.append(root);
   return { doc, panel, root, state, calls, posts, db, reloads: () => reloads, went: () => went };
 }
@@ -153,8 +158,10 @@ test("a version with dangerous commands names them and needs a word before it ca
   await open(r.panel);
   assert.match(text(r.root), /보안 위험 · 쓰지 않는 걸 권해요/);
   assert.match(text(r.root), /remote_exec · curl_pipe_shell · CRITICAL · scripts\/run\.sh:10/);
-  assert.doesNotMatch(text(r.root), /run\.sh:11/);
-  assert.match(text(r.root), /그 밖에 50개가 더 있어요/);
+  const more = r.root.querySelector(".v4s-why details");
+  assert.match(text(more), /나머지 2개 보기.*run\.sh:11.*run\.sh:12/); // everything the server sent can be read here
+  assert.equal(Boolean(more.open), false);
+  assert.match(text(r.root), /그 밖에 48개가 더 있어요/); // it sends the worst ones
   assert.match(text(r.root), /내용을 볼 수 없는 파일이 있어요: tool\.bin/);
   const go = btn(r.root, "승인하고 적용"), box = r.root.querySelector("input");
   assert.equal(go.disabled, true);
@@ -372,7 +379,7 @@ test("review compares the pinned candidate and its baseline instructions and hid
 });
 
 // Two versions with the same SKILL.md unless texts says otherwise; files is { version: { path: content | { omitted, content } } }.
-function withFiles(files, { texts = {}, broken = "", ...opt } = {}) {
+function withFiles(files, { texts = {}, broken = "", ...opt } = {}) { // broken: this version's files are missing from the answer
   const hash = s => require("node:crypto").createHash("sha256").update(s).digest("hex");
   const body = id => texts[id] ?? "---\nname: s\n---\n쓰는 법";
   const bundle = id => {
@@ -439,4 +446,103 @@ test("the files of a version: new, deleted, unreadable, empty, long, reordered a
   delete first.db["skill_versions/v6"].base_version;
   await read(first);
   assert.match(text(first.panel), /함께 오는 파일 1개run\.sh후보 버전 2#!\/bin\/sh/);
+});
+
+test("a version whose text or files cannot be read is not approved", async () => {
+  const cases = [
+    ["the server gives no texts", { fail: new Set(["/v1/skills/resolve"]) }],
+    ["the files are not the ones on its record", { broken: "v6" }],
+  ];
+  for (const [why, opt] of cases) {
+    const r = withFiles({ v1: { "a.md": "1" }, v6: { "a.md": "2" } }, opt);
+    await read(r);
+    assert.equal(btn(r.root, "승인하고 적용").disabled, true, why);
+    assert.match(text(r.root), /이 버전의 내용을 다 읽지 못했어요/, why);
+    assert.equal(btn(r.root, "후보 제외").disabled, false, why);
+    assert.ok(btn(r.root, "다시 조회"), why);
+  }
+});
+
+test("over plain http, without crypto.subtle, the change is shown and can be approved", async (t) => {
+  const own = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  t.after(() => Object.defineProperty(globalThis, "crypto", own));
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: {} });
+  const r = withFiles({ v1: { "a.sh": "one" }, v6: { "a.sh": "two" } }, { texts: { v6: "새 지침" } });
+  await read(r);
+  assert.match(text(r.panel), /새 지침/);
+  assert.match(text(r.panel), /a\.sh · 바뀜.*one · two/);
+  assert.equal(btn(r.root, "승인하고 적용").disabled, false);
+});
+
+test("a version's own text is shown as it is, never translated", async () => {
+  const r = withFiles({ v1: {}, v6: {} }, { texts: { v1: "사용 중", v6: "검토 대기" } });
+  await read(r);
+  const own = r.panel.querySelectorAll(".original-text").filter(p => ["사용 중", "검토 대기"].includes(text(p)));
+  assert.deepEqual(own.map(p => p.getAttribute("data-no-i18n")), ["", ""]);
+});
+
+test("without a readable version in use the whole new version is there to read", async () => {
+  const r = withFiles({ v1: { "a.sh": "one" }, v6: { "a.sh": "two", "b.sh": "three" } }, { texts: { v6: "새 지침" }, broken: "v1" });
+  await read(r);
+  assert.match(text(r.panel), /기존 버전을 읽지 못해서 바뀐 줄을 보여 줄 수 없어요/);
+  assert.match(text(r.panel), /함께 오는 파일 2개.*two.*three/);
+  assert.ok(r.panel.querySelectorAll("details").find(d => text(d) === "버전 원문새 지침").open);
+  assert.equal(btn(r.root, "승인하고 적용").disabled, false);
+});
+
+test("more changes than the comparison follows are not passed off as all of them", async () => {
+  const many = Array.from({ length: 200 }, (_, i) => `line ${i}`), old = ["rm -rf ./build", ...many].join("\n"), next = ["rm -rf ./build", ...many.map(l => l + "!"), "rm -rf ./build"].join("\n");
+  const r = withFiles({ v1: { "run.sh": old, "same.sh": old }, v6: { "run.sh": next, "same.sh": [...many, "rm -rf ./build"].join("\n") + "\n".repeat(200) } }, { texts: { v1: old, v6: next } });
+  await read(r);
+  const notes = r.panel.querySelectorAll(".v4s-notice").map(text).filter(x => /전체 글도 읽어 주세요/.test(x));
+  assert.equal(notes.length, 3); // SKILL.md and both files, also where nothing else is left to show
+  assert.doesNotMatch(text(r.panel), /줄 순서만 바뀌었어요/);
+  assert.equal(r.panel.querySelectorAll(".v4s-notice").length, 3);
+});
+
+test("a server without the automatic check keeps the rule of its own version", async () => {
+  const gone = { "/v1/skill_versions/v6/check": { status: 404 }, "/v1/skill_versions/v2/check": { status: 404 }, "/v1/skill_versions/v4/check": { status: 404 }, "/v1/skill_versions/v3/check": { status: 404 } };
+  const r = synced(setup({ mode: "review", refuse: gone }));
+  await open(r.panel);
+  assert.match(text(r.root), /서버의 Arkism이 오래돼서 자동 검사를 할 수 없어요\. 서버를 업데이트/);
+  assert.equal(btn(r.root, "승인하고 적용").disabled, true);
+  for (const [id, label, post] of [["v2", "승인하고 적용", "/v1/skill_versions/v2/transition"], ["v4", "이 버전 적용", "/v1/skills/sk1/apply"], ["v3", "이 버전으로 되돌리기", "/v1/skills/sk1/rollback"]]) {
+    const x = setup({ mode: "review", version: id, refuse: gone });
+    await open(x.panel);
+    assert.match(text(x.root), /서버의 Arkism이 오래돼서 자동 검사는 하지 못했어요/, id);
+    await btn(x.root, label).click(); await flush();
+    assert.equal(x.posts[0][0], post);
+    assert.ok(x.posts.every(([p]) => !p.endsWith("/check")), id);
+  }
+});
+
+test("a skill in an agent's own folder does not promise that the agent waits", async () => {
+  for (const [path, direct] of [["/home/u/.claude/skills/s/SKILL.md", true], ["C:\\Users\\u\\.codex\\skills\\s\\SKILL.md", true], ["/home/u/.agents/skills/s/SKILL.md", true], ["/home/u/skills/s/SKILL.md", false], ["", false]]) {
+    const s = synced(setup({ mode: "review", sk: { id: "sk1", source_path: path } }));
+    await open(s.panel);
+    assert.equal(/그 전에는 지금 버전을 계속 써요/.test(text(s.root)), !direct, path);
+    assert.equal(/그 에이전트는 여기서 정하는 것과 상관없이 폴더의 파일을 바로 써요/.test(text(s.root)), direct, path);
+  }
+});
+
+test("a version that was approved but could not be applied says both, with the server's reason", async () => {
+  for (const [error, why] of [[{ status: 409, code: "revision_conflict", detail: "skill_dependency_cycle: sk1 -> x -> sk1" }, "필요한 스킬끼리 서로를 필요로 해요"], [{ status: 503, code: "dependency_unavailable" }, "서버가 지금 처리하지 못해요"]]) {
+    const r = synced(setup({ mode: "review", refuse: { "/v1/skills/sk1/apply": error } }));
+    await open(r.panel);
+    await btn(r.root, "승인하고 적용").click(); await flush();
+    assert.ok(text(r.root).includes(`승인은 됐지만 적용하지 못했어요 (${why}). 아직 쓰지 않는 버전이에요.`), text(r.root));
+    assert.ok(btn(r.root, "다시 조회"));
+  }
+  const back = setup({ mode: "review", version: "v3" });
+  await open(back.panel);
+  assert.match(text(back.root), /열려 있는 대화는 끝날 때까지 지금 버전을 써요/);
+});
+
+test("a skill that the version needs and that is not here is named", async () => {
+  const needs = [{ skill_id: "here", relation: "requires" }, { skill_id: "team/gone", relation: "requires" }, { skill_id: "off", relation: "requires" }, { skill_id: "nice", relation: "recommends" }];
+  const r = synced(setup({ mode: "review", refuse: { "/v1/skills/team%2Fgone": { status: 404 }, "/v1/skills/nice": { status: 404 } } }), { skill_dependencies: needs });
+  r.db["skills/here"] = { id: "here", status: "active", active_version: "x" }; r.db["skills/off"] = { id: "off", status: "active" };
+  await open(r.panel);
+  assert.match(text(r.root), /이 스킬에 필요한 다른 스킬이 아직 없어요: team\/gone, off/);
+  assert.equal(btn(r.root, "승인하고 적용").disabled, false);
 });

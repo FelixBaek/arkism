@@ -9,6 +9,7 @@ test("words says a known code, an unknown code and a status, and keeps a sentenc
   assert.equal(words(coded("access_denied", 403)), "이 계정에는 권한이 없어요");
   assert.equal(words(coded("revision_conflict", 409)), "그사이 다른 곳에서 바뀌었어요");
   assert.equal(words(Object.assign(new Error("HTTP 409"), { code: "http_error", status: 409 })), "그사이 다른 곳에서 바뀌었어요");
+  assert.match(words(coded("agent_host_outdated", 409)), /에이전트가 있는 컴퓨터의 Arkism이 오래됐어요/);
   assert.equal(words("HTTP 429"), "요청이 너무 잦아요");
   assert.equal(words(coded("api_key_limit", 409)), "서버가 요청을 받지 않았어요", "a refusal with its own reason is not a change elsewhere");
   assert.equal(words(coded("skill_id_taken", 409)), "다른 공간에 같은 이름의 스킬이 있어요");

@@ -117,6 +117,31 @@ test("nothing waits: the page says so and the slower things stay below", async (
   assert.ok(app.$(".rv-later"), "천천히 봐도 되는 것");
 });
 
+test("a row that waits is not headed by a line that says nothing does", async () => {
+  const off = route("GET", "/v1/skill-drafts", () => ok({ items: [{ id: "v9", skill_id: "code-review", name: "code-review", created_at: ago(1) }] }));
+  await show({});
+  assert.match(text(app.$("#table .home-first")), /스킬 새 버전 확인: code-review/);
+  assert.ok(!app.$(".rv-none"));
+  off();
+});
+
+test("the slower things: a server that needs a sign-in counts once, and a counting line is in the app's language", async () => {
+  const servers = [{ name: "mail", transport: "http", agents: { claude_code: "on" }, login: { claude_code: "needed" }, note: "로그인 필요" }, { name: "wiki", transport: "stdio", agents: { claude_code: "on" }, note: "연결 안 됨" }];
+  const off = route("GET", "/v1/agent_tools", () => ok({ agent_tools: { servers, plugins: [], requests: [], agents: [{ id: "claude_code", found: true }] } }));
+  await show({});
+  const row = [...app.$$(".home-menus .todo-item")].find((r) => /^MCP/.test(text(r)));
+  assert.match(text(row), /mail 로그인 필요 · wiki 설정 확인/);
+  assert.equal(text(row.querySelector("output")), "2");
+  const again = async () => { home.state.data.skillUse = new Map([[home.state.data.skills[0].id, { count: 0 }]]); home.render(false); await app.settle(30); };
+  const unused = () => [...app.$$(".todo-rest .todo-item")].find((r) => r.dataset.id === "todo:unused");
+  await again();
+  assert.match(text(unused()), /60일 동안 안 쓴 스킬 \d+개/);
+  await app.window.ArkismI18n.setLang("en"); await again();
+  assert.doesNotMatch(text(unused()), /[가-힣]/);
+  await app.window.ArkismI18n.setLang("ko");
+  off();
+});
+
 test("저장 and 버리기 are one press, the card leaves at once, and a refused decision brings it back with the reason", async () => {
   await show({ candidates: [cand("b1", { revision: 4 }), cand("b2"), cand("b3")] });
   const review = (id) => `/v1/memory_candidates/${id}/review`;

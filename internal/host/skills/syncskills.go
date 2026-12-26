@@ -463,21 +463,28 @@ func postHub(url, token, path string, payload any) (map[string]any, error) {
 	return postJSONWith(http.DefaultClient, strings.TrimRight(url, "/")+path, "Bearer "+token, payload, 60*time.Second)
 }
 
+// rowMatchesOldVersion says whether the folder holds a version that the server keeps but does not use: an older one,
+// or a newer one that a person went back from. A version that still waits for a person is not one of them.
 func rowMatchesOldVersion(url, token string, scope map[string]any, sid, contentHash string, active, bundle map[string]any) bool {
 	n, _ := host.Int(active["resolved_version"])
-	var refs []any
-	for v := int64(1); v < n; v++ {
-		refs = append(refs, fmt.Sprintf("%s@%d", sid, v))
-	}
-	for start := 0; start < len(refs); start += 32 { // the hub resolves at most 32 refs per call
-		res, err := syncPost(url, token, "/v1/skills/resolve", map[string]any{"scope": scope, "refs": refs[start:min(start+32, len(refs))]})
+	const batch = 32 // the hub resolves at most 32 refs per call
+	for start, more := int64(1), true; start < n || more; start += batch {
+		var refs []any
+		for v := start; v < start+batch; v++ {
+			refs = append(refs, fmt.Sprintf("%s@%d", sid, v))
+		}
+		res, err := syncPost(url, token, "/v1/skills/resolve", map[string]any{"scope": scope, "refs": refs})
 		if err != nil {
 			return false // unknown: the import attempt reports its own per-skill failure
 		}
-		for _, item := range asList(res["items"]) {
-			if bundleMatches(asMap(item), contentHash, bundle) {
+		items := asList(res["items"])
+		more = len(items) == len(refs)
+		for _, item := range items {
+			v := asMap(item)
+			if v["validation_status"] != "candidate" && bundleMatches(v, contentHash, bundle) {
 				return true
 			}
+			more = more && (v["error"] == nil || v["error"] == "skill_unavailable") // a rejected one stands between others
 		}
 	}
 	return false

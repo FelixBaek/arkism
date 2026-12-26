@@ -5,6 +5,7 @@ package skills
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -140,6 +141,42 @@ func TestOldVersionComparisonIncludesBundle(t *testing.T) {
 	}
 	if !rowMatchesOldVersion("url", "token", map[string]any{}, "demo", f.hash, current, first) {
 		t.Fatal("old bundle not matched")
+	}
+}
+
+// A person went back to version 1 and the sync state is gone: the folder still holds version 34, which the server keeps
+// and does not take again.
+func TestSyncAfterGoingBackWithoutState(t *testing.T) {
+	f := newBundleFixture(t)
+	swapSync(t)
+	bundle, _ := f.capture(t)
+	status, asked := "superseded", 0
+	syncPost = func(_, _, _ string, payload any) (map[string]any, error) {
+		if asked++; asked > 4 {
+			t.Fatal("asks without end")
+		}
+		var items []any
+		for _, ref := range payload.(map[string]any)["refs"].([]any) {
+			item := map[string]any{"ref": ref, "content_hash": "other", "validation_status": "superseded"}
+			switch n, _ := strconv.Atoi(strings.TrimPrefix(str(ref), "demo@")); {
+			case n == 34:
+				item["content_hash"], item["bundle"], item["validation_status"] = f.hash, bundle, status
+			case n == 20:
+				item = map[string]any{"ref": ref, "error": "skill_unavailable"}
+			case n > 34:
+				item = map[string]any{"ref": ref, "error": "version_not_found"}
+			}
+			items = append(items, item)
+		}
+		return map[string]any{"items": items}, nil
+	}
+	current := map[string]any{"resolved_version": 1}
+	if !rowMatchesOldVersion("url", "token", map[string]any{}, "demo", f.hash, current, bundle) {
+		t.Fatal("the version a person went back from is sent again")
+	}
+	status, asked = "candidate", 0
+	if rowMatchesOldVersion("url", "token", map[string]any{}, "demo", f.hash, current, bundle) {
+		t.Fatal("a version that waits for a person counts as an old one")
 	}
 }
 

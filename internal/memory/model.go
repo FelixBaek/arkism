@@ -319,6 +319,8 @@ type Record struct {
 	DreamRun          *DreamRun            `json:"dream_run,omitempty" bson:"dream_run,omitempty"`
 	// DreamPromoted is the dream run that made this skill version active without a trial (dream_skill.go).
 	DreamPromoted string `json:"-" bson:"dream_promoted,omitempty"`
+	// PutBack: a watch, or a person during one, went back to this skill version without an evaluation (activateSkillVersion).
+	PutBack bool `json:"-" bson:"put_back,omitempty"`
 	// SkillGitMerge is the merge commit of the skills repository that made this version active (skill_gitops.go).
 	SkillGitMerge string `json:"skill_git_merge,omitempty" bson:"skill_git_merge,omitempty"`
 	// SkillGitPR is the pull request the host opened for this draft version (skill_gitops.go).

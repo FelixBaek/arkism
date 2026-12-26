@@ -74,103 +74,7 @@
     }
     const latest = (r, kind, name) => (r.agent_tools?.requests || []).findLast((q) => q.kind === kind && q.name === name);
 
-    function openInstall() {
-      const dlg = el("dialog", "crew-dialog");
-      const form = el("form");
-      form.method = "dialog";
-      const head = el("div", "dialog-head"), t = el("div", "");
-      t.append(el("h2", "", "GitHub에서 스킬 설치"), el("p", "", "owner/repo 또는 owner/repo/경로, GitHub 주소를 넣어요. 받은 파일은 실행하지 않아요."));
-      head.append(t);
-      const src = el("input", "mono");
-      src.placeholder = "anthropics/skills/skills/pdf";
-      const field = (label, input) => { const l = el("label", "field", label); l.append(input); return l; };
-      const status = el("p", "meta", "");
-      const preview = el("div", "");
-      const body = el("div", "dialog-body");
-      body.append(field("저장소", src), status, preview);
-      const foot = el("div", "dialog-foot");
-      const cancel = button("닫기", "ghost"); cancel.type = "submit"; cancel.value = "cancel";
-      const look = button("미리보기", ""); look.type = "button";
-      const ok = button("설치", "primary"); ok.type = "button"; ok.hidden = true;
-      foot.append(cancel, look, ok);
-      form.append(head, body, foot);
-      let found = null;
-      const picked = new Set(["claude_code"]);
-      const alive = () => dlg.open;
-      look.addEventListener("click", async () => {
-        const name = parseSource(src.value);
-        if (!name) { window.ArkismNeed(src, "GitHub 주소를 owner/repo 또는 owner/repo/경로 형태로 넣어 주세요."); return; }
-        look.disabled = true; ok.hidden = true; found = null; preview.replaceChildren();
-        status.textContent = "서버가 저장소를 내려받아 확인하고 있어요. 1분쯤 걸려요…";
-        try {
-          const r = await post({ agent: "shared", kind: "skill_install", name, enabled: false });
-          const mine = latest(r, "skill_install", name);
-          const q = mine && (await settle([mine.id], alive))?.[0];
-          if (!alive()) return;
-          if (!q) { status.textContent = "아직 답이 없어요. 에이전트 동기화가 켜져 있는지 확인해 주세요."; return; }
-          if (q.status === "failed") { status.textContent = `확인하지 못했어요: ${q.error || ""}`; return; }
-          found = readDetail(q);
-          if (!found?.skills?.length) { status.textContent = "이 경로에서 SKILL.md를 찾지 못했어요."; return; }
-          showPreview();
-        } catch (err) {
-          status.textContent = `요청하지 못했어요 (${globalThis.ArkismFailure.words(err)}).`;
-        } finally { look.disabled = false; }
-      });
-      function showPreview() {
-        const files = found.skills.reduce((n, s) => n + s.files, 0), bytes = found.skills.reduce((n, s) => n + s.bytes, 0);
-        status.textContent = `${found.source} · 커밋 ${found.commit.slice(0, 7)} · 파일 ${files}개 · ${size(bytes)}`;
-        const list = el("div", "");
-        for (const s of found.skills) {
-          const row = el("div", "field");
-          row.append(el("strong", "mono", s.name), el("p", "meta", s.description || "설명 없음"),
-            el("p", "meta", `파일 ${s.files}개 · ${size(s.bytes)}${s.installed?.length ? ` · 설치 폴더에서 발견: ${s.installed.map((k) => TARGETS.find(([t]) => t === k)?.[1] || k).join(", ")}` : ""}`));
-          showMissingLinks(row, s);
-          list.append(row);
-        }
-        const agents = el("div", "crew-callers");
-        for (const [k, n, dir] of TARGETS) {
-          const b = el("button", `crew-caller${picked.has(k) ? " on" : ""}`);
-          b.type = "button"; b.title = dir;
-          const spec = { claude_code: "img:claude.svg", codex: "sym:a-codex", zcode: "sym:a-zcode" }[k] || "sym:i-stack";
-          b.append(agentLogo(spec, n), n);
-          b.addEventListener("click", () => { picked.has(k) ? picked.delete(k) : picked.add(k); b.classList.toggle("on", picked.has(k)); });
-          agents.append(b);
-        }
-        const update = el("input"); update.type = "checkbox";
-        const updateL = el("label", "meta"); updateL.append(update, " 이미 있는 스킬은 이 버전으로 바꾸기 (업데이트)");
-        const hasOld = found.skills.some((s) => s.installed?.length);
-        updateL.hidden = !hasOld;
-        const where = el("label", "field", "넣을 에이전트"); where.append(agents);
-        preview.replaceChildren(list, where, updateL);
-        ok.hidden = false;
-        ok.onclick = async () => {
-          if (!picked.size) { notice("넣을 에이전트를 골라 주세요."); return; }
-          const name = `${found.source}@${found.commit}`;
-          ok.disabled = true;
-          status.textContent = "설치를 요청했어요. 서버가 1분 안에 설치해요…";
-          try {
-            const r = await post({ agent: "shared", kind: "skill_install", name, targets: TARGETS.map(([k]) => k).filter((k) => picked.has(k)), update: update.checked });
-            const mine = latest(r, "skill_install", name);
-            const q = mine && (await settle([mine.id], () => true))?.[0];
-            if (!q) { notice("설치 결과를 아직 받지 못했어요. 잠시 뒤 스킬 목록을 확인해 주세요."); return; }
-            if (q.status === "failed") { if (alive()) status.textContent = `설치하지 못했어요: ${q.error || ""}`; else notice(`설치하지 못했어요: ${q.error || ""}`); return; }
-            const done = readDetail(q)?.installed || [];
-            notice(`스킬을 설치했어요: ${done.join(", ")}. 목록에는 몇 분 안에 보여요.`);
-            if (alive()) dlg.close();
-            reload?.();
-          } catch (err) {
-            status.textContent = `요청하지 못했어요 (${globalThis.ArkismFailure.words(err)}).`;
-          } finally { ok.disabled = false; }
-        };
-      }
-      dlg.append(form);
-      dlg.addEventListener("close", () => dlg.remove());
-      document.body.append(dlg);
-      dlg.showModal();
-      src.focus();
-    }
-
-    // installPage: the same preview → install flow as openInstall, drawn as a page (Figma 290:18908).
+    // installPage: preview, then install, on a page (Figma 290:18908).
     // side is the right-hand detail: the picked skill and the agents it goes to. alive() is false once the page is gone.
     function installPage(side, alive) {
       const page = el("div", "v4s-install");
@@ -360,7 +264,7 @@
       pollTools?.();
     }
 
-    return { openInstall, installPage, installButton: () => button("설치", "", "plus", openInstall), presetField, watchAdd };
+    return { installPage, presetField, watchAdd };
   }
   factory.parseSource = parseSource;
   factory.fileSize = size;

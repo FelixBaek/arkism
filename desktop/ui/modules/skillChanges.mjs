@@ -14,7 +14,8 @@ export async function versionFiles(bundle, sha256) {
   } catch { return null; }
 }
 
-// Rows of [removed line, added line, where the added line stands]; blank lines are left out.
+// rows of [removed line, added line, where the added line stands]; blank lines are left out. partial: a line that moved
+// or stands there once more is not among them.
 export function changedLines(before, after) {
   const ended = (text) => text && !text.endsWith("\n") ? text + "\n" : text, bare = (line) => line.replace(/\n$/, "").replace(/\r$/, "␍");
   const diff = lineDiff(ended(before), ended(after)), rows = [];
@@ -32,7 +33,7 @@ export function changedLines(before, after) {
     gone = a.filter((line) => !inB.has(line)); added = b.map((line, i) => [line, i + 1]).filter(([line]) => !inA.has(line));
   }
   pair();
-  return rows.filter(([x, y]) => x.trim() || y.trim());
+  return { rows: rows.filter(([x, y]) => x.trim() || y.trim()), partial: !diff && Boolean(before && after) };
 }
 
 // before and after are { text, files }; before is null for a skill's first version. table: the step cards' grid.
@@ -40,19 +41,21 @@ export const skillChanges = ({ el, raw, findingText }) => ({ before, after, head
   // One text; what only one version has needs one column.
   function lines(path, a, b) {
     const cols = a == null ? [1] : b == null ? [0] : [0, 1], font = path === "SKILL.md" ? "code" : "code mono";
-    const rows = changedLines(a ?? "", b ?? "").map(([gone, added, at]) => {
+    const found = changedLines(a ?? "", b ?? "");
+    const rows = found.rows.map(([gone, added, at]) => {
       const said = findings.filter((f) => at && f.line === at && f.file === path), now = el("span", said.length ? "risk" : "");
       now.append(raw(el("span", font, added)), ...said.map((f) => el("small", "", findingText(`${f.category} · ${f.pattern} · ${f.severity}`))));
       return { risk: said.length > 0, cells: [raw(el("span", `${font} quiet`, gone)), now] };
     });
+    const gap = found.partial ? [el("p", "v4s-notice", "바뀐 곳이 많아서 한쪽에만 있는 줄만 보여 줘요. 아래에서 전체 글도 읽어 주세요.")] : [];
     const part = (list) => table(cols.map((i) => heads[i]), list.map(({ cells }) => [cols.map((i) => cells[i])]));
     const risk = rows.some((r) => r.risk), rest = rows.slice(ROWS);
-    if (!rows.length) return { risk, nodes: [el("p", "meta", (b ?? a).trim() ? "빈 줄이나 줄 순서만 바뀌었어요." : "빈 파일이에요.")] };
-    if (!rest.length) return { risk, nodes: [part(rows)] };
+    if (!rows.length) return { risk, nodes: gap.length ? gap : [el("p", "meta", (b ?? a).trim() ? "빈 줄이나 줄 순서만 바뀌었어요." : "빈 파일이에요.")] };
+    if (!rest.length) return { risk, nodes: [...gap, part(rows)] };
     const more = el("details");
     more.append(el("summary", "", `나머지 ${rest.length}줄 보기`), part(rest));
     more.open = rest.some((r) => r.risk);
-    return { risk, nodes: [part(rows.slice(0, ROWS)), more] };
+    return { risk, nodes: [...gap, part(rows.slice(0, ROWS)), more] };
   }
   const out = [], old = before ? before.files : new Map(), files = after.files, known = Boolean(old && files);
   const changed = known ? [...new Set([...old.keys(), ...files.keys()])].filter((path) => old.get(path)?.sha256 !== files.get(path)?.sha256).sort(compareUTF8) : [];

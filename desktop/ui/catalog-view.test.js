@@ -1,5 +1,5 @@
 // Run with: node --test desktop/ui/*.test.js
-// The catalog view (window.ArkismCatalog(ctx)): GitHub skill install as a dialog and as a page, MCP presets, mcp_add watch.
+// The catalog view (window.ArkismCatalog(ctx)): GitHub skill install as a page, MCP presets, mcp_add watch.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./failure.js"); // the words of a failed request
@@ -43,120 +43,7 @@ function setup(host = {}, extra = {}) {
   return { catalog, state, calls, notices, needs, reloads: () => reloads, polls: () => polls, host };
 }
 const done = (detail, extra = {}) => (q) => [{ ...q, status: "done", detail: JSON.stringify(detail), ...extra }];
-const dialog = () => document.querySelector("dialog");
 const btn = (root, label) => dom.buttons(root, label).find((b) => b.textContent === label) || dom.buttons(root, label)[0];
-
-test("install dialog: bad source asks for a fix, a good one previews skills and installs to the picked agents", async () => {
-  const t = setup({ poll: done(SKILLS) });
-  const b = t.catalog.installButton();
-  assert.match(b.textContent, /설치/);
-  b.click();
-  const dlg = dialog();
-  assert.ok(dlg.open);
-  const src = dlg.querySelector("input");
-  assert.equal(document.activeElement, src);
-  src.value = "not a repo";
-  btn(dlg, "미리보기").click();
-  assert.equal(t.needs.length, 1);
-  assert.equal(t.calls.length, 0);
-
-  src.value = "https://github.com/o/r";
-  btn(dlg, "미리보기").click();
-  await dom.flush();
-  assert.deepEqual(t.calls[0].slice(0, 2), ["/v1/agent_tools/requests", "POST"]);
-  assert.deepEqual(t.calls[0][2], { scope: t.state.scope, enabled: false, agent: "shared", kind: "skill_install", name: "o/r" });
-  assert.match(t.calls[1][0], /^\/v1\/agent_tools\?workspace_id=w$/);
-  const text = dlg.textContent;
-  assert.match(text, /o\/r · 커밋 abcdef1 · 파일 3개 · 2KB/);
-  assert.match(text, /설치 폴더에서 발견: Codex, other/);
-  assert.match(text, /설명 없음/);
-  assert.equal(t.state.data.tools.requests[0].status, "done");
-  const update = dlg.querySelector("input[type=checkbox]");
-  assert.equal(update.parentNode.hidden, false);
-  update.checked = true;
-  const callers = dlg.querySelectorAll(".crew-caller");
-  assert.deepEqual(callers.map((c) => c.firstChild.dataset.spec), ["img:claude.svg", "sym:a-codex", "sym:i-stack", "sym:a-zcode"]);
-  assert.ok(callers[0].classList.contains("on"));
-  callers[0].click(); // claude off
-  assert.ok(!callers[0].classList.contains("on"));
-  const ok = btn(dlg, "설치");
-  assert.equal(ok.hidden, false);
-  await ok.onclick();
-  assert.deepEqual(t.notices, ["넣을 에이전트를 골라 주세요."]);
-  callers[1].click(); // codex on
-  t.host.poll = done({ installed: ["codex"] });
-  await ok.onclick();
-  const post = t.calls.filter((c) => c[1] === "POST").at(-1)[2];
-  assert.equal(post.name, "o/r@abcdef1234567");
-  assert.deepEqual(post.targets, ["codex"]);
-  assert.equal(post.update, true);
-  assert.match(t.notices.at(-1), /스킬을 설치했어요: codex/);
-  assert.equal(t.reloads(), 1);
-  assert.equal(dialog(), null); // closed and removed
-});
-
-test("install dialog reports each preview outcome", async () => {
-  const cases = [
-    [{ post: () => ({ agent_tools: { requests: [] } }) }, /아직 답이 없어요/],
-    [{ poll: (q) => [{ ...q, status: "failed", error: "404" }] }, /확인하지 못했어요: 404/],
-    [{ poll: (q) => [{ ...q, status: "failed" }] }, /확인하지 못했어요: $/],
-    [{ poll: done({ skills: [] }) }, /SKILL.md를 찾지 못했어요/],
-    [{ poll: (q) => [{ ...q, status: "done", detail: "{bad" }] }, /SKILL.md를 찾지 못했어요/],
-    [{ postError: "boom" }, /요청하지 못했어요 \(알 수 없는 문제가 생겼어요\)/],
-    [{ getError: true }, /아직 답이 없어요/],
-    [{ poll: (q) => [q] }, /아직 답이 없어요/] // still pending after every try
-  ];
-  for (const [host, want] of cases) {
-    const t = setup(host);
-    t.catalog.openInstall();
-    const dlg = dialog();
-    dlg.querySelector("input").value = "o/r";
-    btn(dlg, "미리보기").click();
-    await dom.flush(40);
-    assert.match(dlg.querySelector("p.meta").textContent, want);
-    assert.equal(btn(dlg, "미리보기").disabled, false);
-    dlg.close();
-  }
-});
-
-test("install dialog stops quietly when closed while waiting, and reports install failures", async () => {
-  let t = setup({ poll: (q) => [q] });
-  t.catalog.openInstall();
-  let dlg = dialog();
-  dlg.querySelector("input").value = "o/r";
-  btn(dlg, "미리보기").click();
-  await dom.flush(1);
-  dlg.close();
-  await dom.flush(10);
-  assert.equal(dlg.querySelector("p.meta").textContent, "서버가 저장소를 내려받아 확인하고 있어요. 1분쯤 걸려요…");
-
-  t = setup({ poll: done({ ...SKILLS, skills: [SKILLS.skills[1]] }) });
-  t.catalog.openInstall();
-  dlg = dialog();
-  dlg.querySelector("input").value = "o/r";
-  btn(dlg, "미리보기").click();
-  await dom.flush();
-  assert.equal(dlg.querySelector("input[type=checkbox]").parentNode.hidden, true);
-  const ok = btn(dlg, "설치");
-  t.host.poll = (q) => [{ ...q, status: "failed", error: "disk" }];
-  await ok.onclick();
-  assert.match(dlg.querySelector("p.meta").textContent, /설치하지 못했어요: disk/);
-  t.host.poll = (q) => [{ ...q, status: "failed" }];
-  dlg.open = false; // the owner closed it meanwhile
-  await ok.onclick();
-  assert.equal(t.notices.at(-1), "설치하지 못했어요: ");
-  t.host.post = () => ({ agent_tools: { requests: [] } });
-  await ok.onclick();
-  assert.match(t.notices.at(-1), /설치 결과를 아직 받지 못했어요/);
-  t.host.postError = "net";
-  await ok.onclick();
-  assert.match(dlg.querySelector("p.meta").textContent, /요청하지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
-  assert.equal(ok.disabled, false);
-  delete t.host.postError; delete t.host.post;
-  t.host.poll = (q) => [{ ...q, status: "done" }]; // no detail: nothing listed, dialog already closed
-  await ok.onclick();
-  assert.equal(t.notices.at(-1), "스킬을 설치했어요: . 목록에는 몇 분 안에 보여요.");
-});
 
 test("install page: preview list, side detail, agent picks, cancel and install", async () => {
   const preview = { ...SKILLS, skills: [{ ...SKILLS.skills[0], has_missing_links: true, missing_links: ["form.md"] }, SKILLS.skills[1]] };

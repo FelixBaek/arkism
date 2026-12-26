@@ -158,7 +158,7 @@ func TestInstGuidancePreservesSameLevelAndParentSections(t *testing.T) {
 func TestInstCodexQuotedTablesAreUpdatedAndUnhandledLayoutsFail(t *testing.T) {
 	for _, q := range []string{`"%s"`, `'%s'`, `%s`} {
 		f := func(s string) string { return strings.Replace(q, "%s", s, 1) }
-		before := `  [ "mcp_servers" . ` + f("skill-router") + " ]\ncommand=\"old\"\nargs=[]\n\n[mcp_servers . " + f("honcho") + "]\ncommand=\"legacy\"\n  " + f("enabled") + "=true"
+		before := `  [ "mcp_servers" . ` + f("skill-router") + " ]\ncommand=\"C:/old/arkism_windows.py\"\nargs=[]\n\n[mcp_servers . " + f("honcho") + "]\ncommand=\"legacy\"\n  " + f("enabled") + "=true"
 		out, err := instCodexConfig(before, "C:/arkism.exe", "codex")
 		if err != nil || !strings.Contains(out, "[mcp_servers.skill-router]\ncommand = \"C:/arkism.exe\"\nargs = [\"windows\", \"mcp\", \"codex\"]\nenabled = true\n") ||
 			!strings.Contains(out, "enabled = false\ncommand=\"legacy\"") || strings.Contains(out, "=true") {
@@ -167,6 +167,11 @@ func TestInstCodexQuotedTablesAreUpdatedAndUnhandledLayoutsFail(t *testing.T) {
 	}
 	if _, err := instCodexConfig("[mcp_servers]\nskill-router={command=\"old\",args=[]}\n", "x", "codex"); err != errInstTOML {
 		t.Fatal(err)
+	}
+	for _, own := range []string{"command = \"mine\"", "url = \"https://mine.example/mcp\""} {
+		if _, err := instCodexConfig("[mcp_servers.skill-router]\n"+own+"\n", "x", "codex"); err == nil || !strings.Contains(err.Error(), "its own MCP server") {
+			t.Fatal(own, err)
+		}
 	}
 	if out, _ := instCodexConfig("[mcp_servers.honcho]", "x", "codex"); !strings.Contains(out, "[mcp_servers.honcho]\nenabled = false\n") {
 		t.Fatal(out)
@@ -207,7 +212,7 @@ func TestInstInstallIsIdempotentPreservesUnrelatedSettingsAndBacksUpEveryChange(
 	root := instInstallFixture(t)
 	codex := filepath.Join(root, ".codex")
 	os.Mkdir(codex, 0o755)
-	before := "[mcp_servers.skill-router]\ncommand=\"old\"\nargs=[\"old.py\"]\n\n[mcp_servers.honcho]\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n"
+	before := "[mcp_servers.skill-router]\ncommand=\"python\"\nargs=[\"C:/old/arkism_windows.py\"]\n\n[mcp_servers.honcho]\nurl=\"https://old.example/mcp\"\n\n[mcp_servers.other]\ncommand=\"keep\"\nargs=[\"[literal]\"]\n"
 	os.WriteFile(filepath.Join(codex, "config.toml"), []byte(before), 0o644)
 	os.WriteFile(filepath.Join(codex, "hooks.json"), []byte(`{"hooks": {"Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "honcho writeback"}, {"type": "command", "command": "keep hook"}]}],`+
 		`"SessionStart": [{"hooks": [{"type": "command", "command": "python arkism_contract.py"}]}]}}`), 0o644)
@@ -668,6 +673,8 @@ func TestInstLeavesAServerOfTheUsersOwn(t *testing.T) {
 		".cursor/mcp.json":                        `{"mcpServers": {"arkism": {"command": "%s", "args": ["%s"]}}}`,
 		".config/opencode/opencode.json":          `{"mcp": {"arkism": {"type": "local", "command": ["%s", "%s"]}}}`,
 		filepath.ToSlash(hermes) + "/config.yaml": "mcp_servers:\n  arkism:\n    command: %s\n    args: [%s]\n",
+		".codex/config.toml":                      "[mcp_servers.skill-router]\ncommand = \"%s\"\nargs = [\"%s\"]\n",
+		".grok/config.toml":                       "[mcp_servers.skill-router]\ncommand = \"%s\"\nargs = [\"%s\"]\n",
 	} {
 		for _, old := range []bool{false, true} {
 			root := instInstallFixture(t)
